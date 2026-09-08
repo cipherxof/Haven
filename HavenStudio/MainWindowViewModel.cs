@@ -134,6 +134,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task LoadFromFolderAsync(string folderPath)
     {
+        MapEditor.BeginNavigationWorkspaceChange();
         var rootDirectory = new DirectoryInfo(folderPath);
         var loadGeneration = Interlocked.Increment(ref _workspaceLoadGeneration);
         _isWorkspaceScanning = true;
@@ -215,6 +216,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
         var stageStem = Path.GetFileNameWithoutExtension(geomPath?.FileName ?? gcxPath?.FileName);
         await MapEditor.DiscoverLightsAsync(catalog, stageStem);
+        if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration)) return;
+        await MapEditor.DiscoverNavigationAsync(catalog, stageStem, anchor: geomPath ?? gcxPath);
+        if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration)) return;
 
         _ = LoadMinimapAsync(catalog, loadGeneration);
     }
@@ -285,14 +289,28 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task LoadGeomFromFilePathAsync(string geomPath)
     {
+        MapEditor.BeginNavigationWorkspaceChange();
+        long generation = Interlocked.Increment(ref _workspaceLoadGeneration);
         await CollisionEditor.LoadFromFilePathAsync(geomPath);
+        if (generation != Volatile.Read(ref _workspaceLoadGeneration)) return;
         GcxEditor.SetGeomFile(CollisionEditor.GeomFile);
+        var path = WorkspacePath.Physical(geomPath);
+        var catalog = new WorkspaceCatalog(Path.GetDirectoryName(path.PhysicalPath)!, Extensions.EndianBinaryReader.DefaultEndianness);
+        await catalog.ScanAsync();
+        if (generation != Volatile.Read(ref _workspaceLoadGeneration)) return;
+        await MapEditor.DiscoverNavigationAsync(catalog, Path.GetFileNameWithoutExtension(path.FileName), anchor: path);
     }
 
     public async Task LoadGeomFromWorkspacePathAsync(WorkspacePath geomPath)
     {
+        MapEditor.BeginNavigationWorkspaceChange();
+        long generation = Interlocked.Increment(ref _workspaceLoadGeneration);
+        var workspace = Workspace;
         await CollisionEditor.LoadFromWorkspacePathAsync(geomPath);
+        if (generation != Volatile.Read(ref _workspaceLoadGeneration)) return;
         GcxEditor.SetGeomFile(CollisionEditor.GeomFile);
+        if (workspace != null)
+            await MapEditor.DiscoverNavigationAsync(workspace, Path.GetFileNameWithoutExtension(geomPath.FileName), anchor: geomPath);
     }
 
     public Task LoadLightsFromWorkspacePathAsync(
@@ -301,6 +319,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         CancellationToken cancellationToken = default)
     {
         return MapEditor.LoadLightsFromWorkspacePathAsync(path, workspace, cancellationToken);
+    }
+
+    public Task LoadNavigationFromWorkspacePathAsync(
+        WorkspacePath path,
+        IWorkspaceCatalog workspace,
+        CancellationToken cancellationToken = default)
+    {
+        return MapEditor.LoadNavigationFileAsync(path, workspace, cancellationToken);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

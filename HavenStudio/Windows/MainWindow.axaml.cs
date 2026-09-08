@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         _viewModel.GcxEditor.PropertyChanged += OnGcxEditorPropertyChanged;
         HookViewportEvents();
         _gcxScriptTreeView = _gcxEditorView?.ScriptTreeView;
+        Closing += OnWindowClosing;
         Closed += OnWindowClosed;
     }
 
@@ -1006,6 +1007,13 @@ public partial class MainWindow : Window
         FileOpenResultPresenter.Present(result);
     }
 
+    private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (!_viewModel.MapEditor.HasUnsavedNavigation) return;
+        e.Cancel = true;
+        MessageDialog.Error("Unsaved Navigation", "Save Map or use Navigation's Discard & close before closing Haven.");
+    }
+
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         if (_isClosed)
@@ -1015,6 +1023,7 @@ public partial class MainWindow : Window
 
         _isClosed = true;
         _lifetimeCancellation.Cancel();
+        Closing -= OnWindowClosing;
         Closed -= OnWindowClosed;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.GcxEditor.PropertyChanged -= OnGcxEditorPropertyChanged;

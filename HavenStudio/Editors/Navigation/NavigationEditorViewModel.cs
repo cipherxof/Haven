@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Threading;
+using Avalonia3DControl.Core.Models;
+using HavenStudio.Formats.Nv2;
+using HavenStudio.Formats.Zon;
+using HavenStudio.Extensions;
+using HavenStudio.Services;
+using HavenStudio.Rendering;
+using HavenStudio.Services.Workspace;
+
+namespace HavenStudio.Editors.Navigation;
+
+public sealed record NavigationOutlineItem(string Key, string Label, object? Entity,
+    int ZoneIndex = -1, int NodeIndex = -1, IReadOnlyList<NavigationOutlineItem>? Items = null)
+{
+    public IReadOnlyList<NavigationOutlineItem> Children => Items ?? [];
+}
+
+public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposable
+{
+    private readonly NavigationSceneController _controller;
+    private readonly EditHistory _history;
+    private NavigationOutlineItem? _selected;
+    private bool _disposed;
+    private Guid? _zonId, _nv2Id;
+    private WorkspacePath? _zonPath, _nv2Path;
+    private long _zonRevision = -1;
+    public NavigationEditorViewModel(NavigationSceneController controller, EditHistory history)
+    {
+        _controller = controller; _history = history;
+        controller.Changed += OnChanged;
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public event Action<IReadOnlyList<Model3D>>? FocusRequested;
+    public event Action? SelectionChanged;
+    public event Action? FilterChanged;
+    public NavigationSceneFilter Filter { get; private set; } = new();
+    public string MinimumY { get; set; } = string.Empty;
+    public string MaximumY { get; set; } = string.Empty;
+    public IReadOnlyList<NavigationOutlineItem> Outline { get; private set; } = [];
+    public IReadOnlyList<WorkspacePath> Candidates => _controller.Candidates;
+    public WorkspacePath? SelectedCandidate { get; set; }
+    public string Summary => string.Join(" · ", new[]
+    {
+        _controller.Zon is { } z ? $"{z.Path.FileName}{(z.IsDirty ? " *" : "")}" : null,
+        _controller.Nv2 is { } n ? $"{n.Path.FileName}{(n.IsDirty ? " *" : "")}" : null
+    }.Where(s => s != null));
+    public NavigationOutlineItem? Selected
+    {
+        get => _selected;
+        set { _selected = value; RefreshInspector(); }
+    }
+    public bool CanEditNode => _selected?.NodeIndex >= 0 && _selected.Entity is ZonNode;
+    public string Inspector { get; private set; } = "Select a navigation document, zone, cell or link.";
+    public string Status { get; private set; } = string.Empty;
+    public string X { get; set; } = "0";
+    public string Y { get; set; } = "0";
+    public string Z { get; set; } = "0";
+    public string SizeX { get; set; } = "0";
+    public string SizeY { get; set; } = "0";
+    public string SizeZ { get; set; } = "0";
+    public string TargetNode { get; set; } = "0";
+    public string Distance { get; set; } = "100";
+    public bool Reciprocal { get; set; } = true;
+
+    private void Notify() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+    private void OnChanged()
+    {
+        if (_disposed) return;
+        if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(OnChanged); return; }
+        if (_zonId is { } oldZon && oldZon != _controller.Zon?.Id) _history.RemoveOwner(oldZon);
+        if (_nv2Id is { } oldNv2 && oldNv2 != _controller.Nv2?.Id) _history.RemoveOwner(oldNv2);
+        if (SelectedCandidate == null || !Candidates.Contains(SelectedCandidate)) SelectedCandidate = Candidates.FirstOrDefault();
+        bool reload = _zonPath != _controller.Zon?.Path || _nv2Path != _controller.Nv2?.Path || _zonId != _controller.Zon?.Id || _nv2Id != _controller.Nv2?.Id || _zonRevision != (_controller.Zon?.Revision ?? -1);
+        if (reload)
+        {
+            if (_zonId != _controller.Zon?.Id || _nv2Id != _controller.Nv2?.Id)
+            { Filter = new(); MinimumY = MaximumY = string.Empty; FilterChanged?.Invoke(); }
+            _zonPath = _controller.Zon?.Path; _nv2Path = _controller.Nv2?.Path;
+            _zonId = _controller.Zon?.Id; _nv2Id = _controller.Nv2?.Id; _zonRevision = _controller.Zon?.Revision ?? -1;
+            string? key = _selected?.Key;
+            var roots = new List<NavigationOutlineItem>();
+            if (_controller.Zon is { } zon)
+            {
+                var diagnostics = ZonGraphValidator.Validate(zon.Document);
+                roots.Add(new($"{zon.Id}", zon.Path.FileName, zon, Items: zon.Document.Zones.Select((zone, z) =>
+                    new NavigationOutlineItem($"{zon.Id}/{z}", $"Zone {zone.ZoneId} · {zone.NameHash:X8} ({zone.Nodes.Count})", zone, z,
+                        Items: zone.Nodes.Select((node, n) => new NavigationOutlineItem($"{zon.Id}/{z}/{n}",
+                            $"Node {node.NodeId} · {node.NameHash:X8}{(diagnostics.Any(d => d.ZoneIndex == z && d.NodeIndex == n) ? " !" : "")}", node, z, n)).ToArray())).ToArray()));
+            }
+            if (_controller.Nv2 is { } nv2)
+            {
+                roots.Add(new($"{nv2.Id}", nv2.Path.FileName, nv2, Items: nv2.Document.Groups.Select(group =>
+                    new NavigationOutlineItem($"{nv2.Id}/g{group.Chunk.Offset}", $"Group {group.GroupId:X8} · {group.ChildCount} children", group,
+                        Items: nv2.Document.Bsps.Where(b => group.Chunk.Children.Any(c => c.Offset == b.ChunkOffset)).SelectMany(b => b.Cells)
+                        .Select(cell => new NavigationOutlineItem($"{nv2.Id}/c{cell.SourceOffset}", $"Cell {group.FirstNodeId + (uint)cell.Index} · {cell.Portals.Count} links", cell,
+                            Items: cell.Portals.Select(portal => new NavigationOutlineItem($"{nv2.Id}/p{portal.SourceOffset}",
+                                $"Link {portal.RecordIndex} → {portal.DestinationId:X8}", portal)).ToArray())).ToArray())).ToArray()));
+            }
+            Outline = roots;
+            _selected = Walk(roots).FirstOrDefault(i => i.Key == key);
+            RefreshInspector();
+        }
+        Notify();
+    }
+    private static IEnumerable<NavigationOutlineItem> Walk(IEnumerable<NavigationOutlineItem> items)
+    {
+        foreach (var item in items) { yield return item; foreach (var child in Walk(item.Children)) yield return child; }
+    }
+    private void RefreshInspector()
+    {
+        Inspector = _selected?.Entity switch
+        {
+            ZonDocumentSession s => $"{s.Path}\n{s.Document.Endianness} · version {s.Document.Version:X8}\n{ZonGraphValidator.Validate(s.Document).Count} diagnostics\nPosition edits preserve authored distances. Node/zone creation and deletion await relocation and reference verification.",
+            Nv2DocumentSession s => $"{s.Path}\n{s.Document.Endianness} · version {s.Document.Version:X4}\n{s.EditCapability}\nOpaque chunks: {string.Join(", ", s.Document.UnknownChunkTypes)}",
+            ZonZone z => $"Zone ID {z.ZoneId} · hash {z.NameHash:X8}\nNodes @0x{z.NodeOffset:X} · costs @0x{z.MapOffset:X}\n{z.MapCosts.Count} stored costs",
+            ZonNode n => NodeDetails(n),
+            Nv2GroupView g => $"Group {g.GroupId:X8} @0x{g.Chunk.Offset:X}\nChild type {g.ChildType} · first node {g.FirstNodeId}\n{g.ExportLinks.Count} exports · {g.Routes.Count} routes\n{string.Join("; ", g.Routes.Select(r => $"@{r.SourceOffset:X}: {r.NodeCount} nodes / {r.StoredPairCount} pairs / {r.Flags:X8}"))}\nBounds: {(g.PortalBounds is { } b ? b.ToString() : "unknown / empty")}\nCell surface reconstruction unsupported.",
+            Nv2Cell c => $"Cell index {c.Index} @0x{c.SourceOffset:X}\nFlags 0x{c.Flags:X8} · opaque header {c.OpaqueHeader}\n{c.Portals.Count} link records",
+            Nv2Portal p => $"Link @0x{p.SourceOffset:X} → 0x{p.DestinationId:X8}\nFlags 0x{p.Flags:X8} · attributes 0x{p.Attributes:X8}\nPosition {p.Position}\nDirection {p.Direction}\nHalf width {p.HalfWidth:R} · height {p.Height:R}\n{(Nv2Geometry.TryGetQuad(p, out _, out _, out _, out _) ? "Finite portal extent decoded." : "Finite portal quad unsupported / invalid; raw fields retained.")}\nEditing blocked until spatial/route/safety dependencies are verified.",
+            _ => "Select a navigation document, zone, cell or link."
+        };
+        if (_selected?.Entity is ZonNode node)
+        {
+            X = F(node.Position.X); Y = F(node.Position.Y); Z = F(node.Position.Z);
+            SizeX = F(node.Size.X); SizeY = F(node.Size.Y); SizeZ = F(node.Size.Z);
+        }
+        Notify();
+        SelectionChanged?.Invoke();
+    }
+    private string NodeDetails(ZonNode n)
+    {
+        var zone = _controller.Zon!.Document.Zones[_selected!.ZoneIndex];
+        return $"Node ID {n.NodeId} · array slot {_selected.NodeIndex} @0x{zone.NodeOffset + _selected.NodeIndex * 0x84:X}\nHash {n.NameHash:X8} · flags {n.Flags:X8}\nSize semantics remain under audit; values are authored fields.\n" +
+            string.Join("\n", n.Links.Take(n.LinkCount).Select(l => $"→ {l.LinkId} · distance {l.Distance} · flags {l.Flags:X4}")) + "\n" +
+            string.Join("\n", ZonGraphValidator.Validate(_controller.Zon.Document).Where(d => d.ZoneIndex == _selected.ZoneIndex && (d.NodeIndex == null || d.NodeIndex == _selected.NodeIndex)).Select(d => d.Message));
+    }
+    private static string F(float v) => v.ToString("R", CultureInfo.InvariantCulture);
+    private static float Parse(string text) => float.Parse(text, CultureInfo.InvariantCulture);
+    private void Run(Action action)
+    {
+        try { action(); Status = string.Empty; }
+        catch (Exception e) when (e is InvalidDataException or ArgumentException or FormatException or OverflowException or InvalidOperationException) { Status = e.Message; }
+        Notify();
+    }
+    public void ApplyHeightFilter() => Run(() =>
+    {
+        float? min = string.IsNullOrWhiteSpace(MinimumY) ? null : Parse(MinimumY);
+        float? max = string.IsNullOrWhiteSpace(MaximumY) ? null : Parse(MaximumY);
+        if (min is { } a && !float.IsFinite(a) || max is { } b && !float.IsFinite(b) || min > max)
+            throw new InvalidDataException("Use finite, ordered height limits or leave either limit empty.");
+        Filter = Filter with { MinimumY = min, MaximumY = max };
+        FilterChanged?.Invoke();
+    });
+    public void IsolateSelection() => Run(() =>
+    {
+        Filter = _selected?.Entity switch
+        {
+            ZonZone or ZonNode => Filter with { ZoneIndex = _selected.ZoneIndex, PortalOffsets = null },
+            Nv2Portal p => Filter with { ZoneIndex = null, PortalOffsets = new HashSet<int> { p.SourceOffset } },
+            Nv2Cell c => Filter with { ZoneIndex = null, PortalOffsets = c.Portals.Select(p => p.SourceOffset).ToHashSet() },
+            Nv2GroupView g => Filter with { ZoneIndex = null, PortalOffsets = _controller.Nv2!.Document.Portals
+                .Where(p => p.SourceOffset >= g.Chunk.Offset && p.SourceOffset < g.Chunk.Offset + 16 + g.Chunk.PayloadSize)
+                .Select(p => p.SourceOffset).ToHashSet() },
+            _ => Filter
+        };
+        FilterChanged?.Invoke();
+    });
+    public void ClearFilter() { Filter = new(); MinimumY = MaximumY = string.Empty; FilterChanged?.Invoke(); Notify(); }
+    public void ApplyNode() => Run(() =>
+    {
+        if (!CanEditNode) return;
+        _controller.Zon!.EditNode(_selected!.ZoneIndex, _selected.NodeIndex,
+            new(Parse(X), Parse(Y), Parse(Z)), new(Parse(SizeX), Parse(SizeY), Parse(SizeZ)), _history);
+    });
+    public void SetLink(bool disconnect) => Run(() =>
+    {
+        if (!CanEditNode) return;
+        _controller.Zon!.SetLink(_selected!.ZoneIndex, _selected.NodeIndex,
+            int.Parse(TargetNode, CultureInfo.InvariantCulture), disconnect ? null : int.Parse(Distance, CultureInfo.InvariantCulture), Reciprocal, _history);
+    });
+    public void LocateInNv2() => Run(() =>
+    {
+        if (_selected?.Entity is not ZonNode node || _controller.Nv2 is not { } session) return;
+        if (!session.Document.SupportsPortalGeometry) throw new InvalidOperationException("This NV2 version has no verified position query.");
+        var hits = new List<string>();
+        foreach (var bsp in session.Document.Bsps.Where(b => b.ChildType == 2))
+        {
+            if (Nv2Geometry.FindCell(bsp, new(node.Position.X, node.Position.Y, node.Position.Z)) is not { } cell) continue;
+            var group = session.Document.Groups.First(g => g.Chunk.Children.Any(c => c.Offset == bsp.ChunkOffset));
+            hits.Add($"Group {group.GroupId:X8}, cell {group.FirstNodeId + (uint)cell}, block @0x{bsp.Cells[cell].SourceOffset:X}");
+        }
+        Inspector = "Static BSP position lookup:\n" + (hits.Count == 0 ? "No enabled cell found." : string.Join("\n", hits)) +
+            "\nMembership does not establish route connectivity or physical clearance.";
+    });
+    public void PreviewRoute() => Run(() =>
+    {
+        if (!CanEditNode) return;
+        var zone = _controller.Zon!.Document.Zones[_selected!.ZoneIndex];
+        var route = ZonCostBuilder.PreviewRoute(zone, _selected.NodeIndex, int.Parse(TargetNode, CultureInfo.InvariantCulture));
+        Inspector = "Stored-cost route (node array slots): " + string.Join(" → ", route) + "\nThis does not test physical clearance.";
+    });
+    public async Task OpenCandidateAsync()
+    {
+        if (SelectedCandidate is { } path && (_controller.Zon?.Workspace ?? _controller.Nv2?.Workspace ?? _controller.Workspace) is { } workspace)
+            await _controller.LoadAsync(workspace, path);
+    }
+    public async Task SaveAsync(CancellationToken token = default)
+    {
+        if (_controller.Zon is { IsDirty: true } zon) await zon.SaveAsync(token);
+        if (_controller.Nv2 is { IsDirty: true } nv2) await nv2.SaveAsync(token);
+        Notify();
+    }
+    public async Task ExportConvertedAsync(WorkspacePath destination, Endianness endian)
+    {
+        if (destination.Extension != SelectedExtension) throw new InvalidDataException("Choose the selected document's format extension.");
+        byte[] bytes;
+        IWorkspaceCatalog workspace;
+        if (SelectedExtension == ".nv2" && _controller.Nv2 is { } nv2)
+        {
+            bytes = nv2.Document.ToArray(endian);
+            _ = Nv2File.Read(new MemoryStream(bytes, writable: false));
+            workspace = nv2.WorkspaceForDestination(destination);
+        }
+        else if (_controller.Zon is { } zon)
+        {
+            bytes = zon.Document.ToArray(endian);
+            _ = ZonFile.Read(new MemoryStream(bytes, writable: false));
+            workspace = zon.WorkspaceForDestination(destination);
+        }
+        else return;
+        await Task.Run(() => workspace.Create(destination, bytes));
+        Status = $"Exported {endian}-endian copy; source version retained.";
+        Notify();
+    }
+    public Task SaveSelectedAsAsync(WorkspacePath destination) => _selected?.Entity is Nv2DocumentSession ||
+        _selected?.Entity is Nv2GroupView or Nv2Cell or Nv2Portal
+        ? _controller.Nv2!.SaveAsAsync(destination) : _controller.Zon is { } zon ? zon.SaveAsAsync(destination) : Task.CompletedTask;
+    public string? SelectedExtension => _selected?.Entity is Nv2DocumentSession or Nv2GroupView or Nv2Cell or Nv2Portal ? ".nv2" : _controller.Zon != null ? ".zon" : null;
+    public void Discard() { _controller.DiscardAndReset(); }
+    public void SelectPrimitive(NavigationPrimitive primitive)
+    {
+        string key = primitive.IsNv2 ? $"{_controller.Nv2?.Id}/p{primitive.SourceOffset}" :
+            $"{_controller.Zon?.Id}/{primitive.ZoneIndex}/{primitive.NodeIndex}";
+        Selected = Walk(Outline).FirstOrDefault(item => item.Key == key);
+    }
+    public void Focus()
+    {
+        IReadOnlyList<Model3D> models = _selected?.Entity switch
+        {
+            ZonNode node => NodeBoundsModels([node]),
+            ZonZone zone => NodeBoundsModels(zone.Nodes),
+            Nv2Portal portal => PortalBoundsModels([portal]),
+            Nv2Cell cell => PortalBoundsModels(cell.Portals),
+            Nv2GroupView group => group.PortalBounds is { } bounds ? BoundsModel(bounds.Min, bounds.Max) : [],
+            _ => []
+        };
+        FocusRequested?.Invoke(models);
+    }
+    public static IReadOnlyList<Model3D> NodeBoundsModels(IEnumerable<ZonNode> nodes)
+    {
+        var points = nodes.Select(n => new Nv2Vector(n.Position.X, n.Position.Y, n.Position.Z)).Where(Nv2Geometry.IsFinite).ToArray();
+        if (points.Length == 0) return [];
+        float r = NavigationSceneBuilder.ZonNodeRadius;
+        return BoundsModel(new(points.Min(p => p.X) - r, points.Min(p => p.Y) - r, points.Min(p => p.Z) - r),
+            new(points.Max(p => p.X) + r, points.Max(p => p.Y) + r, points.Max(p => p.Z) + r));
+    }
+    private static IReadOnlyList<Model3D> PortalBoundsModels(IEnumerable<Nv2Portal> portals) =>
+        Nv2Geometry.PortalBounds(portals) is { } b ? BoundsModel(b.Min, b.Max) : [];
+    private static IReadOnlyList<Model3D> BoundsModel(Nv2Vector min, Nv2Vector max) =>
+        [new Model3D { Name = "NavigationFocusBounds", Positions = [min.X, min.Y, min.Z, max.X, max.Y, max.Z], VertexCount = 2 }];
+    public void Dispose() { _disposed = true; _controller.Changed -= OnChanged; }
+}

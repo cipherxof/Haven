@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HavenStudio"
         xmlns:editors="clr-namespace:HavenStudio.Editors"
+        xmlns:views="clr-namespace:HavenStudio.Views"
         x:Class="HavenStudio.Views.MapEditorView"
         x:DataType="local:MainWindowViewModel">
     <Border Background="{DynamicResource PanelBackgroundBrush}"
@@ -16,17 +17,17 @@
                     BorderThickness="0,0,0,1"
                     Padding="10,8"
                     Margin="-10,-10,-10,0">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="8">
                     <StackPanel Spacing="2">
                         <TextBlock FontSize="14" FontWeight="SemiBold" Text="Map Editor"/>
                         <TextBlock Foreground="{DynamicResource MutedTextBrush}"
                                    Text="{Binding CollisionEditor.GeomFileName}"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="1"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Spacing="12">
+                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="2"
+                               Orientation="Horizontal" HorizontalAlignment="Left">
+                        <WrapPanel.Styles>
+                            <Style Selector="CheckBox"><Setter Property="Margin" Value="0,0,12,0"/></Style>
+                        </WrapPanel.Styles>
                         <CheckBox Content="Models" IsChecked="{Binding MapEditor.VisualModelsVisible}"/>
                         <CheckBox Content="Placements" IsChecked="{Binding MapEditor.PlacementsVisible}"/>
                         <CheckBox Content="Collision" IsChecked="{Binding MapEditor.CollisionVisible}"/>
@@ -47,8 +48,29 @@
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                        <CheckBox Content="Nav"
+                                  IsChecked="{Binding MapEditor.NavigationVisible}"
+                                  ToolTip.Tip="Show ZON movement nodes/links and NV2 fine-nav from the stage navigation files."/>
+                        <CheckBox Content="ZON" IsChecked="{Binding MapEditor.NavigationShowZon}"/>
+                        <CheckBox Content="Portal extents" IsChecked="{Binding MapEditor.NavigationShowExtents}"/>
+                        <CheckBox Content="Bounds" IsChecked="{Binding MapEditor.NavigationShowGroups}"/>
+                        <CheckBox Content="NV2"
+                                  IsChecked="{Binding MapEditor.NavigationShowNv2}"
+                                  IsEnabled="{Binding MapEditor.NavigationVisible}"
+                                  ToolTip.Tip="Show verified NV2 portal extents and portal group bounds. Cell surfaces are not reconstructed."/>
+                        <ComboBox Width="190"
+                                  ToolTip.Tip="Highlight one ZON movement zone (others dimmed)."
+                                  IsEnabled="{Binding MapEditor.HasNavigation}"
+                                  ItemsSource="{Binding MapEditor.NavigationZoneOptions}"
+                                  SelectedItem="{Binding MapEditor.SelectedNavigationZone}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="editors:NavigationZoneOption">
+                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </WrapPanel>
+                    <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Content="Undo"
                                 IsEnabled="{Binding MapEditor.CanUndo}"
                                 ToolTip.Tip="{Binding MapEditor.UndoToolTip}"
@@ -72,7 +94,7 @@
                         <Button Content="Save Map"
                                 Classes="primary"
                                 Click="OnSaveCollision"/>
-                    </StackPanel>
+                    </WrapPanel>
                 </Grid>
             </Border>
 
@@ -82,7 +104,7 @@
                         BorderBrush="{DynamicResource PanelBorderBrush}"
                         BorderThickness="1"
                         Padding="6">
-                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="6">
+                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*" RowSpacing="6">
                         <TextBlock FontWeight="SemiBold" Text="Map Outline"/>
                         <WrapPanel Grid.Row="1" Orientation="Horizontal">
                             <Button Content="Show All" Click="OnShowAll"/>
@@ -99,6 +121,9 @@
                             <TextBlock Foreground="{DynamicResource MutedTextBrush}"
                                        TextTrimming="CharacterEllipsis"
                                        Text="{Binding MapEditor.LightSummary}"/>
+                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Text="{Binding MapEditor.NavigationSummary}"/>
                         </StackPanel>
                         <StackPanel Grid.Row="3" Spacing="3">
                             <TextBlock Foreground="{DynamicResource MutedTextBrush}"
@@ -110,7 +135,8 @@
                                        IsVisible="{Binding MapEditor.HasManipulationStatus}"
                                        Text="{Binding MapEditor.ManipulationStatus}"/>
                         </StackPanel>
-                        <TreeView Grid.Row="4"
+                        <views:NavigationEditorView Grid.Row="4" DataContext="{Binding MapEditor.NavigationEditor}"/>
+                        <TreeView Grid.Row="5"
                                   Name="MapOutlineTreeView"
                                   ItemsSource="{Binding MapEditor.Outline}"
                                   SelectedItem="{Binding MapEditor.SelectedOutlineItem}"

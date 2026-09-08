@@ -45,6 +45,10 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
             case FileOpenKind.Lit:
                 await OpenLitAsync(path, workspace, cancellationToken);
                 break;
+            case FileOpenKind.Zon:
+            case FileOpenKind.Nv2:
+                await OpenNavigationAsync(path, workspace, cancellationToken);
+                break;
             case FileOpenKind.Text:
                 await OpenTextAsync(path, workspace, cancellationToken);
                 break;
@@ -133,6 +137,17 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
     {
         var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         await _viewModel.LoadLightsFromWorkspacePathAsync(path, catalog, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        _viewModel.SelectedTabIndex = 0;
+    }
+
+    private async Task OpenNavigationAsync(
+        WorkspacePath path,
+        IWorkspaceCatalog? workspace,
+        CancellationToken cancellationToken)
+    {
+        var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
+        await _viewModel.LoadNavigationFromWorkspacePathAsync(path, catalog, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         _viewModel.SelectedTabIndex = 0;
     }

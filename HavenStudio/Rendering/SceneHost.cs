@@ -20,6 +20,8 @@ public enum SceneLayer
     Effects,
     Lights,
     Grid,
+    Navigation,
+    NavigationSelection,
     Overlay
 }
 
@@ -30,7 +32,10 @@ public sealed class SceneHost
     private readonly Dictionary<SceneLayer, bool> _layerVisibility =
         Enum.GetValues<SceneLayer>().ToDictionary(
             layer => layer,
-            layer => layer is not SceneLayer.Collision and not SceneLayer.Lights);
+            layer => layer is not SceneLayer.Collision
+                and not SceneLayer.Lights
+                and not SceneLayer.Navigation
+                and not SceneLayer.NavigationSelection);
     private readonly Dictionary<Model3D, bool> _modelVisibility = new();
     private readonly Dictionary<Model3D, RenderMode?> _modelRenderModes = new();
     private readonly Dictionary<SceneLayer, RenderMode?> _layerRenderModes =

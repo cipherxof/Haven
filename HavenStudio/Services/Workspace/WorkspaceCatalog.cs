@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -18,6 +19,9 @@ namespace HavenStudio.Services.Workspace;
 public sealed class WorkspaceCatalog : IWorkspaceCatalog
 {
     private static readonly ILogger Log = Serilog.Log.ForContext<WorkspaceCatalog>();
+
+    private static readonly ConcurrentDictionary<string, object> WriteLocks = new(StringComparer.Ordinal);
+    private static object WriteLock(WorkspacePath path) => WriteLocks.GetOrAdd(path.PhysicalPath, _ => new object());
 
     private readonly object _cacheLock = new();
     private readonly Dictionary<string, CachedArchive> _archiveCache = new(StringComparer.OrdinalIgnoreCase);
@@ -87,11 +91,39 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
 
     public void Replace(WorkspacePath path, ReadOnlySpan<byte> data)
     {
+        lock (WriteLock(path)) ReplaceCore(path, data);
+    }
+
+    public void ReplaceChecked(WorkspacePath path, ReadOnlySpan<byte> data, ReadOnlySpan<byte> expected)
+    {
+        lock (WriteLock(path))
+        {
+            // Do not trust timestamp/length caching for optimistic concurrency checks.
+            InvalidateArchive(path.PhysicalPath);
+            if (!ReadAllBytes(path).AsSpan().SequenceEqual(expected))
+                throw new IOException($"'{path}' changed externally. Save As or reload before overwriting.");
+            if (!data.SequenceEqual(expected)) ReplaceCore(path, data);
+        }
+    }
+
+    public void Create(WorkspacePath path, ReadOnlySpan<byte> data)
+    {
+        EnsureBelongsToWorkspace(path);
+        if (path.IsArchiveEntry) throw new NotSupportedException("Save As to a new archive entry is not yet supported. Choose a loose workspace file.");
+        lock (WriteLock(path))
+        {
+            WriteAtomically(path.PhysicalPath, data, overwrite: false);
+            RefreshPhysicalFileInSnapshot(path, data.Length);
+        }
+    }
+
+    private void ReplaceCore(WorkspacePath path, ReadOnlySpan<byte> data)
+    {
         EnsureBelongsToWorkspace(path);
         var replacement = data.ToArray();
         if (!path.IsArchiveEntry)
         {
-            File.WriteAllBytes(path.PhysicalPath, replacement);
+            WriteAtomically(path.PhysicalPath, replacement);
             InvalidateArchive(path.PhysicalPath);
             if (path.Extension is ".qar" or ".dar")
             {
@@ -278,8 +310,9 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
                 $"Entry '{path.ArchiveEntryName}' was not found in '{path.PhysicalPath}'.");
         entry.Data = replacement;
 
-        using var output = new FileStream(path.PhysicalPath, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var output = new MemoryStream();
         QarFile.Write(output, archive, Endianness);
+        WriteAtomically(path.PhysicalPath, output.ToArray());
     }
 
     private void ReplaceDarEntry(WorkspacePath path, byte[] replacement)
@@ -296,8 +329,27 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
                 $"Entry '{path.ArchiveEntryName}' was not found in '{path.PhysicalPath}'.");
         entry.Bytes = replacement;
 
-        using var output = new FileStream(path.PhysicalPath, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var output = new MemoryStream();
         DarFile.Write(output, archive, Endianness);
+        WriteAtomically(path.PhysicalPath, output.ToArray());
+    }
+
+    private static void WriteAtomically(string path, ReadOnlySpan<byte> data, bool overwrite = true)
+    {
+        string temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(data);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temporary, path, overwrite);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 
     private void RefreshPhysicalFileInSnapshot(WorkspacePath path, long length)
