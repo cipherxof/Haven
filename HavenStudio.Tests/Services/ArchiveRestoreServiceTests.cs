@@ -31,6 +31,34 @@ public sealed class ArchiveRestoreServiceTests
     }
 
     [Fact]
+    public void BuildFromFolder_writes_game_resolvable_qar_info_and_entry_order()
+    {
+        using var temp = new TempDirectory();
+        var folder = temp.GetPath("qar");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "small_b.txn"), new byte[128]);
+        File.WriteAllBytes(Path.Combine(folder, "large.txn"), new byte[256]);
+        File.WriteAllBytes(Path.Combine(folder, "small_a.txn"), new byte[128]);
+
+        var result = ArchiveRestoreService.BuildFromFolder("stage.qar", folder, Endianness.Big);
+
+        using var stream = new MemoryStream(result.Bytes);
+        var entries = QarFile.Read(stream, Endianness.Big).Entries;
+        Assert.Equal(
+            ["large.txn", "small_b.txn", "small_a.txn"],
+            entries.Select(entry => entry.Filename));
+        Assert.Equal(
+            unchecked((int)(0x03000000u | HavenStudio.Utils.String.HashString("large"))),
+            entries[0].Info);
+        Assert.Equal(
+            unchecked((int)(0x03000000u | HavenStudio.Utils.String.HashString("small_b"))),
+            entries[1].Info);
+        Assert.Equal(
+            unchecked((int)(0x03000000u | HavenStudio.Utils.String.HashString("small_a"))),
+            entries[2].Info);
+    }
+
+    [Fact]
     public void BuildFromFolder_round_trips_through_the_dump_service()
     {
         using var temp = new TempDirectory();
