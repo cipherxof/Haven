@@ -14,6 +14,7 @@ public sealed class GeomDocumentSession
 
     public GeomFile? Document { get; private set; }
     public WorkspacePath? CurrentPath { get; private set; }
+    public IWorkspaceCatalog? Workspace => _workspace;
     public bool IsDirty { get; private set; }
     public bool HasDocument => Document != null && CurrentPath != null;
 

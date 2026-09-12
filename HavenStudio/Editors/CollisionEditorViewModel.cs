@@ -81,6 +81,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     public string BlockSummary => $"Blocks: {Blocks.Count} | Effects: {CountEffects(Effects)}";
     public bool HasGeomLoaded => _documentSession.HasDocument;
     public GeomFile? GeomFile => _documentSession.Document;
+    public WorkspacePath? GeomWorkspacePath => _documentSession.CurrentPath;
+    public IWorkspaceCatalog? GeomWorkspace => _documentSession.Workspace;
     public bool IsDirty => _documentSession.IsDirty;
     public bool HasSelectedBlock => _selectedBlock != null;
     public bool HasSelectedPrim => _selectedPrim != null;

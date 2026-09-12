@@ -28,6 +28,11 @@ public partial class NavigationEditorView : UserControl
         try { if (ViewModel is { } vm) await vm.OpenCandidateAsync(); }
         catch (Exception exception) { MessageDialog.Error("Navigation Open", exception.Message); }
     }
+    private async void OnGenerate(object? sender, RoutedEventArgs e)
+    {
+        try { if (ViewModel is { } vm) await vm.GenerateNavigationAsync(); }
+        catch (Exception exception) { MessageDialog.Error("Navigation Generate", exception.Message); }
+    }
     private async void OnSave(object? sender, RoutedEventArgs e)
     {
         try { if (ViewModel is { } vm) await vm.SaveAsync(); }

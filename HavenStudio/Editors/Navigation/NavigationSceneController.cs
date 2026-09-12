@@ -88,6 +88,12 @@ public sealed class NavigationSceneController : IDisposable
         return exact.Length == 0 && candidates.Length == 1 ? candidates[0] : null;
     }
 
+    public void RefreshCandidates(IWorkspaceCatalog workspace, WorkspacePath? anchor, string? stem)
+    {
+        Candidates = DiscoverCandidates(workspace, anchor, stem);
+        Changed?.Invoke();
+    }
+
     public async Task DiscoverAsync(IWorkspaceCatalog workspace, WorkspacePath? anchor, string? stem, CancellationToken cancellationToken = default)
     {
         if (IsDirty) throw new InvalidOperationException("Save or discard navigation edits before discovering another stage.");

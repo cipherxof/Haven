@@ -10,6 +10,8 @@ using Avalonia.Threading;
 using Avalonia3DControl.Core.Models;
 using HavenStudio.Formats.Nv2;
 using HavenStudio.Formats.Zon;
+using HavenStudio.Formats.Geo;
+using HavenStudio.Navigation;
 using HavenStudio.Extensions;
 using HavenStudio.Services;
 using HavenStudio.Rendering;
@@ -47,6 +49,11 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     public IReadOnlyList<NavigationOutlineItem> Outline { get; private set; } = [];
     public IReadOnlyList<WorkspacePath> Candidates => _controller.Candidates;
     public WorkspacePath? SelectedCandidate { get; set; }
+    public sealed record NavigationGenerationSource(GeomFile Geometry, IWorkspaceCatalog Workspace, WorkspacePath SourcePath);
+
+    /// <summary>Wired by the map editor to the loaded collision document.</summary>
+    public Func<NavigationGenerationSource?>? SourceFactory { get; set; }
+    public bool CanGenerate => SourceFactory?.Invoke() is not null && !_controller.IsDirty;
     public string Summary => string.Join(" · ", new[]
     {
         _controller.Zon is { } z ? $"{z.Path.FileName}{(z.IsDirty ? " *" : "")}" : null,
@@ -69,6 +76,7 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     public string TargetNode { get; set; } = "0";
     public string Distance { get; set; } = "100";
     public bool Reciprocal { get; set; } = true;
+    public string NodeStride { get; set; } = "";
 
     private void Notify() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     private void OnChanged()
@@ -218,6 +226,49 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
         if (_controller.Nv2 is { IsDirty: true } nv2) await nv2.SaveAsync(token);
         Notify();
     }
+    public async Task GenerateNavigationAsync(CancellationToken token = default)
+    {
+        if (_controller.IsDirty)
+            throw new InvalidOperationException("Save or discard navigation edits before generating.");
+        var source = SourceFactory?.Invoke()
+            ?? throw new InvalidOperationException("Load a GEOM in the collision editor first.");
+        if (source.SourcePath.IsArchiveEntry)
+            throw new NotSupportedException("Generate navigation from a GEOM on the file system, not from an archive entry.");
+        // A ZON already loaded from the same stage directory calibrates the floor Y
+        // band, so generation stays on the levels the game actually routes enemies on.
+        NavBuildOptions? buildOptions = _controller.Zon is { } reference &&
+            reference.Path.IsSameDirectoryAs(source.SourcePath)
+            ? NavigationGenerator.FromReferenceZon(reference.Document)
+            : null;
+        if (!string.IsNullOrWhiteSpace(NodeStride))
+        {
+            if (!int.TryParse(NodeStride.Trim(), out int stride) || stride < 1 || stride > 512)
+                throw new InvalidOperationException("Node stride must be a whole number between 1 and 512.");
+            buildOptions = (buildOptions ?? new NavBuildOptions()) with { NodeStride = stride };
+        }
+        var result = await Task.Run(() => NavigationGenerator.Generate(
+            source.Geometry, buildOptions,
+            new ZonGenerateOptions { Endianness = source.Workspace.Endianness },
+            new Nv2GenerateOptions { Endianness = source.Workspace.Endianness }), token);
+        string stem = Path.GetFileNameWithoutExtension(source.SourcePath.FileName);
+        string directory = Path.GetDirectoryName(source.SourcePath.PhysicalPath) ?? string.Empty;
+        var zonPath = WorkspacePath.Physical(Path.Combine(directory, stem + ".gen.zon"));
+        var nv2Path = WorkspacePath.Physical(Path.Combine(directory, stem + ".gen.nv2"));
+        await Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (source.Workspace.Snapshot?.TryGetFile(zonPath, out _) == true) source.Workspace.Replace(zonPath, result.Zon);
+            else source.Workspace.Create(zonPath, result.Zon);
+            if (source.Workspace.Snapshot?.TryGetFile(nv2Path, out _) == true) source.Workspace.Replace(nv2Path, result.Nv2);
+            else source.Workspace.Create(nv2Path, result.Nv2);
+        }, token);
+        await _controller.LoadAsync(source.Workspace, zonPath, token);
+        await _controller.LoadAsync(source.Workspace, nv2Path, token);
+        _controller.RefreshCandidates(source.Workspace, source.SourcePath, null);
+        Status = $"Generated {result.Graph.Nodes.Length} nodes / {result.Graph.Edges.Length} links (node stride {result.Options.NodeStride}); wrote {zonPath.FileName} and {nv2Path.FileName}.";
+        Notify();
+    }
+    public void NotifySourceChanged() => Notify();
     public async Task ExportConvertedAsync(WorkspacePath destination, Endianness endian)
     {
         if (destination.Extension != SelectedExtension) throw new InvalidDataException("Choose the selected document's format extension.");

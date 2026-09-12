@@ -337,6 +337,11 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         _gcxEditor = gcxEditor ?? throw new ArgumentNullException(nameof(gcxEditor));
         _manipulationController = new MapManipulationController(_sceneHost);
         NavigationEditor = new NavigationEditorViewModel(_navigation, _history);
+        NavigationEditor.SourceFactory = () =>
+            _collisionEditor.GeomFile is { } geometry && _collisionEditor.GeomWorkspace is { } workspace ?
+                new NavigationEditorViewModel.NavigationGenerationSource(
+                    geometry, workspace, _collisionEditor.GeomWorkspacePath ?? WorkspacePath.Physical(_collisionEditor.GeomPath))
+                : null;
         _navigation.Changed += OnNavigationChanged;
         NavigationEditor.FocusRequested += FocusNavigationSelection;
         NavigationEditor.SelectionChanged += RefreshNavigationSelection;
@@ -1998,6 +2003,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         {
             CancelManipulation();
             _history.Clear();
+            NavigationEditor.NotifySourceChanged();
         }
     }
 

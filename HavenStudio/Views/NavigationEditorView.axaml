@@ -32,11 +32,18 @@
                     <Button Content="Isolate" Click="OnIsolate"/>
                     <Button Content="All" Click="OnAll"/>
                     <Button Content="Save" Click="OnSave"/>
+                    <Button Content="Generate" Click="OnGenerate" IsEnabled="{Binding CanGenerate}"
+                            ToolTip.Tip="Generate ZON + NV2 from the loaded GEOM."/>
                     <Button Content="Save As…" Click="OnSaveAs"/>
                     <Button Content="Export LE…" Click="OnExportLittle" ToolTip.Tip="Export a little-endian copy, preserving format version."/>
                     <Button Content="Export BE…" Click="OnExportBig" ToolTip.Tip="Export a big-endian copy, preserving format version."/>
                     <Button Content="Discard &amp; close" Click="OnDiscard"/>
                 </WrapPanel>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                    <TextBlock Text="Node stride" VerticalAlignment="Center" FontSize="11"/>
+                    <TextBox Grid.Column="1" Text="{Binding NodeStride}" Watermark="auto"
+                             ToolTip.Tip="Grid cells between generated nodes; higher is sparser. Empty starts at 4 and auto-coarsens to fit the 256-node cap."/>
+                </Grid>
                 <TextBlock Text="Node / portal base Y limits" FontSize="11"/>
                 <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="3">
                     <TextBox Text="{Binding MinimumY}" Watermark="Min Y"/>
