@@ -14,7 +14,11 @@ public enum MapDragAxis
     None,
     X,
     Y,
-    Z
+    Z,
+    /// <summary>Along X and Z.</summary>
+    Ground,
+    XY,
+    YZ
 }
 
 public sealed class MapManipulationTarget
@@ -57,6 +61,7 @@ public sealed class MapManipulationController
     private bool _dragging;
     private bool _movedBeyondThreshold;
     private MapDragAxis _axisConstraint;
+    private MapDragAxis _handle;
 
     public MapManipulationController(SceneHost sceneHost)
     {
@@ -67,11 +72,19 @@ public sealed class MapManipulationController
     public bool IsDragging => _dragging;
     public MapDragAxis AxisConstraint => _axisConstraint;
 
-    public void PointerPressed(Point point, MapManipulationTarget? target)
+    /// <summary>The part of the gizmo that is held.</summary>
+    public MapDragAxis Handle => _handle;
+
+    /// <summary>Where the dragged object is, and how far it was moved.</summary>
+    public Vector3 Position => _lastPosition;
+    public Vector3 Offset => _dragging && _target != null ? _lastPosition - _target.Position : Vector3.Zero;
+
+    public void PointerPressed(Point point, MapManipulationTarget? target, MapDragAxis handle = MapDragAxis.None)
     {
         Cancel();
         _pressPoint = point;
         _target = target;
+        _handle = handle;
         _lastPosition = target?.Position ?? Vector3.Zero;
         _pointerPressed = true;
         _movedBeyondThreshold = false;
@@ -128,6 +141,7 @@ public sealed class MapManipulationController
         _pointerPressed = false;
         _dragging = false;
         _movedBeyondThreshold = false;
+        _handle = MapDragAxis.None;
         _target = null;
         return result;
     }
@@ -160,6 +174,7 @@ public sealed class MapManipulationController
         _pointerPressed = false;
         _dragging = false;
         _movedBeyondThreshold = false;
+        _handle = MapDragAxis.None;
         _target = null;
     }
 
@@ -257,7 +272,7 @@ public sealed class MapManipulationController
             cameraNormal = Vector3.Normalize(cameraNormal);
         }
 
-        var effectiveAxisConstraint = heightOnly ? MapDragAxis.Y : _axisConstraint;
+        var effectiveAxisConstraint = _handle != MapDragAxis.None ? _handle : heightOnly ? MapDragAxis.Y : _axisConstraint;
         var axis = effectiveAxisConstraint switch
         {
             MapDragAxis.X => Vector3.UnitX,
@@ -265,7 +280,7 @@ public sealed class MapManipulationController
             MapDragAxis.Z => Vector3.UnitZ,
             _ => Vector3.Zero
         };
-        if (effectiveAxisConstraint != MapDragAxis.None)
+        if (axis != Vector3.Zero)
         {
             return TryCalculateAxisDrag(
                 _target.Position,
@@ -284,7 +299,12 @@ public sealed class MapManipulationController
             startDirection,
             currentOrigin,
             currentDirection,
-            Vector3.UnitY,
+            effectiveAxisConstraint switch
+            {
+                MapDragAxis.XY => Vector3.UnitZ,
+                MapDragAxis.YZ => Vector3.UnitX,
+                _ => Vector3.UnitY
+            },
             out position);
     }
 
@@ -303,7 +323,8 @@ public sealed class MapManipulationController
         }
 
         var distance = Vector3.Dot(planePoint - rayOrigin, planeNormal) / denominator;
-        if (!float.IsFinite(distance))
+        // Behind the camera is where the pointer leaves the plane, for example above the horizon.
+        if (!float.IsFinite(distance) || distance < 0)
         {
             return false;
         }

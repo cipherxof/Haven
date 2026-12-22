@@ -78,6 +78,11 @@ namespace Avalonia3DControl
 
         public event Action? OpenGlInitialized;
 
+        /// <summary>
+        /// Raised when the camera moved and after every frame, so that controls drawn over the scene can follow it.
+        /// </summary>
+        public event Action? ViewChanged;
+
         public CameraMode CameraMode
         {
             get => _cameraMode;
@@ -228,6 +233,15 @@ namespace Avalonia3DControl
                 {
                     _editorCameraController = new EditorCameraController(Scene);
                     _editorCameraController.SetSpeedScale(_cameraSpeedScale);
+                    _editorCameraController.CameraChanged += () =>
+                    {
+                        // Without this the scene camera changes only when the next frame is drawn.
+                        if (Bounds.Width >= 1 && Bounds.Height >= 1)
+                        {
+                            UpdateCamera((float)(Bounds.Width / Bounds.Height));
+                        }
+                        ViewChanged?.Invoke();
+                    };
 
                     _editorInputHandler = new EditorInputHandler(_editorCameraController);
                     _editorInputHandler.RenderRequested += () => RequestNextFrameRendering();
@@ -298,6 +312,7 @@ namespace Avalonia3DControl
                 // 渲染场景（包含坐标轴和包围盒）
                 var coordinateAxes = Scene.ShowCoordinateAxes ? Scene.CoordinateAxes.AxesModel : null;
                 _renderer?.RenderSceneWithAxes(Scene.Camera, Scene.Models, Scene.Lights, Scene.BackgroundColor, _currentShadingMode, _currentRenderMode, coordinateAxes, Scene.MiniAxes, Scene.BoundingBoxRenderer, renderScaling);
+                ViewChanged?.Invoke();
             }
             catch (Exception ex)
             {

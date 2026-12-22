@@ -19,14 +19,12 @@ public readonly record struct CollisionSceneSelection(
 
 public sealed class CollisionSceneController
 {
-    private const float EffectSizeMultiplier = 500.0f;
+    private const float EffectFocusRadius = 1500.0f;
 
     private static readonly Vector3 DefaultBlockColor = new(0.65f, 0.65f, 0.65f);
     private static readonly Vector3 HoverBlockColor = new(0.25f, 0.95f, 0.35f);
     private static readonly Vector3 SelectedBlockColor = new(0.05f, 0.85f, 0.20f);
     private static readonly Vector3 PrimHighlightColor = new(0.05f, 0.95f, 0.20f);
-    private static readonly Vector3 EffectColor = new(0.95f, 0.15f, 0.15f);
-    private static readonly Vector3 SelectedEffectColor = new(1.0f, 0.35f, 0.35f);
 
     private readonly SceneHost _sceneHost;
     private readonly Dictionary<Model3D, CollisionBlockViewModel> _blockModelLookup = new();
@@ -199,8 +197,8 @@ public sealed class CollisionSceneController
         }
 
         UpdateBlockColor(_selectedBlockModel);
-        UpdateEffectColor(previousEffectModel);
-        UpdateEffectColor(_selectedEffectModel);
+        MarkSelected(previousEffectModel, false);
+        MarkSelected(_selectedEffectModel, true);
         ApplyPrimHighlight();
     }
 
@@ -264,10 +262,7 @@ public sealed class CollisionSceneController
     {
         if (_effectModels.TryGetValue(effect, out var model))
         {
-            ApplyEffectShape(effect, model, GetEffectSize(effect));
             model.Position = new Vector3(effect.X, effect.Y, effect.Z);
-            model.Rotation = new Vector3(effect.RotationX, effect.RotationY, effect.RotationZ);
-            model.Scale = Vector3.One;
             _sceneHost.ViewportControl.RequestNextFrameRendering();
         }
 
@@ -314,7 +309,8 @@ public sealed class CollisionSceneController
     {
         if (_effectModels.TryGetValue(effect, out var model))
         {
-            FocusOnModel(model);
+            var radius = new Vector3(EffectFocusRadius);
+            FocusOnBounds(model.Position - radius, model.Position + radius);
         }
     }
 
@@ -501,16 +497,13 @@ public sealed class CollisionSceneController
         _sceneHost.ViewportControl.RequestNextFrameRendering();
     }
 
-    private void UpdateEffectColor(Model3D? model)
+    private void MarkSelected(Model3D? model, bool isSelected)
     {
-        if (model == null)
+        if (model is EffectMarker marker)
         {
-            return;
+            marker.IsSelected = isSelected;
+            _sceneHost.ViewportControl.RequestNextFrameRendering();
         }
-
-        model.Color = model == _selectedEffectModel ? SelectedEffectColor : EffectColor;
-        model.VerticesNeedUpdate = true;
-        _sceneHost.ViewportControl.RequestNextFrameRendering();
     }
 
     private static void ApplyVertexHighlight(float[] colors, int vertexIndex, Vector3 color)
@@ -527,73 +520,11 @@ public sealed class CollisionSceneController
         colors[destination + 3] = 1.0f;
     }
 
-    private static Model3D CreateEffectMarker(CollisionEffectViewModel effect)
+    private Model3D CreateEffectMarker(CollisionEffectViewModel effect) => new EffectMarker(_sceneHost.Scene.Camera)
     {
-        var model = new Model3D
-        {
-            Name = $"Effect_{effect.IndexText}",
-            Color = EffectColor,
-            Alpha = 0.85f,
-            MaterialIndex = -1,
-            Position = new Vector3(effect.X, effect.Y, effect.Z),
-            Rotation = new Vector3(effect.RotationX, effect.RotationY, effect.RotationZ),
-            Scale = Vector3.One
-        };
-        ApplyEffectShape(effect, model, GetEffectSize(effect));
-        return model;
-    }
-
-    private static void ApplyEffectShape(CollisionEffectViewModel effect, Model3D model, float size)
-    {
-        float[] positions;
-        uint[] indices;
-        if (effect.RenderAsFlag)
-        {
-            positions =
-            [
-                0.0f, 0.0f, 0.0f,
-                0.0f, 1.0f, 0.0f,
-                0.8f, 0.75f, 0.0f,
-                0.0f, 0.5f, 0.0f,
-                0.8f, 0.25f, 0.0f
-            ];
-            indices = [0, 1, 2, 0, 2, 3, 0, 3, 4];
-        }
-        else
-        {
-            positions =
-            [
-                -0.5f, -0.5f, -0.5f, 0.5f, -0.5f, -0.5f,
-                 0.5f,  0.5f, -0.5f, -0.5f, 0.5f, -0.5f,
-                -0.5f, -0.5f,  0.5f, 0.5f, -0.5f, 0.5f,
-                 0.5f,  0.5f,  0.5f, -0.5f, 0.5f, 0.5f
-            ];
-            indices =
-            [
-                0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4,
-                0, 1, 5, 5, 4, 0, 2, 3, 7, 7, 6, 2,
-                0, 3, 7, 7, 4, 0, 1, 2, 6, 6, 5, 1
-            ];
-        }
-
-        for (var index = 0; index < positions.Length; index++)
-        {
-            positions[index] *= size;
-        }
-        model.Positions = positions;
-        model.Indices = indices;
-        model.VertexCount = positions.Length / 3;
-        model.IndexCount = indices.Length;
-        model.VerticesNeedUpdate = true;
-        model.IndicesNeedUpdate = true;
-    }
-
-    private static float GetEffectSize(CollisionEffectViewModel effect)
-    {
-        var scale = MathF.Abs(effect.W);
-        scale = scale <= 0.001f ? 1.0f : scale;
-        return MathF.Max(scale, 1.0f) * EffectSizeMultiplier;
-    }
+        Name = $"Effect_{effect.IndexText}",
+        Position = new Vector3(effect.X, effect.Y, effect.Z)
+    };
 
     private void FocusCamera(IReadOnlyCollection<Model3D> models)
     {

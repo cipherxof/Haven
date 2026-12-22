@@ -135,6 +135,7 @@ namespace Avalonia3DControl.Core.Models
                 return (Vector3.Zero, Vector3.Zero);
             }
             
+            var transform = GetModelMatrix();
             var min = new Vector3(float.MaxValue);
             var max = new Vector3(float.MinValue);
             
@@ -145,7 +146,7 @@ namespace Avalonia3DControl.Core.Models
                     int src = i * 3;
                     var vertex = new Vector3(Positions[src], Positions[src + 1], Positions[src + 2]);
 
-                    var transformedVertex = Vector3.TransformPosition(vertex, GetModelMatrix());
+                    var transformedVertex = Vector3.TransformPosition(vertex, transform);
 
                     min = Vector3.ComponentMin(min, transformedVertex);
                     max = Vector3.ComponentMax(max, transformedVertex);
@@ -164,7 +165,7 @@ namespace Avalonia3DControl.Core.Models
 
                 var vertex = new Vector3(Vertices[src], Vertices[src + 1], Vertices[src + 2]);
 
-                var transformedVertex = Vector3.TransformPosition(vertex, GetModelMatrix());
+                var transformedVertex = Vector3.TransformPosition(vertex, transform);
 
                 min = Vector3.ComponentMin(min, transformedVertex);
                 max = Vector3.ComponentMax(max, transformedVertex);

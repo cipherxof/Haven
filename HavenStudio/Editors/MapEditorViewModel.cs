@@ -266,7 +266,7 @@ public sealed record PrimEntity(
 public sealed record EffectEntity(CollisionEffectViewModel Effect)
     : MapEntity(Effect.DisplayName);
 
-public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
+public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDisposable
 {
     private sealed record ModeView(
         bool Models = false,
@@ -1241,14 +1241,27 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
     public void PointerPressed(Point point, OpenGL3DControl control)
     {
         // The connect and route tools read clicks as targets, so nothing may start moving.
-        var target = _activeTool == MapTool.Select
-            ? CreateManipulationTarget(PickEntityAt(point, control))
-            : null;
-        _manipulationController.PointerPressed(point, target);
+        if (_activeTool != MapTool.Select)
+        {
+            _manipulationController.PointerPressed(point, null);
+        }
+        else if (GetGizmo(control)?.HitTest(point) is { } handle and not MapDragAxis.None)
+        {
+            _manipulationController.PointerPressed(point, CreateManipulationTarget(GetMovableSelection()), handle);
+        }
+        else
+        {
+            _manipulationController.PointerPressed(point, CreateManipulationTarget(PickEntityAt(point, control)));
+        }
+        GizmoChanged?.Invoke();
     }
 
     public void PointerMoved(Point point, OpenGL3DControl control, bool heightOnly)
     {
+        if (!_manipulationController.IsPointerPressed)
+        {
+            HoverGizmo(GetGizmo(control)?.HitTest(point) ?? MapDragAxis.None);
+        }
         if (_manipulationController.TryUpdate(point, control, heightOnly, out var update))
         {
             ProcessDragUpdate(update);
@@ -1266,9 +1279,15 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
             ProcessDragUpdate(update);
         }
 
+        var handle = _manipulationController.Handle;
         var completion = _manipulationController.PointerReleased();
+        HoverGizmo(GetGizmo(control)?.HitTest(point) ?? MapDragAxis.None);
         if (completion.IsClick)
         {
+            if (handle != MapDragAxis.None)
+            {
+                return;
+            }
             if (_activeTool != MapTool.Select && TryApplyNodeTool(PickEntityAt(point, control)))
             {
                 return;
@@ -1328,6 +1347,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
     {
         _manipulationController.Cancel();
         _history.CancelCoalesced();
+        HoverGizmo(MapDragAxis.None);
     }
 
     /// <summary>Leaves the connect or route tool without applying it.</summary>

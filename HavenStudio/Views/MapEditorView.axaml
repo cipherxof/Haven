@@ -18,6 +18,7 @@
     </UserControl.Styles>
     <Panel ClipToBounds="True">
         <ContentControl Content="{Binding ViewportControl}"/>
+        <views:MapGizmoOverlay/>
 
         <!-- View controls -->
         <Border x:Name="ViewBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14">

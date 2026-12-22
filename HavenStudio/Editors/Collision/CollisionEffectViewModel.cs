@@ -12,7 +12,6 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
     private readonly Action _onChanged;
     private readonly Action<CollisionEffectViewModel> _onEffectChanged;
     private bool _isVisible;
-    private bool _renderAsFlag;
     private string _nameText;
     private string _indexText;
     private float _x;
@@ -44,22 +43,6 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
             {
                 child.IsVisible = value;
             }
-            _onEffectChanged(this);
-            OnPropertyChanged();
-        }
-    }
-
-    public bool RenderAsFlag
-    {
-        get => _renderAsFlag;
-        set
-        {
-            if (_renderAsFlag == value)
-            {
-                return;
-            }
-
-            _renderAsFlag = value;
             _onEffectChanged(this);
             OnPropertyChanged();
         }
@@ -228,7 +211,6 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
         _onChanged = onChanged;
         _onEffectChanged = onEffectChanged;
         _isVisible = true;
-        _renderAsFlag = false;
         _nameText = FormatHex((ulong)effect.Name);
         _indexText = FormatHex((ulong)effect.Index);
         _x = effect.X;
