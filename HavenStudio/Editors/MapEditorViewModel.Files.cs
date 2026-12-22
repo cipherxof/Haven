@@ -20,7 +20,8 @@ public sealed partial class MapEditorViewModel
     /// <summary>
     /// Whether the user is dragging something in the viewport. An edit from elsewhere would cancel that.
     /// </summary>
-    public bool IsManipulating => _history.IsCoalescing || _manipulationController.IsPointerPressed;
+    public bool IsManipulating =>
+        _history.IsCoalescing || _manipulationController.IsPointerPressed || _boxStart != null;
 
     /// <summary>Changes files as one undoable edit. They are written when the map is saved.</summary>
     public async Task EditFilesAsync(

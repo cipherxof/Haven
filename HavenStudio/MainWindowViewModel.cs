@@ -227,6 +227,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);
         Library.PropertyChanged += OnLibraryChanged;
         MapEditor.FilesChanged += RefreshFileLists;
+        MapEditor.FindPatternFile = () => OctocamoPatterns.FindFile(Library.Index);
         ShowLibrary();
         SettingsStore.Current.PropertyChanged += OnSettingsChanged;
         Minimap.PropertyChanged += OnMinimapChanged;

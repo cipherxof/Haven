@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using HavenStudio.Editors;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Dar;
@@ -7,6 +8,7 @@ using HavenStudio.Formats.Dlz;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Mdn;
+using HavenStudio.Formats.Octocamo;
 using HavenStudio.Formats.Qar;
 using HavenStudio.Formats.Txn;
 using HavenStudio.Services.Persistence;
@@ -706,6 +708,62 @@ public sealed class Mgo2CorpusRoundTripTests
                 matches.Add($"{name}:\n{text[start..Math.Min(text.Length, index + 700)]}");
             }
         }
+    }
+
+    [Fact]
+    [Trait("Category", "Corpus")]
+    public async Task Mgo2_camo_tables_fit_their_registries_and_the_pattern_list()
+    {
+        var corpusDirectory = GetCorpusDirectory();
+        // The list of patterns is next to the folder of the stages.
+        var listPath = Path.Combine(corpusDirectory, "..", "slotdat", OctocamoPatternFile.FileName);
+        if (!Directory.Exists(corpusDirectory) || !File.Exists(listPath))
+        {
+            return;
+        }
+        var pictures = OctocamoPatternFile.Read(File.ReadAllBytes(listPath));
+        var checkedTables = 0;
+
+        foreach (var stage in Directory.GetDirectories(corpusDirectory))
+        {
+            // Stages are opened from a copy, never from the game itself.
+            using var temp = new TempDirectory();
+            var copy = Directory.CreateDirectory(temp.GetPath(Path.GetFileName(stage))).FullName;
+            foreach (var file in Directory.GetFiles(stage))
+            {
+                File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+            }
+            var files = await GameFixtures.OpenAsync(copy);
+            if (files.Snapshot!.WithExtension(".geom").FirstOrDefault() is not { } geomFile ||
+                OctocamoStage.FindTable(files, geomFile.Path) is not { } tablePath)
+            {
+                continue;
+            }
+
+            var data = files.ReadAllBytes(tablePath);
+            var registry = OctocamoStage.FindRegistry(files, geomFile.Path)!;
+            var table = new OctocamoTable(data, files.ReadAllBytes(registry));
+            var geometry = new GeomFile(new MemoryStream(files.ReadAllBytes(geomFile.Path)), Endianness.Big);
+            var camo = new OctocamoStage(geometry, tablePath, table);
+            checkedTables++;
+
+            Assert.All(camo.UsedMaterials, material => Assert.True(table.CanMap(material)));
+            // The other patterns of a table have no picture in the list either.
+            Assert.All(table.UsedPatterns.Where(table.CanUsePattern), pattern => Assert.Contains(pattern, pictures));
+
+            // Another pattern for a material changes only the pattern of one row.
+            var material = camo.UsedMaterials.First(used => table.GetPattern(used) != 0);
+            var other = pictures.Keys.First(pattern =>
+                pattern != table.GetPattern(material) && table.CanUsePattern(pattern));
+            var changed = table.WithPattern(material, other, camo.UsedMaterials);
+            Assert.Equal(data.Length, changed.Length);
+            Assert.All(
+                Enumerable.Range(0, data.Length).Where(index => data[index] != changed[index]),
+                index => Assert.True(index >= 0x614 && (index - 0x614) % 16 < 4));
+            Assert.Equal(other, new OctocamoTable(changed, files.ReadAllBytes(registry)).GetPattern(material));
+        }
+
+        Assert.True(checkedTables > 0);
     }
 
     private static string GetCorpusDirectory()

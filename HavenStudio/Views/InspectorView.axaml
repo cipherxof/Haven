@@ -295,6 +295,60 @@
                     </Border>
                 </StackPanel>
             </DataTemplate>
+            <DataTemplate DataType="editors:OctocamoFacesViewModel">
+                <Border Classes="section">
+                    <StackPanel Spacing="9">
+                        <TextBlock Classes="heading" Text="OctoCamo"/>
+                        <Grid ColumnDefinitions="116,*" RowDefinitions="Auto,Auto" RowSpacing="9">
+                            <TextBlock Classes="label" VerticalAlignment="Center" Text="Material"/>
+                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" PlaceholderText="Mixed"
+                                      ItemsSource="{Binding Materials}" SelectedItem="{Binding Material}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate DataType="editors:OctocamoMaterialChoice">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding Name}"/>
+                                            <TextBlock Classes="muted" Text="{Binding PatternName}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Grid.Row="1" Classes="label" VerticalAlignment="Center" Text="Cloth colour"/>
+                            <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" PlaceholderText="Mixed"
+                                      ItemsSource="{Binding Colours}" SelectedItem="{Binding Colour}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate DataType="editors:OctocamoColourChoice">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Border Width="14" Height="14" CornerRadius="3" Background="{Binding Preview}"/>
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                        <Image Width="128" Height="128" HorizontalAlignment="Left" Source="{Binding PatternPreview}"
+                               IsVisible="{Binding HasPatternPreview}"/>
+                        <StackPanel Spacing="5" IsVisible="{Binding CanSetPattern}">
+                            <TextBlock Classes="label" TextWrapping="Wrap" Text="{Binding PatternScope}"/>
+                            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Patterns}" SelectedItem="{Binding Pattern}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate DataType="editors:OctocamoPatternChoice">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Image Width="28" Height="28" Source="{Binding Preview}"/>
+                                            <TextBlock VerticalAlignment="Center" Text="{Binding Name}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate DataType="editors:CamoFacesEntity">
+                <StackPanel>
+                    <views:InspectorHeader Layer="Collision" Title="{Binding DisplayName}" Subtitle="Selected together"/>
+                    <ContentControl Content="{Binding $parent[views:InspectorView].((local:MainWindowViewModel)DataContext).MapEditor.Camo}"/>
+                </StackPanel>
+            </DataTemplate>
             <DataTemplate DataType="editors:PrimEntity">
                 <StackPanel>
                     <views:InspectorHeader Layer="Collision" Title="{Binding Prim.ShortName}" Subtitle="{Binding Prim.TypeName, StringFormat='{}{0} primitive'}">
@@ -305,6 +359,7 @@
                     <Border Classes="section undrawn">
                         <TextBlock Classes="muted" TextWrapping="Wrap" Text="Not drawn in the viewport: its block has no polygon mesh."/>
                     </Border>
+                    <ContentControl Content="{Binding $parent[views:InspectorView].((local:MainWindowViewModel)DataContext).MapEditor.Camo}"/>
                     <Border Classes="section" IsVisible="{Binding HasGeoPrim}">
                         <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Polygon"/>

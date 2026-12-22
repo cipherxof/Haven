@@ -359,6 +359,10 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _sceneController.UpdateEffectVisibility();
     }
 
+    public void SetPainter(ICollisionPainter? painter) => _sceneController.SetPainter(painter);
+    public void Repaint() => _sceneController.Repaint();
+    public void PaintAfter(Action changes) => _sceneController.PaintAfter(changes);
+
     /// <summary>False for blocks that hold only records without vertices, which are not drawn.</summary>
     public bool HasBlockMesh(CollisionBlockViewModel block) => _sceneController.HasBlockModel(block);
 

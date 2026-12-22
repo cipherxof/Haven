@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using HavenStudio.Services.FileExplorer;
 using HavenStudio.Utils;
 using HavenStudio.Windows;
@@ -139,6 +140,27 @@ public partial class MapEditorView : UserControl
         if (_operations is { } operations && ViewModel?.CollisionEditor.GeomWorkspacePath is { } path)
         {
             await run(operations, new FileNode(path.FileName, path, [], isDirectory: false));
+        }
+    }
+
+    private async void OnChoosePatterns(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } viewModel || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose the list of OctoCamo patterns",
+            FileTypeFilter =
+            [
+                new FilePickerFileType("OctoCamo patterns") { Patterns = ["*.slot"] }
+            ]
+        });
+        if (files is [var file] && file.TryGetLocalPath() is { } path)
+        {
+            await viewModel.MapEditor.LoadCamoPatternsAsync(path);
+            await viewModel.MapEditor.ShowCamoPatternsAsync(true);
         }
     }
 

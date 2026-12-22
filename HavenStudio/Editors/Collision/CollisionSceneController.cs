@@ -17,6 +17,15 @@ public readonly record struct CollisionSceneSelection(
     CollisionGeoPrimViewModel? GeoPrim,
     CollisionEffectViewModel? Effect);
 
+/// <summary>Colours the collision in another way than by its attributes.</summary>
+public interface ICollisionPainter
+{
+    /// <param name="triangles">The polygon of each drawn triangle of the model.</param>
+    void Paint(Model3D model, IReadOnlyList<CollisionGeoPrimViewModel?> triangles);
+
+    void ApplyTexture(IReadOnlyList<Model3D> models);
+}
+
 public sealed class CollisionSceneController
 {
     private const float EffectFocusRadius = 1500.0f;
@@ -45,6 +54,8 @@ public sealed class CollisionSceneController
     private CollisionPrimViewModel? _selectedPrim;
     private CollisionGeoPrimViewModel? _selectedGeoPrim;
     private ulong? _attributeFilter;
+    private ICollisionPainter? _painter;
+    private bool _isPaintingHeld;
 
     public CollisionSceneController(SceneHost sceneHost)
     {
@@ -159,7 +170,43 @@ public sealed class CollisionSceneController
                 ApplyAttributeFilter(model);
             }
         }
+        if (_painter != null)
+        {
+            foreach (var model in blockModels)
+            {
+                UpdateBlockColor(model);
+            }
+            _painter.ApplyTexture(blockModels);
+        }
         return blockModels;
+    }
+
+    /// <summary>Paints the collision with the painter, or by its attributes again when it is null.</summary>
+    public void SetPainter(ICollisionPainter? painter)
+    {
+        var previous = _painter;
+        _painter = painter;
+        var models = _blockModelLookup.Keys.ToArray();
+        foreach (var model in models)
+        {
+            if (painter == null && previous != null)
+            {
+                model.UVs = [];
+            }
+            UpdateBlockColor(model);
+        }
+        if (painter != null)
+        {
+            painter.ApplyTexture(models);
+        }
+        else
+        {
+            if (previous != null)
+            {
+                _sceneHost.ViewportControl.SetSharedTexture(models, 0, 0, null);
+            }
+        }
+        ApplyPrimHighlight();
     }
 
     public void Clear()
@@ -273,11 +320,11 @@ public sealed class CollisionSceneController
         {
             ApplyAttributeFilter(model);
         }
-        if (model == _selectedBlockModel && _selectedPrim != null)
+        if (model == _selectedBlockModel && _selectedPrim != null && _painter == null)
         {
             ApplyPrimHighlight();
         }
-        else if (_attributeFilter == null)
+        else if (_attributeFilter == null || _painter != null)
         {
             UpdateBlockColor(model);
         }
@@ -296,6 +343,34 @@ public sealed class CollisionSceneController
             ApplyAttributeFilter(model);
         }
         ApplyPrimHighlight();
+    }
+
+    /// <summary>Paints all blocks again, after what the painter looks at has changed.</summary>
+    public void Repaint()
+    {
+        if (_painter == null)
+        {
+            return;
+        }
+        foreach (var model in _blockModelLookup.Keys)
+        {
+            UpdateBlockColor(model);
+        }
+    }
+
+    /// <summary>Paints once after many changes, instead of after each of them.</summary>
+    public void PaintAfter(Action changes)
+    {
+        _isPaintingHeld = true;
+        try
+        {
+            changes();
+        }
+        finally
+        {
+            _isPaintingHeld = false;
+        }
+        Repaint();
     }
 
     public void UpdateEffect(CollisionEffectViewModel effect)
@@ -463,7 +538,8 @@ public sealed class CollisionSceneController
 
     private void ApplyPrimHighlight()
     {
-        if (_selectedBlockModel == null)
+        // A painter shows the selection itself, so that it does not hide what the polygon looks like.
+        if (_selectedBlockModel == null || _painter != null)
         {
             return;
         }
@@ -510,6 +586,16 @@ public sealed class CollisionSceneController
     {
         if (model == null)
         {
+            return;
+        }
+
+        if (_painter != null)
+        {
+            if (!_isPaintingHeld)
+            {
+                _painter.Paint(model, _triangleGeoPrimLookup.GetValueOrDefault(model) ?? []);
+                _sceneHost.ViewportControl.RequestNextFrameRendering();
+            }
             return;
         }
 

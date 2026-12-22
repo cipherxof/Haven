@@ -28,6 +28,13 @@
         <views:NavigationOverlay/>
         <views:MapGizmoOverlay/>
 
+        <Canvas IsHitTestVisible="False">
+            <Border Canvas.Left="{Binding MapEditor.SelectionBox.X}" Canvas.Top="{Binding MapEditor.SelectionBox.Y}"
+                    Width="{Binding MapEditor.SelectionBox.Width}" Height="{Binding MapEditor.SelectionBox.Height}"
+                    IsVisible="{Binding MapEditor.HasSelectionBox}"
+                    BorderThickness="1" BorderBrush="#4CE66B" Background="#224CE66B"/>
+        </Canvas>
+
         <!-- View controls -->
         <Border x:Name="ViewBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14">
             <StackPanel Orientation="Horizontal" Spacing="2">
@@ -85,6 +92,19 @@
         <Border x:Name="ModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14">
             <Panel>
                 <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding MapEditor.IsCollisionMode}">
+                    <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.IsCamoView}"
+                                  IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
+                                  ToolTip.Tip="Show and edit what OctoCamo copies from the collision">
+                        <TextBlock Text="OctoCamo"/>
+                    </ToggleButton>
+                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCamoView}">
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Cloth"
+                                     IsChecked="{Binding MapEditor.IsCamoCloth}" ToolTip.Tip="The colour of the cloth. Magenta where the stage has no value for it"/>
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Muscle suit"
+                                     IsChecked="{Binding MapEditor.IsCamoPattern}" ToolTip.Tip="The pattern of the muscle suit. Magenta where there is no picture of it"/>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Content="Choose patterns…"
+                                IsVisible="{Binding MapEditor.CamoNeedsPatternFile}" Click="OnChoosePatterns"/>
+                    </StackPanel>
                     <TextBlock Classes="label" Margin="9,0,2,0" Text="Show"/>
                     <ComboBox Width="174"
                               ToolTip.Tip="Show only collision primitives that have this attribute"

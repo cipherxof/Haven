@@ -21,6 +21,9 @@ public readonly partial record struct GeoSurface(uint Material, uint Colour)
     private const int ColourShift = 11;
     private const int IndexMask = 0x1F;
 
+    /// <summary>The bits of a polygon's attribute that hold the two places.</summary>
+    public const ushort PlaceMask = IndexMask << MaterialShift | IndexMask << ColourShift;
+
     /// <summary>The colour that nearly all polygons of the game have. Its name is not known.</summary>
     public const uint DefaultColour = 0x61C291;
 

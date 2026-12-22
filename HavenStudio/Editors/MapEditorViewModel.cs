@@ -473,6 +473,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         BlockEntity block => _collisionEditor.HasBlockMesh(block.Block),
         PrimEntity prim => prim.Prim.ParentBlock is { } parent && _collisionEditor.HasBlockMesh(parent),
         EffectEntity => true,
+        CamoFacesEntity => false,
         LightEntity light => light.Models.Count > 0,
         null when _selectedOutlineItem is StageModelEntity => true,
         _ => NavigationEditor.CanFocus
@@ -494,6 +495,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             {
                 return;
             }
+            // Before the view is remembered, so that the models that the camo view hides come back.
+            LeaveCamoView();
             _modeViews[_mode] = CaptureModeView();
             _mode = value;
             ActiveTool = MapTool.Select;
@@ -539,6 +542,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         (MapTool.ConnectNode, _) =>
             $"Click a node to connect it to node {NavigationEditor.SelectedSlotText} with distance {NavigationEditor.Distance}. Esc to cancel",
         (MapTool.RouteTo, _) => $"Click a node to preview the route from node {NavigationEditor.SelectedSlotText}. Esc to cancel",
+        (_, EditorMode.Collision) when IsCamoView =>
+            "Click a face to edit its camo. Shift+drag selects all faces in a box, also hidden ones. Shift+click adds or removes a face",
         (_, EditorMode.Collision) => "Click to select collision. Double-click to frame it",
         (_, EditorMode.Navigation) => "Click to select. Drag a movement node to move it; hold Shift for height only, or X, Y or Z to lock an axis",
         _ => "Click to select. Drag an arrow to move or a ring to turn; hold Shift for height only or steps of 15°"
@@ -1253,8 +1258,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         SelectEntity(entity);
     }
 
-    public void PointerPressed(Point point, OpenGL3DControl control)
+    public void PointerPressed(Point point, OpenGL3DControl control, bool isShiftHeld = false)
     {
+        if (TryStartSelectionBox(point, isShiftHeld))
+        {
+            return;
+        }
         // The connect and route tools read clicks as targets, so nothing may start moving.
         if (_activeTool != MapTool.Select)
         {
@@ -1278,6 +1287,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     /// <param name="isShiftHeld">Moves only up and down, or turns in large steps.</param>
     public void PointerMoved(Point point, OpenGL3DControl control, bool isShiftHeld)
     {
+        if (TryDragSelectionBox(point))
+        {
+            return;
+        }
         if (!_manipulationController.IsPointerPressed)
         {
             HoverGizmo(GetGizmo(control)?.HitTest(point) ?? MapDragAxis.None);
@@ -1294,6 +1307,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public void PointerReleased(Point point, OpenGL3DControl control, bool isShiftHeld)
     {
+        if (TryFinishSelectionBox(point, control))
+        {
+            return;
+        }
         if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update))
         {
             ProcessDragUpdate(update);
@@ -1966,6 +1983,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(SelectedEntity));
         OnPropertyChanged(nameof(HasSelection));
         NotifyInspectorChanged();
+        RefreshCamo();
         OnPropertyChanged(nameof(CanEditSelectedLightStructure));
         OnPropertyChanged(nameof(LightBoundsWarning));
         OnPropertyChanged(nameof(HasLightBoundsWarning));
@@ -2502,6 +2520,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
         else if (eventArgs.PropertyName == nameof(CollisionEditorViewModel.GeomFile))
         {
+            LeaveCamoView();
             CancelManipulation();
             _history.Clear();
             NavigationEditor.NotifySourceChanged();

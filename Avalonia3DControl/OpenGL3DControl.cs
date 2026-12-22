@@ -181,6 +181,39 @@ namespace Avalonia3DControl
             });
         }
 
+        private (int Id, byte[]? Pixels) _sharedTexture;
+
+        /// <summary>
+        /// Gives several models one texture of uncompressed RGBA pixels. It replaces the earlier shared texture and is
+        /// uploaded again only for other pixels. Null takes the texture from the models.
+        /// </summary>
+        public void SetSharedTexture(Core.Models.Model3D[] models, int width, int height, byte[]? rgba)
+        {
+            EnqueueGlAction(() =>
+            {
+                if (rgba != null && !ReferenceEquals(rgba, _sharedTexture.Pixels))
+                {
+                    if (_sharedTexture.Id != 0)
+                    {
+                        GL.DeleteTexture(_sharedTexture.Id);
+                    }
+                    var id = GL.GenTexture();
+                    GL.BindTexture(TextureTarget.Texture2D, id);
+                    GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba, width, height, 0,
+                        OpenTK.Graphics.OpenGL4.PixelFormat.Rgba, PixelType.UnsignedByte, rgba);
+                    GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+                    GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+                    GL.BindTexture(TextureTarget.Texture2D, 0);
+                    _sharedTexture = (id, rgba);
+                }
+                foreach (var model in models)
+                {
+                    model.TextureId = rgba == null ? 0 : _sharedTexture.Id;
+                }
+                RequestNextFrameRendering();
+            });
+        }
+
         private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _glActions = new();
 
         private void EnqueueGlAction(Action action)
@@ -268,6 +301,8 @@ namespace Avalonia3DControl
 
         protected override void OnOpenGlDeinit(GlInterface gl)
         {
+            // The next context has to upload it again.
+            _sharedTexture = default;
             _inputHandler?.Dispose();
             _editorInputHandler?.Dispose();
             _renderer?.Dispose();
