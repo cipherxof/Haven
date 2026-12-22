@@ -237,6 +237,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     }
 
     public event Action? SelectionChanged;
+    /// <summary>Raised when a marker was moved, turned, shown or hidden.</summary>
+    public event Action<GeoEffect>? EffectChanged;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public void SetWorkspace(IWorkspaceCatalog workspace)
@@ -872,6 +874,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             SetEffectIndex(effect, GeoEffectLayout.WithRotationSlot(effect.Effect.Index));
         }
         _sceneController.UpdateEffect(effect);
+        EffectChanged?.Invoke(effect.Effect);
     }
 
     /// <summary>Changes which values the record of a marker has room for.</summary>

@@ -44,6 +44,7 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     private readonly Func<PlacedModelReference, Vector3, string?> _updateRotation;
     private readonly Func<PlacedModelReference, uint, string?> _updateModelHash;
     private readonly Func<PlacedModelReference, uint?, string?> _updateCollisionReference;
+    private readonly Action<PlacementEntity> _onTransformed;
     private string? _modelEditStatus;
     private string? _positionEditStatus;
     private string? _rotationEditStatus;
@@ -59,7 +60,8 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         Func<PlacedModelReference, Vector3, string?> updatePosition,
         Func<PlacedModelReference, Vector3, string?> updateRotation,
         Func<PlacedModelReference, uint, string?> updateModelHash,
-        Func<PlacedModelReference, uint?, string?> updateCollisionReference)
+        Func<PlacedModelReference, uint?, string?> updateCollisionReference,
+        Action<PlacementEntity> onTransformed)
         : base($"Placement {index} — {modelName}")
     {
         Index = index;
@@ -72,6 +74,7 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         _updateRotation = updateRotation;
         _updateModelHash = updateModelHash;
         _updateCollisionReference = updateCollisionReference;
+        _onTransformed = onTransformed;
     }
 
     public int Index { get; }
@@ -266,6 +269,7 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
             model.Position = Placement.Position ?? model.Position;
             model.Rotation = Rotation;
         }
+        _onTransformed(this);
         NotifyPositionChanged();
         foreach (var name in (string[])
                  [
@@ -445,6 +449,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _sceneHost.LayerChanged += OnLayerChanged;
         _collisionEditor.SelectionChanged += OnCollisionSelectionChanged;
         _collisionEditor.PropertyChanged += OnCollisionEditorPropertyChanged;
+        _collisionEditor.EffectChanged += SynchronizePlacementsFromEffect;
         _gcxEditor.PropertyChanged += OnGcxEditorPropertyChanged;
         RefreshOutline();
     }
@@ -1258,7 +1263,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             ProcessDragUpdate(update);
             if (update.Target.Entity is not (LightEntity or NavigationEntity))
             {
-                ApplyPreviewLighting(update.Target.Models);
+                RedrawMoved(update.Target.Models);
             }
         }
     }
@@ -1569,6 +1574,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _sceneHost.LayerChanged -= OnLayerChanged;
         _collisionEditor.SelectionChanged -= OnCollisionSelectionChanged;
         _collisionEditor.PropertyChanged -= OnCollisionEditorPropertyChanged;
+        _collisionEditor.EffectChanged -= SynchronizePlacementsFromEffect;
         _gcxEditor.PropertyChanged -= OnGcxEditorPropertyChanged;
         _history.Changed -= OnHistoryChanged;
         foreach (var session in _lightDocuments)
@@ -1658,7 +1664,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                     error = "The placement's GEOM effect is not loaded in the collision editor.";
                     return false;
                 }
-                SynchronizePlacementsFromEffect(marker);
                 error = null;
                 return true;
             case EffectEntity effect:
@@ -1667,7 +1672,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                     error = "The selected GEOM effect is no longer loaded.";
                     return false;
                 }
-                SynchronizePlacementsFromEffect(effect.Effect.Effect);
                 error = null;
                 return true;
             case LightEntity light:
@@ -1740,6 +1744,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         return placement.Binding?.Site.Editable != true && placement.SourceEffect != null;
     }
 
+    /// <summary>Moves the objects that stand on a marker along with it.</summary>
     private void SynchronizePlacementsFromEffect(GeoEffect effect)
     {
         foreach (var (candidate, entity) in _placements)
@@ -1980,7 +1985,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 (changed, hash) => EditScript(
                     "change model", changed, () => _gcxEditor.UpdatePlacementModelHash(changed, hash)),
                 (changed, hash) => EditScript(
-                    "change collision mesh", changed, () => _gcxEditor.UpdatePlacementCollisionReference(changed, hash)));
+                    "change collision mesh", changed, () => _gcxEditor.UpdatePlacementCollisionReference(changed, hash)),
+                transformed => RedrawMoved(transformed.Models));
             index++;
         }
 
@@ -2098,7 +2104,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
         var before = MarkerState.Of(effect);
         edit(viewModel);
-        SynchronizePlacementsFromEffect(effect);
         var after = MarkerState.Of(effect);
         if (after != before)
         {
@@ -2115,7 +2120,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             viewModel.SetPosition(state.Position.X, state.Position.Y, state.Position.Z);
             viewModel.SetRotation(state.Rotation.X, state.Rotation.Y, state.Rotation.Z);
             _collisionEditor.SetEffectIndex(viewModel, state.Index);
-            SynchronizePlacementsFromEffect(effect);
         }
     }
 
@@ -2614,20 +2618,20 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _lightingBakeCancellation = null;
     }
 
-    private void ApplyPreviewLighting(IEnumerable<Model3D> models)
+    /// <summary>Draws models at their new place, in the light that they have there.</summary>
+    private void RedrawMoved(IEnumerable<Model3D> models)
     {
-        if (!_gameLightingEnabled || PrimaryLightDocument == null)
+        if (_gameLightingEnabled && PrimaryLightDocument != null)
         {
-            return;
-        }
-        foreach (var model in models)
-        {
-            LightVertexBaker.Apply(
-                model,
-                LightSampler.Sample(
-                    PrimaryLightDocument.Document,
-                    model.Position,
-                    _gcxEditor.SystemLighting));
+            foreach (var model in models)
+            {
+                LightVertexBaker.Apply(
+                    model,
+                    LightSampler.Sample(
+                        PrimaryLightDocument.Document,
+                        model.Position,
+                        _gcxEditor.SystemLighting));
+            }
         }
         _sceneHost.ViewportControl.RequestNextFrameRendering();
     }
