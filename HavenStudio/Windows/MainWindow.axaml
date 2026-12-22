@@ -68,19 +68,19 @@
                                 <MenuItem Header="Search or run a command" InputGesture="Ctrl+K" Click="OnOpenPalette"/>
                             </MenuItem>
                             <MenuItem Header="View">
-                            <MenuItem Header="Scene" ToggleType="Radio" InputGesture="Ctrl+D1" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scene}}"/>
-                            <MenuItem Header="Collision" ToggleType="Radio" InputGesture="Ctrl+D2" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Collision}}"/>
-                            <MenuItem Header="Lighting" ToggleType="Radio" InputGesture="Ctrl+D3" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Lighting}}"/>
-                            <MenuItem Header="Navigation" ToggleType="Radio" InputGesture="Ctrl+D4" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Navigation}}"/>
-                            <MenuItem Header="Scripting" ToggleType="Radio" InputGesture="Ctrl+D5" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scripting}}"/>
+                            <MenuItem Header="Scene" ToggleType="Radio" InputGesture="Ctrl+D1" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scene}}"/>
+                            <MenuItem Header="Collision" ToggleType="Radio" InputGesture="Ctrl+D2" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Collision}}"/>
+                            <MenuItem Header="Lighting" ToggleType="Radio" InputGesture="Ctrl+D3" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Lighting}}"/>
+                            <MenuItem Header="Navigation" ToggleType="Radio" InputGesture="Ctrl+D4" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Navigation}}"/>
+                            <MenuItem Header="Scripting" ToggleType="Radio" InputGesture="Ctrl+D5" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scripting}}"/>
                                 <MenuItem Header="-"/>
-                                <MenuItem Header="Overhead" ToggleType="CheckBox" InputGesture="V" IsChecked="{Binding IsOverhead}"/>
-                                <MenuItem Header="Grid" ToggleType="CheckBox" IsChecked="{Binding MapEditor.GridVisible}"/>
+                                <MenuItem Header="Overhead" ToggleType="CheckBox" InputGesture="V" IsChecked="{Binding IsOverhead, Mode=TwoWay}"/>
+                                <MenuItem Header="Grid" ToggleType="CheckBox" IsChecked="{Binding MapEditor.GridVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Frame selection" InputGesture="F" IsEnabled="{Binding MapEditor.CanFrameSelection}" Click="OnFrameSelection"/>
                                 <MenuItem Header="-"/>
-                                <MenuItem Header="Scene panel" ToggleType="CheckBox" InputGesture="Ctrl+B" IsChecked="{Binding IsScenePanelVisible}"/>
-                                <MenuItem Header="Inspector" ToggleType="CheckBox" InputGesture="Ctrl+I" IsChecked="{Binding IsInspectorVisible}"/>
-                                <MenuItem Header="Prefabs" ToggleType="CheckBox" InputGesture="Ctrl+P" IsChecked="{Binding IsPrefabTrayShown}"/>
+                                <MenuItem Header="Scene panel" ToggleType="CheckBox" InputGesture="Ctrl+B" IsChecked="{Binding IsScenePanelVisible, Mode=TwoWay}"/>
+                                <MenuItem Header="Inspector" ToggleType="CheckBox" InputGesture="Ctrl+I" IsChecked="{Binding IsInspectorVisible, Mode=TwoWay}"/>
+                                <MenuItem Header="Prefabs" ToggleType="CheckBox" InputGesture="Ctrl+P" IsChecked="{Binding IsPrefabTrayShown, Mode=TwoWay}"/>
                             </MenuItem>
                             <MenuItem Header="Utility">
                                 <MenuItem Header="Encrypt or decrypt a file…" Click="OnEncryptDecryptFile"/>
