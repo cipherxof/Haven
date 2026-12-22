@@ -6,7 +6,7 @@ namespace HavenStudio.Tests.Rendering;
 public sealed class GcxSystemLightParserTests
 {
     [Fact]
-    public void Parses_system_direction_character_color_and_hemisphere_floor()
+    public void Parses_system_direction_stage_color_and_hemisphere_floor()
     {
         const string script = """
             command NewSystemLightSet \
@@ -21,7 +21,7 @@ public sealed class GcxSystemLightParserTests
         var lighting = Assert.IsType<SceneLightSettings>(GcxSystemLightParser.Parse([script]));
 
         Assert.Equal(Vector3.Normalize(new Vector3(-250, -865, -433)), lighting.Direction);
-        Assert.Equal(new Vector3(0.8f, 0.79f, 0.56f), lighting.DirectionalColor);
+        Assert.Equal(new Vector3(1.169f, 1.155f, 0.818f), lighting.DirectionalColor);
         var ambient = Assert.IsType<Vector3>(lighting.AmbientColor);
         Assert.Equal(0.43f, ambient.X, 5);
         Assert.Equal(0.505f, ambient.Y, 5);

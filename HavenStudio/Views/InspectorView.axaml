@@ -176,9 +176,14 @@
                                         VerticalAlignment="Center" ToolTip.Tip="The change applies when you let go"/>
                                 <TextBox Grid.Column="2" VerticalAlignment="Center" Text="{Binding RangeValue, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="116,*" IsVisible="{Binding HasExtendedRange}">
-                                <TextBlock Classes="label" Text="Extended range"/>
-                                <TextBox Grid.Column="1" Classes="" Text="{Binding ExtendedRangeValue, UpdateSourceTrigger=LostFocus}"/>
+                            <Grid ColumnDefinitions="116,*" IsVisible="{Binding HasBoxRange}">
+                                <TextBlock Classes="label" Text="Box range"/>
+                                <TextBox Grid.Column="1" Classes="" Text="{Binding BoxRangeValue, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Half the side of the box around the light. Outside the box the light does nothing"/>
+                            </Grid>
+                            <Grid ColumnDefinitions="116,*" IsVisible="{Binding HasLength}">
+                                <TextBlock Classes="label" Text="Length"/>
+                                <TextBox Grid.Column="1" Classes="" Text="{Binding LengthValue, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
                             <Grid ColumnDefinitions="116,*" IsVisible="{Binding HasUmbra}">
                                 <TextBlock Classes="label" Text="Umbra"/>

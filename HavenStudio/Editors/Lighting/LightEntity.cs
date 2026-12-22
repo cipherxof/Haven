@@ -31,6 +31,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
     public int? GroupIndex { get; }
     public int? RecordIndex { get; }
     public bool IsGlobal => GroupIndex == null;
+    private bool IsPrefixed => Session.Document.Variant == LitVariant.Prefixed;
     public bool CanEditStructure => !IsGlobal;
     public LitGroup? Group => GroupIndex is { } index ? Session.Document.Groups[index] : null;
     public LitLight? Light => Group != null && RecordIndex is { } index ? Group.Lights[index] : null;
@@ -46,7 +47,10 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         ? Avalonia.Media.Color.FromRgb(ambient.R, ambient.G, ambient.B)
         : Avalonia.Media.Colors.Transparent;
 
-    internal static string KindName(uint type) => type switch
+    internal static string KindName(uint type) =>
+        (type & LitGroup.TypeSwitchable) != 0 ? BaseKindName(type) + " (switchable)" : BaseKindName(type);
+
+    private static string BaseKindName(uint type) => LitGroup.GetKind(type) switch
     {
         1 => "Point",
         2 => "Spot",
@@ -73,9 +77,9 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         : "—";
     public string ParametersText => Light switch
     {
-        LitPointLight point => $"range={point.Range:0.###}, extended={point.ExtendedRange:0.###}",
-        LitSpotLight spot => $"umbra={spot.Umbra:0.######}, penumbra={spot.Penumbra:0.######}",
-        LitLineLight line => $"range={line.Range:0.###}, pad=0x{line.Pad:X8}",
+        LitPointLight point => $"range={point.Range:0.###}, box={point.BoxRange:0.###}",
+        LitSpotLight spot => $"range={spot.Range:0.###}, umbra={spot.Umbra:0.######}, penumbra={spot.Penumbra:0.######}",
+        LitLineLight line => $"range={line.Range:0.###}, length={line.Length:0.###}, pad=0x{line.Pad:X8}",
         LitBlackPoint blackPoint => $"range={blackPoint.Range:0.###}, pads=0x{blackPoint.Pad0:X8}, 0x{blackPoint.Pad1:X8}",
         LitParallelLight parallel => $"force={parallel.Force:0.######}",
         LitRawLight raw => $"{raw.Data.Length} raw bytes",
@@ -84,11 +88,9 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
     };
     public string FlagsText => Light switch
     {
-        LitPointLight point => $"0x{point.Flag:X8}",
-        LitSpotLight spot => $"0x{spot.Flag:X8}",
-        LitLineLight line => $"0x{line.Flag:X8}",
-        LitBlackPoint blackPoint => $"0x{blackPoint.Flag:X8}",
-        LitParallelLight parallel => $"0x{parallel.Flag:X8}",
+        LitRawLight => "—",
+        { } light when IsPrefixed && !light.ShinesOnStage => $"0x{light.Flag:X8}, not used for the stage",
+        { } light => $"0x{light.Flag:X8}",
         _ when IsGlobal => $"header pad 0x{Session.Document.HeaderPad:X8}",
         _ => "—"
     };
@@ -104,8 +106,9 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
     public bool CanEditAmbient => IsGlobal || Light is LitParallelLight;
     public bool HasTransform => CanEditPosition || CanEditDirection;
     public float RangeMaximum => Math.Max(20000, RangeValue);
-    public bool HasRange => Light is LitPointLight or LitLineLight or LitBlackPoint;
-    public bool HasExtendedRange => Light is LitPointLight;
+    public bool HasRange => Light is LitPointLight or LitLineLight or LitBlackPoint || (IsPrefixed && Light is LitSpotLight);
+    public bool HasBoxRange => Light is LitPointLight;
+    public bool HasLength => IsPrefixed && Light is LitLineLight;
     public bool HasUmbra => Light is LitSpotLight;
     public bool HasPenumbra => Light is LitSpotLight;
     public bool HasForce => Light is LitParallelLight;
@@ -132,6 +135,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
             LitPointLight point => point.Range,
             LitLineLight line => line.Range,
             LitBlackPoint blackPoint => blackPoint.Range,
+            LitSpotLight spot => spot.Range,
             _ => 0
         };
         set
@@ -144,18 +148,30 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
                     case LitPointLight point: point.Range = updated; break;
                     case LitLineLight line: line.Range = updated; break;
                     case LitBlackPoint blackPoint: blackPoint.Range = updated; break;
+                    case LitSpotLight spot: spot.Range = updated; break;
                 }
             });
         }
     }
-    public float ExtendedRangeValue
+    public float BoxRangeValue
     {
-        get => (Light as LitPointLight)?.ExtendedRange ?? 0;
+        get => (Light as LitPointLight)?.BoxRange ?? 0;
         set
         {
             if (Light is LitPointLight point)
             {
-                Edit("edit extended light range", point.ExtendedRange, value, updated => point.ExtendedRange = updated);
+                Edit("edit light box", point.BoxRange, value, updated => point.BoxRange = updated);
+            }
+        }
+    }
+    public float LengthValue
+    {
+        get => (Light as LitLineLight)?.Length ?? 0;
+        set
+        {
+            if (Light is LitLineLight line)
+            {
+                Edit("edit light length", line.Length, value, updated => line.Length = updated);
             }
         }
     }

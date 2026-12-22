@@ -16,7 +16,7 @@ public sealed class LightSamplerTests
             Point = new Vector4(0, 10, 0, 0),
             Color = new LitColor(200, 100, 50, 0),
             Range = 15,
-            ExtendedRange = 20
+            BoxRange = 20
         });
         file.Groups.Add(group);
 
@@ -103,7 +103,7 @@ public sealed class LightSamplerTests
 
         Assert.Equal(2, sample.DirectionalLights.Count);
         Assert.Contains(sample.DirectionalLights,
-            light => light.Direction == Vector3.UnitY && MathF.Abs(light.Color.Y - 200f / 255f) < 0.00001f);
+            light => light.Direction == -Vector3.UnitY && MathF.Abs(light.Color.Y - 200f / 255f) < 0.00001f);
         Assert.Equal(new Vector3(1, 0, 0), sample.Ambient);
     }
 
@@ -120,7 +120,7 @@ public sealed class LightSamplerTests
 
         Assert.Equal(settings.AmbientColor, sample.Ambient);
         var sun = Assert.Single(sample.DirectionalLights);
-        Assert.Equal(settings.Direction, sun.Direction);
+        Assert.Equal(Vector3.UnitY, sun.Direction);
         Assert.Equal(settings.DirectionalColor, sun.Color);
     }
 
@@ -197,7 +197,7 @@ public sealed class LightSamplerTests
             Point = new Vector4(0, 5, 0, 0),
             Color = new LitColor(255, 255, 255, 0),
             Range = 10,
-            ExtendedRange = 10
+            BoxRange = 10
         });
         file.Groups.Add(group);
         var baseColors = new[] { 0.5f, 1f, 1f, 0.25f, 1f, 1f, 1f, 0.75f };
@@ -224,6 +224,32 @@ public sealed class LightSamplerTests
         Assert.Equal(baseColors, model.Colors);
     }
 
+    [Fact]
+    public void Prefixed_lights_use_their_strength_and_their_flags()
+    {
+        var file = EmptyFile();
+        file.Variant = LitVariant.Prefixed;
+        var group = Group(1, new Vector3(-100), new Vector3(100));
+        group.Lights.Add(PrefixedPoint(new LitColor(100, 100, 100, 3), LitLight.FlagStage));
+        group.Lights.Add(PrefixedPoint(new LitColor(200, 200, 200, 3), 0x100));
+        group.Lights.Add(PrefixedPoint(new LitColor(200, 200, 200, 3), LitLight.FlagStage | LitLight.FlagOff));
+        file.Groups.Add(group);
+
+        var sample = LightSampler.Sample(file, Vector3.Zero);
+
+        var light = Assert.Single(sample.DirectionalLights);
+        Assert.Equal(100f / 255f * 3f * 0.5f, light.Color.X, 5);
+
+        static LitPointLight PrefixedPoint(LitColor color, uint flag) => new()
+        {
+            Point = new Vector4(0, 10, 0, 0),
+            Color = color,
+            Range = 20,
+            BoxRange = 20,
+            Flag = flag
+        };
+    }
+
     private static LitFile EmptyFile() => new()
     {
         Direction = new Vector4(0, 1, 0, 0),
@@ -245,7 +271,7 @@ public sealed class LightSamplerTests
             Point = new Vector4(position, 0),
             Color = new LitColor(strength, 0, 0, 0),
             Range = 100,
-            ExtendedRange = 100
+            BoxRange = 100
         });
     }
 }

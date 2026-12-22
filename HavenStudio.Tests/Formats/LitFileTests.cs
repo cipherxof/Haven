@@ -25,7 +25,7 @@ public sealed class LitFileTests
         var point = Assert.IsType<LitPointLight>(pointGroup.Lights[0]);
         Assert.Equal(new LitColor(100, 96, 48, 0), point.Color);
         Assert.Equal(625f, point.Range);
-        Assert.Equal(1250f, point.ExtendedRange);
+        Assert.Equal(1250f, point.BoxRange);
     }
 
     [Theory]
@@ -66,7 +66,7 @@ public sealed class LitFileTests
         Assert.Equal(209, file.Groups.Count);
         var firstPoint = Assert.IsType<LitPointLight>(file.Groups[0].Lights[0]);
         Assert.Equal(6000f, firstPoint.Range);
-        Assert.Equal(6000f, firstPoint.ExtendedRange);
+        Assert.Equal(6000f, firstPoint.BoxRange);
         Assert.Equal(0x200u, firstPoint.Flag);
         var blackPoint = Assert.IsType<LitBlackPoint>(Assert.Single(file.Groups, group => group.Type == 16).Lights[0]);
         Assert.Equal(3500f, blackPoint.Range);
@@ -77,13 +77,71 @@ public sealed class LitFileTests
     }
 
     [Fact]
+    public void Mgs4_records_have_their_ranges_where_the_game_reads_them()
+    {
+        using var stream = File.OpenRead(FixturePath("n012a.lt3"));
+        var file = LitFile.Read(stream);
+
+        foreach (var group in file.Groups.Where(group => group.Kind is 2 or 4))
+        {
+            foreach (var light in group.Lights)
+            {
+                Assert.Equal(12, light.VariantExtra.Length);
+                var range = light is LitSpotLight spot ? spot.Range : Assert.IsType<LitLineLight>(light).Range;
+                Assert.InRange(range, 100f, 100_000f);
+                if (light is LitSpotLight cone)
+                {
+                    Assert.InRange(cone.Penumbra, 0f, cone.Umbra);
+                    Assert.InRange(cone.Umbra, 0f, 1f);
+                }
+            }
+        }
+        Assert.All(file.Groups[0].Lights, light => Assert.True(light.ShinesOnStage));
+    }
+
+    [Fact]
+    public void Switchable_groups_have_the_records_of_their_kind()
+    {
+        var file = new LitFile
+        {
+            Variant = LitVariant.Prefixed,
+            BigEndian = true,
+            Prefix = new byte[16],
+            Direction = new Vector4(0, -1, 0, 0)
+        };
+        var group = new LitGroup { Type = 4 | LitGroup.TypeSwitchable };
+        group.Lights.Add(new LitLineLight
+        {
+            Direction = new Vector4(0, 1, 0, 0),
+            Color = new LitColor(10, 20, 30, 2),
+            Length = 700,
+            Range = 900,
+            Flag = LitLight.FlagStage,
+            VariantExtra = new byte[12]
+        });
+        file.Groups.Add(group);
+
+        var bytes = file.ToArray();
+        using var stream = new MemoryStream(bytes, writable: false);
+        var restored = LitFile.Read(stream);
+
+        var line = Assert.IsType<LitLineLight>(Assert.Single(Assert.Single(restored.Groups).Lights));
+        Assert.Equal(700, line.Length);
+        Assert.Equal(900, line.Range);
+        Assert.True(line.ShinesOnStage);
+        Assert.Equal(bytes, restored.ToArray());
+        Assert.Equal(700f, System.Buffers.Binary.BinaryPrimitives.ReadSingleBigEndian(bytes.AsSpan(48 + 48 + 68)));
+        Assert.Equal(900f, System.Buffers.Binary.BinaryPrimitives.ReadSingleBigEndian(bytes.AsSpan(48 + 48 + 76)));
+    }
+
+    [Fact]
     public void Mgs4_single_field_edit_only_changes_the_typed_field_bytes()
     {
         var expected = File.ReadAllBytes(FixturePath("n012a.lt3"));
         using var stream = new MemoryStream(expected, writable: false);
         var file = LitFile.Read(stream);
         var point = Assert.IsType<LitPointLight>(file.Groups[0].Lights[0]);
-        point.ExtendedRange = 6500f;
+        point.Range = 6500f;
 
         var actual = file.ToArray();
 
@@ -120,7 +178,7 @@ public sealed class LitFileTests
             Point = new Vector4(1, 2, 3, 0.25f),
             Color = new LitColor(10, 20, 30, 40),
             Range = 25,
-            ExtendedRange = 50,
+            BoxRange = 50,
             Flag = 0x200,
             VariantExtra = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray()
         });

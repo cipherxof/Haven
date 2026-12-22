@@ -75,7 +75,7 @@ public sealed class LightingMapIntegrationTests
         var collision = new CollisionEditorViewModel(host);
         using var gcx = new GcxEditorViewModel(host);
         using var map = new MapEditorViewModel(host, collision, gcx);
-        var bakedColors = new[] { 1f, 1f, 1f, 0.6f };
+        var bakedColors = new[] { 0.25f, 0.25f, 0.25f, 0.6f };
         var stageModel = new Model3D
         {
             Positions = [0, 0, 0],

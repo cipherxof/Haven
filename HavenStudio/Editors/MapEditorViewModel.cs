@@ -1160,7 +1160,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public void AddLightToSelectedGroup()
     {
-        if (_selectedEntity is not LightEntity { Group: { } group } entity || group.Type == 64)
+        if (_selectedEntity is not LightEntity { Group: { } group } entity || group.Kind == 64)
         {
             return;
         }
@@ -1209,7 +1209,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
         var margin = MathF.Max(100f, entity.Light switch
         {
-            HavenStudio.Formats.Lit.LitPointLight point => point.ExtendedRange,
+            HavenStudio.Formats.Lit.LitPointLight point => MathF.Max(point.Range, point.BoxRange),
             HavenStudio.Formats.Lit.LitLineLight line => line.Range,
             HavenStudio.Formats.Lit.LitBlackPoint blackPoint => blackPoint.Range,
             _ => 100f
@@ -2319,14 +2319,17 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         Vector3 position)
     {
         var document = session.Document;
-        HavenStudio.Formats.Lit.LitLight light = type switch
+        var prefixed = document.Variant == HavenStudio.Formats.Lit.LitVariant.Prefixed;
+        // In prefixed files the fourth byte is how strong the light is, and zero is no light.
+        var color = prefixed ? document.Color with { A = Math.Max((byte)1, document.Color.A) } : document.Color;
+        HavenStudio.Formats.Lit.LitLight light = HavenStudio.Formats.Lit.LitGroup.GetKind(type) switch
         {
             1 => new HavenStudio.Formats.Lit.LitPointLight
             {
                 Point = new Vector4(position, 0),
-                Color = document.Color,
-                Range = 500,
-                ExtendedRange = 1000
+                Color = color,
+                Range = prefixed ? 1000 : 500,
+                BoxRange = 1000
             },
             2 => new HavenStudio.Formats.Lit.LitSpotLight
             {
@@ -2334,17 +2337,19 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 BoundsMax = new Vector4(position + new Vector3(500), 0),
                 Point = new Vector4(position, 0),
                 Direction = new Vector4(0, -1, 0, 0),
-                Color = document.Color,
+                Color = color,
                 Umbra = 0.9f,
-                Penumbra = 0.7f
+                Penumbra = 0.7f,
+                Range = 500
             },
             4 => new HavenStudio.Formats.Lit.LitLineLight
             {
                 BoundsMin = new Vector4(position - new Vector3(500), 0),
                 BoundsMax = new Vector4(position + new Vector3(500), 0),
                 Point = new Vector4(position, 0),
-                Direction = new Vector4(position + Vector3.UnitY * 500, 0),
-                Color = document.Color,
+                Direction = new Vector4(Vector3.UnitY, prefixed ? 0 : 500),
+                Length = 500,
+                Color = color,
                 Range = 500
             },
             8 or 16 => new HavenStudio.Formats.Lit.LitBlackPoint
@@ -2359,20 +2364,21 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 BoundsMin = new Vector4(position - new Vector3(500), 0),
                 BoundsMax = new Vector4(position + new Vector3(500), 0),
                 Direction = document.Direction,
-                Color = document.Color,
+                Color = color,
                 Ambient = document.Ambient,
                 Force = 1
             },
             _ => throw new InvalidOperationException($"Cannot create an editable light for group type {type}.")
         };
-        if (document.Variant == HavenStudio.Formats.Lit.LitVariant.Prefixed)
+        light.VariantExtra = new byte[HavenStudio.Formats.Lit.LitFile.GetVariantExtraSize(light, document.Variant)];
+        if (prefixed)
         {
-            light.VariantExtra = new byte[16];
+            light.Flag = HavenStudio.Formats.Lit.LitLight.FlagStage;
         }
         return light;
     }
 
-    private static string LightTypeName(uint type) => type switch
+    private static string LightTypeName(uint type) => HavenStudio.Formats.Lit.LitGroup.GetKind(type) switch
     {
         1 => "point",
         2 => "spot",

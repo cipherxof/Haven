@@ -6,6 +6,8 @@ using OpenTK.Mathematics;
 
 namespace HavenStudio.Rendering;
 
+/// <param name="Direction">Where the sunlight goes.</param>
+/// <param name="DirectionalColor">The color of the sun on the stage. Characters have their own color.</param>
 public sealed record SceneLightSettings(
     Vector3 Direction,
     Vector3 DirectionalColor,
@@ -37,13 +39,10 @@ public static partial class GcxSystemLightParser
             }
             direction = Vector3.Normalize(direction);
 
-            var hasCharacterColor = TryRead(command.Value, "chara_color", 3, out var characterValues);
-            var hasSceneColor = TryRead(command.Value, "color", 3, out var sceneValues);
-            if (!hasCharacterColor && !hasSceneColor)
+            if (!TryRead(command.Value, "color", 3, out var directionalValues))
             {
                 continue;
             }
-            var directionalValues = hasCharacterColor ? characterValues : sceneValues;
             var directional = new Vector3(
                 directionalValues[0], directionalValues[1], directionalValues[2]) / 1000f;
 
