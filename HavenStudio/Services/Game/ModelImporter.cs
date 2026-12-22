@@ -42,7 +42,8 @@ public sealed class ModelImporter
     private readonly IWorkspaceCatalog? _shared;
     private readonly List<WorkspaceChange> _changes = [];
     private readonly List<string> _warnings = [];
-    private readonly Dictionary<WorkspacePath, DldFile> _changedContainers = [];
+    /// <summary>How many textures were added to each container.</summary>
+    private readonly Dictionary<WorkspacePath, int> _addedTextures = [];
     private Dictionary<WorkspacePath, DldFile>? _targetContainers;
     private string? _manifest;
     private WorkspacePath? _manifestPath;
@@ -83,10 +84,10 @@ public sealed class ModelImporter
             Add(path, data);
         }
 
-        foreach (var (path, container) in _changedContainers)
+        foreach (var (path, count) in _addedTextures)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _changes.Add(new WorkspaceChange(path, TextureContainer.Build(container, path, _target.Endianness)));
+            _changes.Add(new WorkspaceChange(path, TextureContainer.Append(_target, path, TargetContainers[path], count)));
         }
         if (_manifest != null)
         {
@@ -246,7 +247,7 @@ public sealed class ModelImporter
             {
                 Alignment = payload.Alignment
             });
-            _changedContainers[container.Key] = container.Value;
+            _addedTextures[container.Key] = _addedTextures.GetValueOrDefault(container.Key) + 1;
             _addedBytes += payload.Data.Length;
         }
         return true;

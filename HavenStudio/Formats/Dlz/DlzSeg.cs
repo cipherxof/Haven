@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using HavenStudio.Extensions;
 
 namespace HavenStudio.Formats.Dlz;
@@ -173,6 +174,14 @@ public class DlzSeg
         }
 
         SizeCompressed = checked((uint)position);
+    }
+
+    /// <summary>The size that the segment has after adding a chunk and repacking it.</summary>
+    internal long GetSizeWith(byte[] chunk)
+    {
+        var header = 0x10 + (SegData.Count + 1L) * 0x08;
+        return header + GetPaddingLength(header, 16) +
+               SegData.Append(chunk).Sum(data => (long)data.Length + GetPaddingLength(data.Length, 16));
     }
 
     internal void ValidateLayout()

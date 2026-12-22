@@ -1,19 +1,15 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Dld;
 using HavenStudio.Formats.Dlz;
 using HavenStudio.Services.Workspace;
-using HavenStudio.Utils;
 
 namespace HavenStudio.Services;
 
 /// <summary>Reads and builds the files that hold texture data: DLD, and DLZ, which is a compressed DLD.</summary>
 public static class TextureContainer
 {
-    private const int ChunkSize = 60000;
-    private const int MinimumChunkSize = 1024;
     private const string CompressedExtension = ".dlz";
 
     public static bool IsContainer(string extension) => extension is ".dld" or CompressedExtension;
@@ -34,34 +30,51 @@ public static class TextureContainer
     public static byte[] Build(DldFile dld, WorkspacePath path, Endianness endianness)
     {
         using var output = new MemoryStream();
+        dld.HasEndEntry |= path.Extension == CompressedExtension;
         dld.Save(output, endianness);
-        if (path.Extension != CompressedExtension)
+        if (path.Extension == CompressedExtension)
         {
-            return output.ToArray();
+            DlzFile.Pack(output.ToArray()).Save(output, endianness);
         }
-        var dlz = new DlzFile(BuildChunks(output.ToArray()));
-        dlz.Save(output, endianness);
         return output.ToArray();
     }
 
-    private static List<DlzDataContainer> BuildChunks(byte[] data)
+    /// <summary>
+    /// Builds a file again after textures were added to the end. The others are copied as they are, because packing
+    /// them takes seconds.
+    /// </summary>
+    /// <param name="dld">The textures that were read from the file, and behind them the new ones.</param>
+    public static byte[] Append(IWorkspaceCatalog workspace, WorkspacePath path, DldFile dld, int addedCount)
     {
-        var chunks = new List<DlzDataContainer>();
-        for (var offset = 0; offset < data.Length;)
+        var knownCount = dld.Textures.Count - addedCount;
+        var knownSize = dld.Textures.Take(knownCount).Sum(texture => texture.SerializedSize);
+        using var input = workspace.OpenRead(path);
+        var archive = path.Extension == CompressedExtension ? new DlzFile(input, workspace.Endianness) : null;
+        if ((archive?.UnpackedSize ?? input.Length) != knownSize + (dld.HasEndEntry ? DldTexture.HeaderSize : 0))
         {
-            var size = Math.Min(ChunkSize, data.Length - offset);
-            byte[] compressed;
-            while ((compressed = Compression.DeflateBuffer(data.AsSpan(offset, size).ToArray())).Length > ushort.MaxValue)
-            {
-                size /= 2;
-                if (size <= MinimumChunkSize)
-                {
-                    throw new InvalidOperationException("Unable to pack DLZ data: compressed chunk too large.");
-                }
-            }
-            chunks.Add(new DlzDataContainer(compressed.Length, size, compressed));
-            offset += size;
+            // There is something else between the textures.
+            return Build(dld, path, workspace.Endianness);
         }
-        return chunks;
+
+        using var end = new MemoryStream();
+        new DldFile
+        {
+            Textures = dld.Textures.Skip(knownCount).ToList(),
+            HasEndEntry = dld.HasEndEntry || archive != null
+        }.Save(end, workspace.Endianness);
+        using var output = new MemoryStream(checked((int)(input.Length + end.Length)));
+        if (archive == null)
+        {
+            input.Position = 0;
+            input.CopyTo(output);
+            output.Position = knownSize;
+            end.WriteTo(output);
+        }
+        else
+        {
+            archive.ReplaceEnd(knownSize, end.ToArray());
+            archive.Save(output, workspace.Endianness);
+        }
+        return output.ToArray();
     }
 }

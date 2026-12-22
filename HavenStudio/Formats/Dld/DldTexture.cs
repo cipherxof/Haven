@@ -5,6 +5,8 @@ namespace HavenStudio.Formats.Dld;
 
 public class DldTexture
 {
+    internal const int HeaderSize = 0x20;
+
     public byte Type;
     public byte Priority;
     public byte Alignment;
@@ -61,6 +63,9 @@ public class DldTexture
             Data = reader.ReadBytes((int)DataSize);
         }
     }
+
+    /// <summary>The size of the entry with its padding.</summary>
+    internal long SerializedSize => (HeaderSize + Data.Length + 15L) & ~15L;
 
     public void WriteTo(EndianBinaryWriter writer)
     {
