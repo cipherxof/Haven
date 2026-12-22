@@ -34,13 +34,19 @@ public partial class PreferencesWindow : Window
 
     private async void OnChooseGameFolder(object? sender, RoutedEventArgs e)
     {
-        if (Owner is MainWindow window)
+        if (Owner is MainWindow window && sender is Control { DataContext: GameFolderViewModel folder })
         {
-            await window.ChooseGameFolderAsync(this);
+            await window.ChooseGameFolderAsync(this, folder.Game);
         }
     }
 
-    private void OnRemoveGameFolder(object? sender, RoutedEventArgs e) => SettingsStore.Current.GameDirectory = null;
+    private void OnRemoveGameFolder(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GameFolderViewModel folder })
+        {
+            SettingsStore.Current.SetGameDirectory(folder.Game, null);
+        }
+    }
 
     private async void OnUpdateLanguage(object? sender, RoutedEventArgs e)
     {

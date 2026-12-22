@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -28,14 +30,32 @@ public sealed class PreferencesViewModel : INotifyPropertyChanged, IDisposable
         Settings = settings;
         Library = library;
         _language = language;
+        GameType[] games =
+        [
+            GameType.MetalGearSolid4, GameType.MetalGearOnline2, GameType.MetalGearArcade,
+            GameType.MetalGearSolid3GcxOnly
+        ];
+        Games = games.Select(game => new GameFolderViewModel(settings, game)).ToArray();
         Settings.PropertyChanged += OnSettingsChanged;
+        Settings.GameDirectoriesChanged += OnGameDirectoriesChanged;
     }
 
     public SettingsStore Settings { get; }
     public GameLibrary Library { get; }
 
-    public string GameDirectory => Settings.GameDirectory ?? "Not chosen";
-    public bool HasGameDirectory => Settings.GameDirectory != null;
+    public IReadOnlyList<GameFolderViewModel> Games { get; }
+
+    public GameFolderViewModel SelectedGame
+    {
+        get => Games.First(folder => folder.Game == Settings.SelectedGame);
+        set
+        {
+            if (value != null)
+            {
+                Settings.SelectedGame = value.Game;
+            }
+        }
+    }
 
     public string LanguageVersion => _language.IsPinned
         ? $"Version {_language.Data.Version}, built in"
@@ -132,10 +152,17 @@ public sealed class PreferencesViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SettingsStore.GameDirectory))
+        if (e.PropertyName == nameof(SettingsStore.SelectedGame))
         {
-            OnPropertyChanged(nameof(GameDirectory));
-            OnPropertyChanged(nameof(HasGameDirectory));
+            OnPropertyChanged(nameof(SelectedGame));
+        }
+    }
+
+    private void OnGameDirectoriesChanged()
+    {
+        foreach (var folder in Games)
+        {
+            folder.Refresh();
         }
     }
 
@@ -147,6 +174,7 @@ public sealed class PreferencesViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         Settings.PropertyChanged -= OnSettingsChanged;
+        Settings.GameDirectoriesChanged -= OnGameDirectoriesChanged;
         _closed.Cancel();
         _client.Dispose();
     }

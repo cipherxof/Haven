@@ -89,16 +89,18 @@ public partial class MainWindow
 
     private async void OnChooseGameFolder(object? sender, RoutedEventArgs e) => await ChooseGameFolderAsync();
 
-    internal async Task ChooseGameFolderAsync(Window? owner = null)
+    /// <param name="game">Null is the selected game.</param>
+    internal async Task ChooseGameFolderAsync(Window? owner = null, GameType? game = null)
     {
+        var chosen = game ?? SettingsStore.Current.SelectedGame;
         var folders = await (owner ?? this).StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Choose the folder of the game",
+            Title = $"Choose the folder of {chosen.GetName()}",
             AllowMultiple = false
         });
         if (folders.FirstOrDefault()?.Path.LocalPath is { } folder)
         {
-            SettingsStore.Current.GameDirectory = Path.TrimEndingDirectorySeparator(folder);
+            SettingsStore.Current.SetGameDirectory(chosen, Path.TrimEndingDirectorySeparator(folder));
         }
     }
 

@@ -11,11 +11,29 @@ using Serilog;
 
 namespace HavenStudio;
 
+/// <summary>The settings file keeps these as numbers, so new games go at the end.</summary>
 public enum GameType
 {
     MetalGearSolid4,
     MetalGearArcade,
-    MetalGearSolid3GcxOnly
+    MetalGearSolid3GcxOnly,
+    MetalGearOnline2
+}
+
+public static class GameTypes
+{
+    public static string GetName(this GameType game) => game switch
+    {
+        GameType.MetalGearSolid4 => "Metal Gear Solid 4",
+        GameType.MetalGearOnline2 => "Metal Gear Online 2",
+        GameType.MetalGearArcade => "Metal Gear Arcade",
+        _ => "Metal Gear Solid 3 (GCX only)"
+    };
+
+    public static Extensions.Endianness GetByteOrder(this GameType game) =>
+        game is GameType.MetalGearSolid4 or GameType.MetalGearOnline2
+            ? Extensions.Endianness.Big
+            : Extensions.Endianness.Little;
 }
 
 public sealed class SettingsStore : INotifyPropertyChanged
@@ -46,9 +64,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
 
     private void UpdateEndianness()
     {
-        var endianness = _selectedGame == GameType.MetalGearSolid4
-            ? Extensions.Endianness.Big
-            : Extensions.Endianness.Little;
+        var endianness = _selectedGame.GetByteOrder();
 
         Extensions.EndianBinaryReader.DefaultEndianness = endianness;
         Extensions.EndianBinaryWriter.DefaultEndianness = endianness;
@@ -110,26 +126,37 @@ public sealed class SettingsStore : INotifyPropertyChanged
     /// <summary>The folder of the selected game. Every game has its own.</summary>
     public string? GameDirectory
     {
-        get => _gameDirectories.GetValueOrDefault(_selectedGame);
-        set
-        {
-            if (GameDirectory == value)
-            {
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                _gameDirectories.Remove(_selectedGame);
-            }
-            else
-            {
-                _gameDirectories[_selectedGame] = value;
-            }
-            OnPropertyChanged();
-            Save();
-        }
+        get => GetGameDirectory(_selectedGame);
+        set => SetGameDirectory(_selectedGame, value);
     }
+
+    public string? GetGameDirectory(GameType game) => _gameDirectories.GetValueOrDefault(game);
+
+    /// <summary>Raises <see cref="GameDirectoriesChanged"/>, and for the selected game also a change of <see cref="GameDirectory"/>.</summary>
+    public void SetGameDirectory(GameType game, string? folder)
+    {
+        if (GetGameDirectory(game) == folder)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            _gameDirectories.Remove(game);
+        }
+        else
+        {
+            _gameDirectories[game] = folder;
+        }
+        GameDirectoriesChanged?.Invoke();
+        if (game == _selectedGame)
+        {
+            OnPropertyChanged(nameof(GameDirectory));
+        }
+        Save();
+    }
+
+    public event Action? GameDirectoriesChanged;
 
     /// <summary>Folders of the stages opened last, newest first.</summary>
     public IReadOnlyList<string> RecentStages => _recentStages;

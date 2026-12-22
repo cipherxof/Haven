@@ -43,7 +43,7 @@ public sealed class StageTools(MapSession session)
     [Description("Opens the folder of a stage, which has a .gcx script and usually a .geom file. Loose files and files in .dar and .qar archives both work. Nothing is written. While Haven is open on the user's screen the stage opens there, and the user sees every edit.")]
     public async Task<StageStatus> OpenStage(
         [Description("The full path of the stage's folder. Leave it out to go on with the stage that is open in the Haven window.")] string? folder = null,
-        [Description("Which game the files are from: \"mgs4\" (also for Metal Gear Online 2) or \"arcade\". The default is the game that is chosen in Haven.")] string? game = null,
+        [Description("Which game the files are from: \"mgs4\", \"mgo2\" (Metal Gear Online 2) or \"arcade\". It decides how files are read and from which game folder models come. The default is the game that is chosen in Haven.")] string? game = null,
         [Description("Opens the stage although the open one has unsaved changes, which are lost. Not possible in the Haven window.")] bool discard_changes = false,
         [Description(WhereDescription)] string? where = null,
         CancellationToken cancellationToken = default)
@@ -51,9 +51,10 @@ public sealed class StageTools(MapSession session)
         var selected = game?.Trim().ToLowerInvariant() switch
         {
             null or "" => (GameType?)null,
-            "mgs4" or "mgo2" => GameType.MetalGearSolid4,
+            "mgs4" => GameType.MetalGearSolid4,
+            "mgo2" => GameType.MetalGearOnline2,
             "arcade" or "mga" => GameType.MetalGearArcade,
-            _ => throw new ToolException($"\"{game}\" is not a game. Use \"mgs4\" or \"arcade\".")
+            _ => throw new ToolException($"\"{game}\" is not a game. Use \"mgs4\", \"mgo2\" or \"arcade\".")
         };
         await session.OpenAsync(folder, selected, discard_changes, cancellationToken);
         return Describe();

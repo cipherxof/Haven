@@ -10,19 +10,29 @@
         Foreground="{DynamicResource AppTextBrush}">
     <StackPanel Margin="24" Spacing="12">
         <TextBlock Classes="heading" Text="Game"/>
-        <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding Settings.SelectedGame}">
-            <ComboBoxItem Content="Metal Gear Solid 4 and Metal Gear Online 2"/>
-            <ComboBoxItem Content="Metal Gear Arcade"/>
-            <ComboBoxItem Content="Metal Gear Solid 3 (GCX only)"/>
+        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}">
+            <ComboBox.ItemTemplate>
+                <DataTemplate DataType="windows:GameFolderViewModel">
+                    <TextBlock Text="{Binding Name}"/>
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
         </ComboBox>
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
-            <StackPanel Spacing="3" VerticalAlignment="Center">
-                <TextBlock Text="Game folder"/>
-                <TextBlock Classes="muted" TextTrimming="PathSegmentEllipsis" Text="{Binding GameDirectory}" ToolTip.Tip="{Binding GameDirectory}"/>
-            </StackPanel>
-            <Button Grid.Column="1" VerticalAlignment="Center" Content="Remove" IsVisible="{Binding HasGameDirectory}" Click="OnRemoveGameFolder"/>
-            <Button Grid.Column="2" VerticalAlignment="Center" Content="Choose…" Click="OnChooseGameFolder"/>
-        </Grid>
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="Models and prefabs come from the folder of the selected game."/>
+        <ItemsControl ItemsSource="{Binding Games}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="windows:GameFolderViewModel">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" Margin="0,4">
+                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name, StringFormat='{}{0} folder'}"/>
+                            <TextBlock Classes="muted" TextTrimming="PathSegmentEllipsis" Text="{Binding Folder}" ToolTip.Tip="{Binding Folder}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Remove" IsVisible="{Binding HasFolder}" Click="OnRemoveGameFolder"/>
+                        <Button Grid.Column="2" VerticalAlignment="Center" Content="Choose…" Click="OnChooseGameFolder"/>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Library.StatusText}"
                    IsVisible="{Binding Library.StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
