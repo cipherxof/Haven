@@ -1,3 +1,4 @@
+using HavenStudio.Editors;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Geo;
@@ -238,6 +239,61 @@ public sealed class StageScriptTests
             model => Assert.Equal([Hash("window_glass")], model.AdditionalModelHashes));
         Assert.Equal((int)Hash("fan_marker"), placed.Single(model => model.ModelHash == Hash("fan")).SourceEffect!.Name);
     }
+
+    [Fact]
+    public void Stage_model_can_be_hidden_alone_or_with_its_condition_and_stays_hidden_after_an_edit() => MapFixture.Run(
+        """
+        proc 1 {
+            chara [7e641f] [000001] \
+                -model crate
+        }
+
+        main {
+            if ({
+                command [5e8ea5]
+            } & 64) {
+                @proc1
+            }
+        }
+        """,
+        GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111),
+        async (map, gcx, _) =>
+    {
+        var branch = Assert.IsType<StageBranchOutline>(Assert.Single(Models(map).Children));
+        var crate = Assert.Single(branch.Models);
+        Assert.Equal(("crate", "if [5e8ea5] & 64"), (crate.Name, branch.Branch.Text));
+        Assert.All(crate.Models, model => Assert.True(model.Visible));
+
+        using var tree = new SceneTreeViewModel(map);
+        tree.Rebuild();
+        tree.SetExpanded(Row(Models(map)), true);
+        tree.SetExpanded(Row(branch), true);
+        Row(crate).IsItemVisible = false;
+        Assert.False(crate.IsVisible);
+        Assert.All(crate.Models, model => Assert.False(model.Visible));
+        crate.IsVisible = true;
+        Assert.True(Row(crate).IsItemVisible);
+        branch.IsVisible = false;
+        Assert.All(crate.Models, model => Assert.False(model.Visible));
+
+        await MapFixture.Pump(gcx.Text.RefreshAsync());
+        gcx.Text.Script.Text = gcx.Text.Script.Text.Replace("& 64", "& 32");
+        Assert.True(await MapFixture.Pump(gcx.Text.ApplyAsync()));
+        while (gcx.IsBusy)
+        {
+            await MapFixture.Pump(Task.Delay(5));
+        }
+        await MapFixture.Pump(Task.Delay(20));
+        var again = Models(map).Children.OfType<StageBranchOutline>().Single();
+        Assert.NotSame(branch, again);
+        Assert.Equal("if [5e8ea5] & 32", again.Branch.Text);
+        Assert.True(again.IsVisible);
+
+        SceneTreeRow Row(object item) => tree.Rows.OfType<SceneTreeRow>().Single(row => ReferenceEquals(row.Item, item));
+
+        static MapOutlineGroup Models(MapEditorViewModel map) =>
+            map.Outline.Single(group => group.Layer == OutlineLayer.StageModels);
+    });
 
     private static uint Hash(string name) => HavenStudio.Utils.String.HashString(name);
 

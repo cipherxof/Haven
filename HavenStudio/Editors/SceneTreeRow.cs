@@ -45,6 +45,11 @@ public sealed class SceneTreeRow : SceneTreeEntry, INotifyPropertyChanged, IDisp
     public string Title => SceneTreeText.Describe(Item).Title;
     public string Detail => SceneTreeText.Describe(Item).Detail;
 
+    /// <summary>Conditions are often longer than the list is wide.</summary>
+    public string? Tip => Item is StageBranchOutline branch
+        ? $"{branch.Branch.Script} loads these models only {branch.Branch.Text}"
+        : null;
+
     public bool HasChildren
     {
         get => _hasChildren;
@@ -59,6 +64,7 @@ public sealed class SceneTreeRow : SceneTreeEntry, INotifyPropertyChanged, IDisp
 
     public bool CanToggleVisibility => Item is
         MapOutlineGroup or
+        SwitchableOutline or
         CollisionBlockViewModel or
         CollisionPrimViewModel or
         CollisionGeoPrimViewModel or
@@ -69,6 +75,7 @@ public sealed class SceneTreeRow : SceneTreeEntry, INotifyPropertyChanged, IDisp
         get => Item switch
         {
             MapOutlineGroup group => group.IsVisible,
+            SwitchableOutline outline => outline.IsVisible,
             CollisionBlockViewModel block => block.IsVisible,
             CollisionPrimViewModel prim => prim.IsVisible,
             CollisionGeoPrimViewModel polygon => polygon.IsVisible,
@@ -80,6 +87,7 @@ public sealed class SceneTreeRow : SceneTreeEntry, INotifyPropertyChanged, IDisp
             switch (Item)
             {
                 case MapOutlineGroup group: group.IsVisible = value; break;
+                case SwitchableOutline outline: outline.IsVisible = value; break;
                 case CollisionBlockViewModel block: block.IsVisible = value; break;
                 case CollisionPrimViewModel prim: prim.IsVisible = value; break;
                 case CollisionGeoPrimViewModel polygon: polygon.IsVisible = value; break;
@@ -135,6 +143,8 @@ public static class SceneTreeText
     public static (string Title, string Detail) Describe(object item) => item switch
     {
         MapOutlineGroup group => (group.DisplayName, group.Count?.ToString("N0") ?? string.Empty),
+        StageModelEntity model => (model.Name, model.Reference.IsSky ? "sky" : string.Empty),
+        StageBranchOutline branch => (branch.Branch.Text, branch.Branch.Script),
         PlacementEntity placement => (placement.ModelName, $"#{placement.Index}"),
         CollisionBlockViewModel block => (block.DisplayName, Plural(block.Prims.Count, "prim")),
         CollisionPrimViewModel prim => (prim.ShortName, prim.TypeName),

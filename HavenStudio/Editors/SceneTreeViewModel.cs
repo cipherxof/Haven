@@ -484,6 +484,7 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
     private static bool HasChildren(object item) => item switch
     {
         MapOutlineGroup group => group.Children.Count > 0,
+        StageBranchOutline branch => branch.Models.Count > 0,
         CollisionBlockViewModel block => block.Prims.Count > 0,
         CollisionPrimViewModel prim => prim.Children.Count > 0,
         CollisionEffectViewModel effect => effect.Children.Count > 0,
@@ -496,6 +497,7 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
     private static IEnumerable<object> ChildrenOf(object item) => item switch
     {
         MapOutlineGroup group => group.Children,
+        StageBranchOutline branch => branch.Models,
         CollisionBlockViewModel block => block.Prims,
         CollisionPrimViewModel prim => prim.Children,
         CollisionEffectViewModel effect => effect.Children,
@@ -506,11 +508,12 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
     };
 
     /// <summary>
-    /// Light and navigation outlines are recreated after every structural edit, so they are
+    /// Stage model, light and navigation outlines are recreated after every structural edit, so they are
     /// remembered by what they stand for instead of by reference.
     /// </summary>
     private static object ExpansionKey(object item) => item switch
     {
+        StageBranchOutline branch => ("stage branch", branch.Branch),
         LightFileOutline file => ("light file", file.Session.Path.ToString()),
         LightGroupOutline group => ("light group", group.Group),
         NavigationOutlineItem navigation => ("navigation", navigation.Key),

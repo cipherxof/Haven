@@ -89,6 +89,7 @@
                                        Classes.group="{Binding IsGroup}"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding Tip}"
                                        Text="{Binding Title}"/>
                             <TextBlock Grid.Column="4"
                                        Classes="muted detail"

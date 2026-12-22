@@ -343,6 +343,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private readonly SceneHost _sceneHost;
     private readonly CollisionEditorViewModel _collisionEditor;
     private readonly GcxEditorViewModel _gcxEditor;
+    private readonly MapOutlineGroup _stageModelsGroup;
     private readonly MapOutlineGroup _placementsGroup;
     private readonly MapOutlineGroup _collisionGroup;
     private readonly MapOutlineGroup _effectsGroup;
@@ -425,6 +426,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         NavigationEditor.FilterChanged += RebuildNavigationLayer;
         NavigationEditor.RouteChanged += OnNavigationRouteChanged;
         NavigationEditor.PropertyChanged += OnNavigationEditorPropertyChanged;
+        _stageModelsGroup = new(OutlineLayer.StageModels, "Stage models",
+            () => VisualModelsVisible, value => VisualModelsVisible = value);
         _placementsGroup = new(OutlineLayer.Placements, "Placements",
             () => PlacementsVisible, value => PlacementsVisible = value);
         _collisionGroup = new(OutlineLayer.Collision, "Collision",
@@ -437,8 +440,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             () => NavigationVisible, value => NavigationVisible = value);
         Outline =
         [
-            new(OutlineLayer.StageModels, "Stage models",
-                () => VisualModelsVisible, value => VisualModelsVisible = value),
+            _stageModelsGroup,
             _placementsGroup,
             _collisionGroup,
             _effectsGroup,
@@ -472,6 +474,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         PrimEntity prim => prim.Prim.ParentBlock is { } parent && _collisionEditor.HasBlockMesh(parent),
         EffectEntity => true,
         LightEntity light => light.Models.Count > 0,
+        null when _selectedOutlineItem is StageModelEntity => true,
         _ => NavigationEditor.CanFocus
     };
 
@@ -1583,6 +1586,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             case LightEntity light:
                 FocusOnModels(light.Models);
                 break;
+            case null when _selectedOutlineItem is StageModelEntity stageModel:
+                FocusOnModels(stageModel.Models);
+                break;
             case null when NavigationEditor.Selected != null:
                 NavigationEditor.Focus();
                 break;
@@ -1860,7 +1866,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 _collisionEditor.ClearSelection();
                 NavigationEditor.Selected = navigation;
                 break;
-            case LightFileOutline or LightGroupOutline:
+            case LightFileOutline or LightGroupOutline or StageModelEntity or StageBranchOutline:
                 _collisionEditor.ClearSelection();
                 SetSelectedEntity(null, item);
                 break;
@@ -2012,10 +2018,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             var name = modelPaths.TryGetValue(placement.ModelHash, out var modelPath)
                 ? Path.GetFileNameWithoutExtension(modelPath.FileName)
-                : _gcxEditor.SharedModels.TryGetValue(placement.ModelHash, out var knownName) ||
-                  HavenStudio.Utils.DictionaryFile.TryGetLookupName(placement.ModelHash, out knownName)
-                    ? knownName
-                    : $"0x{placement.ModelHash:X6}";
+                : FindModelName(placement.ModelHash);
             _placements[placement] = new PlacementEntity(
                 placement,
                 models,
@@ -2427,6 +2430,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (layer == SceneLayer.VisualModels)
         {
             RefreshPlacements();
+            RefreshStageModels();
             ApplyGameLighting();
         }
         NotifyLayerVisibility(layer);
@@ -2458,6 +2462,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         if (eventArgs.PropertyName == nameof(GcxEditorViewModel.StageScript))
         {
+            RefreshStageModels();
             ApplyGameLighting();
             return;
         }
