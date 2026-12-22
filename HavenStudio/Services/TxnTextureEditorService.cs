@@ -21,6 +21,10 @@ public sealed class TxnTextureEditorService
     private readonly List<ContainerRef> _containers = new();
     private readonly List<TxnTextureEntry> _entries = new();
 
+    /// <summary>What the images and texture data of the game have.</summary>
+    private const ushort NewImageFlag = 0xF1;
+    private const byte PayloadType = 2;
+
     public IReadOnlyList<TxnTextureEntry> Entries => _entries;
     public IReadOnlyList<ContainerRef> Containers => _containers;
 
@@ -62,12 +66,12 @@ public sealed class TxnTextureEditorService
         var mainContainer = entry.MainContainer
             ?? _containers.FirstOrDefault()
             ?? throw new InvalidOperationException("No DLD/DLZ containers were found.");
-        UpsertDldTexture(mainContainer, entry.Info.TriId, entry.Index, DldPriority.Main, dds.MainData, dds.MipMapCount);
+        UpsertDldTexture(mainContainer, entry.Info.TriId, entry.Index, DldPriority.Main, dds.MainData, 0);
 
         if (dds.MipData.Length > 0)
         {
             var mipContainer = entry.MipContainer ?? mainContainer;
-            UpsertDldTexture(mipContainer, entry.Info.TriId, entry.Index, DldPriority.Mipmaps, dds.MipData, dds.MipMapCount);
+            UpsertDldTexture(mipContainer, entry.Info.TriId, entry.Index, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
         }
         else
         {
@@ -102,8 +106,9 @@ public sealed class TxnTextureEditorService
         RebuildEntries();
     }
 
-    public void AddTexture(string ddsPath, uint texId, uint triId, string mainContainerPath, string? mipContainerPath)
+    public void AddTexture(string ddsPath, uint texId, string mainContainerPath, string? mipContainerPath)
     {
+        var listId = GetListId();
         var dds = DdsFile.Read(ddsPath);
         if (!TryGetTxnFourCc(dds.FourCc, out var txnFourCc))
         {
@@ -113,12 +118,12 @@ public sealed class TxnTextureEditorService
         var mainContainer = ResolveContainer(mainContainerPath);
         var mipContainer = string.IsNullOrWhiteSpace(mipContainerPath) ? null : ResolveContainer(mipContainerPath);
 
-        var image = new TxnImage((ushort)dds.Width, (ushort)dds.Height, txnFourCc, 1, 0, 0);
+        var image = new TxnImage((ushort)dds.Width, (ushort)dds.Height, txnFourCc, NewImageFlag, 0, 0);
         _txn.Images.Add(image);
 
         var info = new TxnInfo(
             texId,
-            triId,
+            listId,
             (ushort)dds.Width,
             (ushort)dds.Height,
             0,
@@ -132,11 +137,11 @@ public sealed class TxnTextureEditorService
         _txn.IndexLookup[info] = _txn.Images.Count - 1;
 
         int entryIndex = _txn.ImageInfo.Count - 1;
-        UpsertDldTexture(mainContainer, triId, entryIndex, DldPriority.Main, dds.MainData, dds.MipMapCount);
+        UpsertDldTexture(mainContainer, listId, entryIndex, DldPriority.Main, dds.MainData, 0);
 
         if (dds.MipData.Length > 0)
         {
-            UpsertDldTexture(mipContainer ?? mainContainer, triId, entryIndex, DldPriority.Mipmaps, dds.MipData, dds.MipMapCount);
+            UpsertDldTexture(mipContainer ?? mainContainer, listId, entryIndex, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
         }
 
         RebuildEntries();
@@ -163,6 +168,7 @@ public sealed class TxnTextureEditorService
         }
 
         var container = SelectRestoreContainer();
+        var listId = GetListId();
 
         _txn.Images.Clear();
         _txn.ImageInfo.Clear();
@@ -191,12 +197,12 @@ public sealed class TxnTextureEditorService
                 continue;
             }
 
-            var image = new TxnImage((ushort)dds.Width, (ushort)dds.Height, txnFourCc, 1, 0, 0);
+            var image = new TxnImage((ushort)dds.Width, (ushort)dds.Height, txnFourCc, NewImageFlag, 0, 0);
             _txn.Images.Add(image);
 
             var info = new TxnInfo(
                 id,
-                id,
+                listId,
                 (ushort)dds.Width,
                 (ushort)dds.Height,
                 0,
@@ -210,10 +216,10 @@ public sealed class TxnTextureEditorService
             int entryIndex = _txn.ImageInfo.Count - 1;
             _txn.IndexLookup[info] = _txn.Images.Count - 1;
 
-            UpsertDldTexture(container, id, entryIndex, DldPriority.Main, dds.MainData, dds.MipMapCount);
+            UpsertDldTexture(container, listId, entryIndex, DldPriority.Main, dds.MainData, 0);
             if (dds.MipData.Length > 0)
             {
-                UpsertDldTexture(container, id, entryIndex, DldPriority.Mipmaps, dds.MipData, dds.MipMapCount);
+                UpsertDldTexture(container, listId, entryIndex, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
             }
         }
 
@@ -398,29 +404,34 @@ public sealed class TxnTextureEditorService
         return (null, null);
     }
 
-    private void UpsertDldTexture(ContainerRef container, uint hashId, int entryNumber, DldPriority priority, byte[] data, int mipMapCount)
+    /// <summary>The game finds the data of a texture by the name of its list and its place in the list.</summary>
+    private uint GetListId() => _txn.ImageInfo.Count > 0
+        ? _txn.ImageInfo.GroupBy(info => info.TriId).MaxBy(group => group.Count())!.Key
+        : Utils.String.HashString(Path.GetFileNameWithoutExtension(_txnWorkspacePath.FileName));
+
+    /// <param name="parentSize">The size of the largest level if <paramref name="data"/> has the smaller ones.</param>
+    private static void SetData(DldTexture texture, DldPriority priority, byte[] data, int parentSize)
+    {
+        texture.Data = data;
+        texture.DataSize = (uint)data.Length;
+        texture.ParentDataSize = (uint)parentSize;
+        // Not a count: one bit for every level that the data has. The last one stands for all smaller levels.
+        texture.MipmapCount = priority == DldPriority.Main ? 0b0001u : 0b1110u;
+        texture.Alignment = 0x10;
+    }
+
+    private void UpsertDldTexture(ContainerRef container, uint hashId, int entryNumber, DldPriority priority, byte[] data, int parentSize)
     {
         var existing = container.Dld.FindTexture(hashId, entryNumber, priority);
         if (existing != null)
         {
-            existing.Data = data;
-            existing.DataSize = (uint)data.Length;
-            existing.ParentDataSize = (uint)data.Length;
-            existing.MipmapCount = (uint)Math.Max(mipMapCount, 1);
-            existing.Alignment = 0x10;
+            SetData(existing, priority, data, parentSize);
             container.IsDirty = true;
             return;
         }
 
-        var texture = new DldTexture(
-            type: 0x91,
-            priority,
-            hashId,
-            (uint)data.Length,
-            (uint)data.Length,
-            (uint)Math.Max(mipMapCount, 1),
-            (uint)entryNumber,
-            data);
+        var texture = new DldTexture(PayloadType, priority, hashId, 0, 0, 0, (uint)entryNumber, data);
+        SetData(texture, priority, data, parentSize);
         container.Dld.Textures.Add(texture);
         container.IsDirty = true;
     }

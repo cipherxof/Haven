@@ -40,13 +40,14 @@ public sealed class TxnRestoreServiceTests
         var reloadedTxn = new TxnFile(txnStream, Endianness.Big);
         Assert.Equal(2, reloadedTxn.ImageInfo.Count);
         Assert.Equal(0xABCDu, reloadedTxn.ImageInfo[0].TexId);
-        Assert.Equal(0xABCDu, reloadedTxn.ImageInfo[0].TriId);
+        var listId = HavenStudio.Utils.String.HashString("stage");
+        Assert.All(reloadedTxn.ImageInfo, info => Assert.Equal(listId, info.TriId));
         Assert.Equal(grassHash, reloadedTxn.ImageInfo[1].TexId);
 
         using var dldStream = new MemoryStream(File.ReadAllBytes(Path.Combine(root, "stage.dld")));
         var reloadedDld = new DldFile(dldStream, Endianness.Big);
-        Assert.Contains(reloadedDld.Textures, t => t.HashId == 0xABCDu && t.Priority == 0 && t.EntryNumber == 0);
-        Assert.Contains(reloadedDld.Textures, t => t.HashId == grassHash && t.Priority == 0 && t.EntryNumber == 1);
+        Assert.Contains(reloadedDld.Textures, t => t.HashId == listId && t.Priority == 0 && t.EntryNumber == 0);
+        Assert.Contains(reloadedDld.Textures, t => t.HashId == listId && t.Priority == 0 && t.EntryNumber == 1);
     }
 
     [Fact]
@@ -72,7 +73,7 @@ public sealed class TxnRestoreServiceTests
         Assert.True(File.Exists(createdDld));
         using var dldStream = new MemoryStream(File.ReadAllBytes(createdDld));
         var reloadedDld = new DldFile(dldStream, Endianness.Big);
-        Assert.Contains(reloadedDld.Textures, t => t.HashId == 0xCAFEu);
+        Assert.Contains(reloadedDld.Textures, t => t.HashId == HavenStudio.Utils.String.HashString("stage"));
     }
 
     [Fact]

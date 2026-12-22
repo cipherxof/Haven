@@ -232,7 +232,7 @@ public partial class TxnEditorWindow : Window
 
             var baseName = Path.GetFileNameWithoutExtension(ddsFile.Path.LocalPath);
             uint hash = Utils.String.HashString(baseName);
-            _service.AddTexture(ddsFile.Path.LocalPath, hash, hash, mainContainer.Path, mipContainer?.Path);
+            _service.AddTexture(ddsFile.Path.LocalPath, hash, mainContainer.Path, mipContainer?.Path);
             ReloadRows();
             SetStatus($"Added texture '{baseName}' ({hash:X8})");
         }
