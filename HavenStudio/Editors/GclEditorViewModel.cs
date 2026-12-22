@@ -50,6 +50,7 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
     private readonly GcxDocumentSession _session;
     private readonly GclLanguageStore _language;
     private readonly Action<byte[]> _apply;
+    private Task _refresh = Task.CompletedTask;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private CancellationTokenSource? _analysisCancellation;
     private GclAnalysis? _lastGood;
@@ -144,7 +145,17 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>Shows the current document, unless the text already belongs to it.</summary>
-    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    public Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        // A load that is under way continues until it has the latest document.
+        if (_refresh.IsCompleted)
+        {
+            _refresh = LoadDocumentAsync(cancellationToken);
+        }
+        return _refresh;
+    }
+
+    private async Task LoadDocumentAsync(CancellationToken cancellationToken)
     {
         while (!_disposed && !IsLoading && _session.Revision != _revision)
         {

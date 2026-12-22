@@ -21,7 +21,6 @@ public partial class ScenePanelView : UserControl
     public FileExplorerView FileExplorer => FilesView;
 
     public void ShowFiles() => Show(FilesTab);
-    public void ShowPrefabs() => Show(PrefabsTab);
     public void ShowGame() => Show(GameTab);
 
     private void Show(RadioButton tab)

@@ -138,13 +138,12 @@
 
                     <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsSceneMode}">
                         <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddObject"
-                                IsEnabled="{Binding GcxEditor.HasDocument}"
-                                ToolTip.Tip="{Binding MapEditor.SpawnPositionText}">
+                                ToolTip.Tip="Choose a model from this stage or the whole game (Ctrl+P)">
                             <StackPanel Classes="tool"><LucideIcon Kind="Box"/><TextBlock Text="Add object"/></StackPanel>
                         </Button>
                         <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddEffect"
                                 IsEnabled="{Binding CollisionEditor.CanAddEffect}"
-                                ToolTip.Tip="Add a root effect marker at the camera position">
+                                ToolTip.Tip="Add an effect where you clicked last, or in the middle of the view">
                             <StackPanel Classes="tool"><LucideIcon Kind="Sparkles"/><TextBlock Text="Add effect"/></StackPanel>
                         </Button>
                     </StackPanel>

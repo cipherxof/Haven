@@ -369,7 +369,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _selectedEffect.SetPosition(position.X, position.Y, position.Z);
     }
 
-    public CollisionEffectStructureChange? AddEffectAtCamera()
+    public CollisionEffectStructureChange? AddEffect(Vector3 position)
     {
         var geometry = _documentSession.Document;
         if (geometry == null || _effectLayout == null)
@@ -377,7 +377,6 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             return null;
         }
 
-        var position = _sceneHost.Scene.Camera.Position;
         var effect = new GeoEffect
         {
             Name = 0,

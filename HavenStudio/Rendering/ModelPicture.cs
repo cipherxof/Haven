@@ -1,0 +1,481 @@
+using System;
+using System.Buffers;
+using System.Collections.Generic;
+using System.Linq;
+using Avalonia3DControl.Core.Models;
+using HavenStudio.Formats.Dds;
+using HavenStudio.Formats.Mdn;
+using OpenTK.Mathematics;
+
+namespace HavenStudio.Rendering;
+
+/// <summary>
+/// Draws a model without the graphics card, so previews can be made in the background and in any number.
+/// </summary>
+public sealed class ModelPicture
+{
+    /// <summary>The model is shown from the front right and slightly from above.</summary>
+    public const float DefaultYaw = 0.62f;
+    private const float Pitch = 0.36f;
+    private const float Fill = 0.92f;
+    private const float Ambient = 0.46f;
+    private const float Diffuse = 0.74f;
+    private const float TargetBrightness = 118;
+    private const float StrongestExposure = 3f;
+    /// <summary>The part of a model that has to be empty for its two sides to count as separate objects.</summary>
+    private const float WidestGap = 0.3f;
+    private const int LargestTexture = 512;
+    private const uint Untextured = 0xFFB4B7BD;
+
+    private static readonly Vector3 Light = Vector3.Normalize(new Vector3(-0.45f, 0.75f, 0.65f));
+
+    private readonly IReadOnlyList<VertexSet> _vertexSets;
+    private readonly IReadOnlyList<Part> _parts;
+    private readonly Vector3 _center;
+    private readonly float _radius;
+    private readonly float _halfHeight;
+    private float _exposure;
+
+    private ModelPicture(IReadOnlyList<VertexSet> vertexSets, IReadOnlyList<Part> parts, Vector3 min, Vector3 max)
+    {
+        _vertexSets = vertexSets;
+        _parts = parts;
+        _center = (min + max) / 2;
+        _halfHeight = MathF.Max((max.Y - min.Y) / 2, 0.0001f);
+        _radius = MathF.Max(new Vector2(max.X - min.X, max.Z - min.Z).Length / 2, 0.0001f);
+    }
+
+    public int TriangleCount => _parts.Sum(part => part.Indices.Length / 3);
+
+    /// <summary>Returns null for a document without a mesh.</summary>
+    public static ModelPicture? Create(Mdn document, IReadOnlyDictionary<uint, ResolvedTexture> textures)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(textures);
+        var sets = new Dictionary<float[], VertexSet>(ReferenceEqualityComparer.Instance);
+        var pictures = new Dictionary<uint, Texture?>();
+        var parts = new List<Part>();
+        foreach (var model in MdnSceneBuilder.BuildModels(document))
+        {
+            var count = model.Positions.Length / 3;
+            var indices = model.Indices.Any(index => index >= count)
+                ? model.Indices.Chunk(3).Where(face => face.Length == 3 && face.All(index => index < count)).SelectMany(face => face).ToArray()
+                : model.Indices;
+            if (indices.Length < 3)
+            {
+                continue;
+            }
+            if (!sets.TryGetValue(model.Positions, out var set))
+            {
+                sets[model.Positions] = set = new VertexSet(model.Positions, model.UVs, model.Colors);
+            }
+            set.AddNormals(indices);
+            parts.Add(new Part(set, indices, FindTexture(model.MaterialIndex), model));
+        }
+        if (parts.Count == 0)
+        {
+            return null;
+        }
+        var (shown, min, max) = KeepLargestObject(parts);
+        // Blended layers are drawn over the solid ones, as in the scene.
+        return new ModelPicture(
+            sets.Values.ToArray(), shown.OrderBy(part => part.Model.BlendEnabled).ToArray(), min, max);
+
+        Texture? FindTexture(int material)
+        {
+            var row = material >= 0 && material < document.Materials.Count ? document.Materials[material].DiffuseIndex : -1;
+            if (row < 0 || row >= document.Textures.Count)
+            {
+                return null;
+            }
+            var hash = (uint)document.Textures[row].NameHash;
+            if (!pictures.TryGetValue(hash, out var picture))
+            {
+                pictures[hash] = picture = textures.TryGetValue(hash, out var texture) ? Texture.Decode(texture) : null;
+            }
+            return picture;
+        }
+    }
+
+    /// <summary>
+    /// Some models hold several copies of an object all over a stage. Together they would be too small to see.
+    /// </summary>
+    private static (IReadOnlyList<Part> Parts, Vector3 Min, Vector3 Max) KeepLargestObject(IReadOnlyList<Part> parts)
+    {
+        var faces = new List<Face>();
+        for (var part = 0; part < parts.Count; part++)
+        {
+            var (vertices, indices) = (parts[part].Vertices, parts[part].Indices);
+            for (var index = 0; index + 2 < indices.Length; index += 3)
+            {
+                var (a, b, c) = (vertices.Position((int)indices[index]), vertices.Position((int)indices[index + 1]),
+                    vertices.Position((int)indices[index + 2]));
+                faces.Add(new Face(
+                    part, index, Vector3.ComponentMin(a, Vector3.ComponentMin(b, c)), Vector3.ComponentMax(a, Vector3.ComponentMax(b, c))));
+            }
+        }
+
+        var all = faces.Count;
+        for (var axis = 0; axis < 3;)
+        {
+            var sorted = faces.OrderBy(face => face.Min[axis]).ToList();
+            var (end, gap, split) = (sorted[0].Max[axis], 0f, 0);
+            for (var index = 1; index < sorted.Count; index++)
+            {
+                if (sorted[index].Min[axis] - end > gap)
+                {
+                    (gap, split) = (sorted[index].Min[axis] - end, index);
+                }
+                end = MathF.Max(end, sorted[index].Max[axis]);
+            }
+            if (gap <= (end - sorted[0].Min[axis]) * WidestGap)
+            {
+                axis++;
+                continue;
+            }
+            faces = split * 2 >= sorted.Count ? sorted[..split] : sorted[split..];
+            // What is left may have gaps along the axes that were fine before.
+            axis = 0;
+        }
+
+        var min = faces.Aggregate(new Vector3(float.MaxValue), (value, face) => Vector3.ComponentMin(value, face.Min));
+        var max = faces.Aggregate(new Vector3(float.MinValue), (value, face) => Vector3.ComponentMax(value, face.Max));
+        return faces.Count == all
+            ? (parts, min, max)
+            : (faces.GroupBy(face => face.Part)
+                .OrderBy(group => group.Key)
+                .Select(group => parts[group.Key] with
+                {
+                    Indices = group.OrderBy(face => face.Index)
+                        .SelectMany(face => parts[group.Key].Indices[face.Index..(face.Index + 3)])
+                        .ToArray()
+                })
+                .ToArray(), min, max);
+    }
+
+    /// <summary>Draws the model turned around its vertical axis. The result is premultiplied BGRA.</summary>
+    /// <param name="samples">Pixels per side that make up one pixel of the result.</param>
+    public byte[] Draw(float yaw, int width, int height, int samples = 1)
+    {
+        var fullWidth = width * samples;
+        var fullHeight = height * samples;
+        var size = fullWidth * fullHeight;
+        var colors = ArrayPool<uint>.Shared.Rent(size);
+        var depths = ArrayPool<float>.Shared.Rent(size);
+        try
+        {
+            colors.AsSpan(0, size).Clear();
+            depths.AsSpan(0, size).Fill(float.NegativeInfinity);
+            DrawParts(yaw, new Canvas(colors, depths, fullWidth, fullHeight));
+            if (_exposure == 0)
+            {
+                _exposure = MeasureExposure(colors.AsSpan(0, size));
+            }
+            return Reduce(colors, width, height, samples, _exposure);
+        }
+        finally
+        {
+            ArrayPool<uint>.Shared.Return(colors);
+            ArrayPool<float>.Shared.Return(depths);
+        }
+    }
+
+    private void DrawParts(float yaw, Canvas canvas)
+    {
+        var turn = Matrix3.CreateRotationY(yaw) * Matrix3.CreateRotationX(Pitch);
+        // The scale does not depend on the angle, otherwise a turning model would grow and shrink.
+        var visibleHeight = _halfHeight * MathF.Cos(Pitch) + _radius * MathF.Sin(Pitch);
+        var scale = Fill / 2 * MathF.Min(canvas.Width / _radius, canvas.Height / visibleHeight);
+        var transformed = new Dictionary<VertexSet, Vertex[]>(ReferenceEqualityComparer.Instance);
+        foreach (var set in _vertexSets)
+        {
+            transformed[set] = set.Transform(turn, _center, scale, canvas.Width / 2f, canvas.Height / 2f);
+        }
+        foreach (var part in _parts)
+        {
+            var vertices = transformed[part.Vertices];
+            for (var index = 0; index + 2 < part.Indices.Length; index += 3)
+            {
+                DrawTriangle(
+                    canvas,
+                    part,
+                    vertices[part.Indices[index]],
+                    vertices[part.Indices[index + 1]],
+                    vertices[part.Indices[index + 2]]);
+            }
+        }
+    }
+
+    private static void DrawTriangle(Canvas canvas, Part part, in Vertex a, in Vertex b, in Vertex c)
+    {
+        var area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+        if (MathF.Abs(area) < 0.000001f || !float.IsFinite(area))
+        {
+            return;
+        }
+        var left = Math.Max(0, (int)MathF.Ceiling(MathF.Min(a.X, MathF.Min(b.X, c.X)) - 0.5f));
+        var right = Math.Min(canvas.Width - 1, (int)MathF.Floor(MathF.Max(a.X, MathF.Max(b.X, c.X)) - 0.5f));
+        var top = Math.Max(0, (int)MathF.Ceiling(MathF.Min(a.Y, MathF.Min(b.Y, c.Y)) - 0.5f));
+        var bottom = Math.Min(canvas.Height - 1, (int)MathF.Floor(MathF.Max(a.Y, MathF.Max(b.Y, c.Y)) - 0.5f));
+        if (left > right || top > bottom)
+        {
+            return;
+        }
+
+        var texels = part.Texture?.GetLevel(MathF.Abs((b.U - a.U) * (c.V - a.V) - (b.V - a.V) * (c.U - a.U)) / MathF.Abs(area));
+        var stepB = (c.Y - a.Y) / area;
+        var stepC = (a.Y - b.Y) / area;
+        for (var y = top; y <= bottom; y++)
+        {
+            var dx = left + 0.5f - a.X;
+            var dy = y + 0.5f - a.Y;
+            var weightB = (dx * (c.Y - a.Y) - dy * (c.X - a.X)) / area;
+            var weightC = (dy * (b.X - a.X) - dx * (b.Y - a.Y)) / area;
+            var row = y * canvas.Width;
+            for (var x = left; x <= right; x++, weightB += stepB, weightC += stepC)
+            {
+                var weightA = 1 - weightB - weightC;
+                if (weightA < 0 || weightB < 0 || weightC < 0)
+                {
+                    continue;
+                }
+                var depth = a.Depth * weightA + b.Depth * weightB + c.Depth * weightC;
+                if (depth < canvas.Depths[row + x])
+                {
+                    continue;
+                }
+                var texel = texels?.Sample(
+                    a.U * weightA + b.U * weightB + c.U * weightC,
+                    a.V * weightA + b.V * weightB + c.V * weightC) ?? Untextured;
+                var alpha = (texel >> 24) / 255f;
+                if (part.Model.UseVertexAlpha)
+                {
+                    alpha *= a.Alpha * weightA + b.Alpha * weightB + c.Alpha * weightC;
+                }
+                if (alpha < part.Model.AlphaTestRef)
+                {
+                    continue;
+                }
+                var light = a.Light * weightA + b.Light * weightB + c.Light * weightC;
+                ref var pixel = ref canvas.Colors[row + x];
+                pixel = part.Model.BlendEnabled
+                    ? Blend(pixel, texel, light, Math.Clamp(alpha, 0, 1), part.Model.BlendMode)
+                    : Pack(Red(texel) * light, Green(texel) * light, Blue(texel) * light, 255);
+                if (part.Model.WriteDepth)
+                {
+                    canvas.Depths[row + x] = depth;
+                }
+            }
+        }
+    }
+
+    private static uint Blend(uint below, uint texel, float light, float alpha, ModelBlendMode mode)
+    {
+        var (red, green, blue) = (Red(texel) * light, Green(texel) * light, Blue(texel) * light);
+        // What is below counts as black where nothing was drawn. The alpha says how much of the card stays visible.
+        return mode switch
+        {
+            ModelBlendMode.Additive => Pack(
+                Red(below) + red * alpha, Green(below) + green * alpha, Blue(below) + blue * alpha,
+                MathF.Max(below >> 24, MathF.Max(red, MathF.Max(green, blue)) * alpha)),
+            ModelBlendMode.ReverseSubtract => Pack(
+                Red(below) - red * alpha, Green(below) - green * alpha, Blue(below) - blue * alpha, below >> 24),
+            ModelBlendMode.Multiply => Pack(
+                Red(below) * red / 255, Green(below) * green / 255, Blue(below) * blue / 255, below >> 24),
+            _ => Pack(
+                Red(below) * (1 - alpha) + red * alpha,
+                Green(below) * (1 - alpha) + green * alpha,
+                Blue(below) * (1 - alpha) + blue * alpha,
+                (below >> 24) * (1 - alpha) + 255 * alpha)
+        };
+    }
+
+    /// <summary>Many textures of the game are dark, because the stage lights them. Previews need to be readable.</summary>
+    private static float MeasureExposure(ReadOnlySpan<uint> colors)
+    {
+        double sum = 0;
+        var count = 0;
+        foreach (var color in colors)
+        {
+            if (color >> 24 > 127)
+            {
+                sum += Red(color) * 0.3 + Green(color) * 0.59 + Blue(color) * 0.11;
+                count++;
+            }
+        }
+        return count == 0 || sum == 0 ? 1 : Math.Clamp(TargetBrightness * count / (float)sum, 1, StrongestExposure);
+    }
+
+    private static byte[] Reduce(uint[] colors, int width, int height, int samples, float exposure)
+    {
+        var result = new byte[width * height * 4];
+        var count = samples * samples;
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                float red = 0, green = 0, blue = 0, alpha = 0;
+                for (var row = 0; row < samples; row++)
+                {
+                    var start = (y * samples + row) * width * samples + x * samples;
+                    for (var column = 0; column < samples; column++)
+                    {
+                        var color = colors[start + column];
+                        red += Red(color);
+                        green += Green(color);
+                        blue += Blue(color);
+                        alpha += color >> 24;
+                    }
+                }
+                alpha /= count;
+                var target = (y * width + x) * 4;
+                // Premultiplied colours cannot be brighter than their alpha.
+                result[target] = (byte)MathF.Min(alpha, blue * exposure / count);
+                result[target + 1] = (byte)MathF.Min(alpha, green * exposure / count);
+                result[target + 2] = (byte)MathF.Min(alpha, red * exposure / count);
+                result[target + 3] = (byte)alpha;
+            }
+        }
+        return result;
+    }
+
+    private static uint Red(uint color) => color & 0xFF;
+    private static uint Green(uint color) => color >> 8 & 0xFF;
+    private static uint Blue(uint color) => color >> 16 & 0xFF;
+
+    private static uint Pack(float red, float green, float blue, float alpha) =>
+        (uint)Math.Clamp(red, 0, 255) | (uint)Math.Clamp(green, 0, 255) << 8 |
+        (uint)Math.Clamp(blue, 0, 255) << 16 | (uint)Math.Clamp(alpha, 0, 255) << 24;
+
+    private readonly record struct Face(int Part, int Index, Vector3 Min, Vector3 Max);
+
+    private readonly record struct Canvas(uint[] Colors, float[] Depths, int Width, int Height);
+
+    private readonly record struct Vertex(float X, float Y, float Depth, float U, float V, float Light, float Alpha);
+
+    /// <param name="Model">The packet state: blending, cutouts and depth.</param>
+    private sealed record Part(VertexSet Vertices, uint[] Indices, Texture? Texture, Model3D Model);
+
+    private sealed class VertexSet(float[] positions, float[] uvs, float[] colors)
+    {
+        private readonly int _count = positions.Length / 3;
+        private readonly Vector3[] _normals = new Vector3[positions.Length / 3];
+
+        public Vector3 Position(int vertex) =>
+            new(positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]);
+
+        public void AddNormals(uint[] indices)
+        {
+            for (var index = 0; index + 2 < indices.Length; index += 3)
+            {
+                var (a, b, c) = ((int)indices[index], (int)indices[index + 1], (int)indices[index + 2]);
+                var normal = Vector3.Cross(Position(b) - Position(a), Position(c) - Position(a));
+                _normals[a] += normal;
+                _normals[b] += normal;
+                _normals[c] += normal;
+            }
+        }
+
+        public Vertex[] Transform(Matrix3 turn, Vector3 center, float scale, float middleX, float middleY)
+        {
+            var hasUvs = uvs.Length >= _count * 2;
+            var hasAlpha = colors.Length >= _count * 4;
+            var result = new Vertex[_count];
+            for (var vertex = 0; vertex < _count; vertex++)
+            {
+                var point = (Position(vertex) - center) * turn;
+                var normal = _normals[vertex] * turn;
+                normal = normal.LengthSquared > 0 ? Vector3.Normalize(normal) : Vector3.UnitZ;
+                // Both sides of a surface are visible, so it is lit from the side that is seen.
+                normal *= normal.Z < 0 ? -1 : 1;
+                result[vertex] = new Vertex(
+                    middleX + point.X * scale,
+                    middleY - point.Y * scale,
+                    point.Z,
+                    hasUvs ? uvs[vertex * 2] : 0,
+                    hasUvs ? uvs[vertex * 2 + 1] : 0,
+                    Ambient + Diffuse * MathF.Max(0, Vector3.Dot(normal, Light)),
+                    hasAlpha ? colors[vertex * 4 + 3] : 1);
+            }
+            return result;
+        }
+    }
+
+    /// <summary>A texture with smaller copies, of which the one closest to the size on screen is used.</summary>
+    private sealed class Texture
+    {
+        private readonly List<Level> _levels = [];
+
+        public static Texture? Decode(ResolvedTexture source)
+        {
+            var format = source.FourCC switch { 9 => "DXT1", 10 => "DXT3", 11 => "DXT5", _ => null };
+            if (format == null)
+            {
+                return null;
+            }
+            var bytes = DxtDecoder.DecodeToRgba(source.Width, source.Height, format, source.Data);
+            var colors = new uint[source.Width * source.Height];
+            Buffer.BlockCopy(bytes, 0, colors, 0, bytes.Length);
+            if (format == "DXT1")
+            {
+                for (var index = 0; index < colors.Length; index++)
+                {
+                    colors[index] |= 0xFF000000;
+                }
+            }
+            var texture = new Texture();
+            for (var level = new Level(colors, source.Width, source.Height); ; level = level.Halve())
+            {
+                if (Math.Max(level.Width, level.Height) <= LargestTexture)
+                {
+                    texture._levels.Add(level);
+                }
+                if (level is { Width: 1, Height: 1 })
+                {
+                    return texture;
+                }
+            }
+        }
+
+        /// <param name="density">The part of the texture that one pixel covers.</param>
+        public Level GetLevel(float density)
+        {
+            var texels = density * _levels[0].Width * _levels[0].Height;
+            var level = texels > 1 && float.IsFinite(texels) ? (int)MathF.Round(MathF.Log2(texels) / 2) : 0;
+            return _levels[Math.Min(level, _levels.Count - 1)];
+        }
+    }
+
+    private sealed record Level(uint[] Colors, int Width, int Height)
+    {
+        public uint Sample(float u, float v)
+        {
+            var x = (int)((u - MathF.Floor(u)) * Width);
+            var y = (int)((v - MathF.Floor(v)) * Height);
+            return Colors[Math.Clamp(y, 0, Height - 1) * Width + Math.Clamp(x, 0, Width - 1)];
+        }
+
+        public Level Halve()
+        {
+            var width = Math.Max(1, Width / 2);
+            var height = Math.Max(1, Height / 2);
+            var colors = new uint[width * height];
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var (left, top) = (x * Width / width, y * Height / height);
+                    var (right, bottom) = (Math.Min(left + 1, Width - 1), Math.Min(top + 1, Height - 1));
+                    var (a, b) = (Colors[top * Width + left], Colors[top * Width + right]);
+                    var (c, d) = (Colors[bottom * Width + left], Colors[bottom * Width + right]);
+                    colors[y * width + x] = Pack(
+                        (Red(a) + Red(b) + Red(c) + Red(d)) / 4f,
+                        (Green(a) + Green(b) + Green(c) + Green(d)) / 4f,
+                        (Blue(a) + Blue(b) + Blue(c) + Blue(d)) / 4f,
+                        ((a >> 24) + (b >> 24) + (c >> 24) + (d >> 24)) / 4f);
+                }
+            }
+            return new Level(colors, width, height);
+        }
+    }
+}

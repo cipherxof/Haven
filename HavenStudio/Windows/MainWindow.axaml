@@ -19,6 +19,9 @@
             <Setter Property="Orientation" Value="Horizontal"/>
             <Setter Property="Spacing" Value="8"/>
         </Style>
+        <Style Selector="Window.narrow TextBlock.wide">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
         <Style Selector="Window.narrow StackPanel.mode > TextBlock">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
@@ -76,6 +79,7 @@
                                 <MenuItem Header="-"/>
                                 <MenuItem Header="Scene panel" ToggleType="CheckBox" InputGesture="Ctrl+B" IsChecked="{Binding IsScenePanelVisible}"/>
                                 <MenuItem Header="Inspector" ToggleType="CheckBox" InputGesture="Ctrl+I" IsChecked="{Binding IsInspectorVisible}"/>
+                                <MenuItem Header="Prefabs" ToggleType="CheckBox" InputGesture="Ctrl+P" IsChecked="{Binding IsPrefabTrayShown}"/>
                             </MenuItem>
                             <MenuItem Header="Utility">
                                 <MenuItem Header="Encrypt or decrypt a file…" Click="OnEncryptDecryptFile"/>
@@ -165,10 +169,12 @@
                     </Panel>
                 </Border>
 
-                <Panel Grid.Column="1">
+                <Grid Grid.Column="1" RowDefinitions="*,Auto">
                     <views:MapEditorView x:Name="MapEditorView" IsVisible="{Binding IsMapSelected}"/>
-                    <views:GcxEditorView x:Name="GcxEditorView" IsVisible="{Binding IsScriptingSelected}"/>
-                </Panel>
+                    <views:GcxEditorView x:Name="GcxEditorView" Grid.RowSpan="2" IsVisible="{Binding IsScriptingSelected}"/>
+                    <views:PrefabTrayView x:Name="PrefabTray" Grid.Row="1" Height="232" DataContext="{Binding Prefabs}"
+                                          IsVisible="{Binding $parent[Window].((local:MainWindowViewModel)DataContext).IsPrefabTrayShown}"/>
+                </Grid>
 
                 <Border x:Name="InspectorPanel" Grid.Column="2" Width="353" Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsInspectorShown}">
                     <Panel>

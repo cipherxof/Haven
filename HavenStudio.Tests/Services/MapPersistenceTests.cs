@@ -139,10 +139,10 @@ public sealed class MapPersistenceTests : IDisposable
             var originalChunk = collisionEditor.GeomFile!.GeomChunk6.ToArray();
             collisionEditor.SelectedEffect = original;
 
-            mapEditor.AddEffectAtCamera();
+            mapEditor.AddEffect();
             var firstAdded = collisionEditor.Effects[1];
             Assert.Same(firstAdded, collisionEditor.SelectedEffect);
-            mapEditor.AddEffectAtCamera();
+            mapEditor.AddEffect();
             Assert.Equal(3, collisionEditor.Effects.Count);
             Assert.Equal(3, mapEditor.Outline.Single(group => group.Layer == OutlineLayer.Effects).Children.Count);
             Assert.Equal("Undo add effect (Ctrl+Z)", mapEditor.UndoToolTip);

@@ -295,7 +295,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private MapEntity? _selectedEntity;
     private object? _selectedOutlineItem;
     private bool _syncingSelection;
-    private Vector3? _spawnPosition;
     private string _addObjectStatus = string.Empty;
     private string _manipulationStatus = string.Empty;
     private bool _gameLightingEnabled;
@@ -475,7 +474,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         (MapTool.RouteTo, _) => $"Click a node to preview the route from node {NavigationEditor.SelectedSlotText}. Esc to cancel",
         (_, EditorMode.Collision) => "Click to select collision. Double-click to frame it",
         (_, EditorMode.Navigation) => "Click to select. Drag a movement node to move it; hold Shift for height only, or X, Y or Z to lock an axis",
-        _ => "Click to select. Drag to move; hold Shift for height only, or X, Y or Z to lock an axis"
+        _ => "Click to select. Drag an arrow or the object itself to move it; hold Shift for height only"
     };
 
     public ViewportShading Shading
@@ -528,9 +527,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             return names;
         }
     }
-    public Vector3 SpawnPosition => _spawnPosition ?? _sceneHost.Scene.Camera.Target;
-    public string SpawnPositionText =>
-        $"Spawn: {SpawnPosition.X:0.##}, {SpawnPosition.Y:0.##}, {SpawnPosition.Z:0.##}";
     public string AddObjectStatus => _addObjectStatus;
     public bool HasAddObjectStatus => !string.IsNullOrWhiteSpace(_addObjectStatus);
     public string ManipulationStatus => _manipulationStatus;
@@ -1368,9 +1364,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         RunHistoryOperation(_history.Redo);
     }
 
-    public void AddEffectAtCamera()
+    public void AddEffect()
     {
-        if (_collisionEditor.AddEffectAtCamera() is not { } change)
+        if (_collisionEditor.AddEffect(SpawnPosition) is not { } change)
         {
             return;
         }
@@ -1459,59 +1455,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
 
         return null;
-    }
-
-    public void SetSpawnPoint(Point point, OpenGL3DControl control)
-    {
-        var surfaces = _sceneHost.GetLayerModels(SceneLayer.Collision)
-            .Concat(_sceneHost.GetLayerModels(SceneLayer.Grid));
-        if (SelectionRaycaster.TryPickPoint(point, control, surfaces, out var hitPoint))
-        {
-            _spawnPosition = hitPoint;
-        }
-        else if (SelectionRaycaster.TryGetPickRay(point, control, out var origin, out var direction) &&
-            MathF.Abs(direction.Y) > 0.0001f &&
-            -origin.Y / direction.Y >= 0)
-        {
-            _spawnPosition = origin + direction * (-origin.Y / direction.Y);
-        }
-        else
-        {
-            _spawnPosition = _sceneHost.Scene.Camera.Target;
-        }
-        OnPropertyChanged(nameof(SpawnPosition));
-        OnPropertyChanged(nameof(SpawnPositionText));
-    }
-
-    public async Task AddObjectAsync(
-        byte[] commandBytes,
-        string targetProcedure,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var placement = await _gcxEditor.AddObjectAsync(commandBytes, targetProcedure, cancellationToken);
-            if (placement == null)
-            {
-                _addObjectStatus = "The object command was inserted, but no model placement could be resolved.";
-            }
-            else if (_placements.TryGetValue(placement, out var entity))
-            {
-                _addObjectStatus = string.Empty;
-                SelectPlacement(entity);
-            }
-            else
-            {
-                _addObjectStatus = "The model was inserted but its MDN could not be loaded from the workspace.";
-            }
-        }
-        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException)
-        {
-            _addObjectStatus = exception.Message;
-        }
-        OnPropertyChanged(nameof(AddObjectStatus));
-        OnPropertyChanged(nameof(HasAddObjectStatus));
-        NotifyNoticeChanged();
     }
 
     public async Task DuplicatePlacementAsync(
@@ -2431,6 +2374,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
         CancelManipulation();
         _history.Clear();
+        _spawnPosition = null;
         ApplyGameLighting();
     }
 

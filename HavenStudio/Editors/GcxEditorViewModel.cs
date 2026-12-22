@@ -456,6 +456,35 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Takes over edits of the script text, so that a change on the map does not conflict with them.</summary>
+    /// <exception cref="InvalidDataException">The text has errors.</exception>
+    public async Task ApplyTextAsync(CancellationToken cancellationToken = default)
+    {
+        if (!Text.HasPendingEdits)
+        {
+            return;
+        }
+        if (!await Text.ApplyAsync(cancellationToken))
+        {
+            throw new InvalidDataException(Text.ApplyError);
+        }
+        CancelPendingModelScan();
+    }
+
+    public byte[] CopyDocument() => _documentSession.ToBytes() ?? [];
+
+    /// <summary>Returns to an earlier version of the script.</summary>
+    /// <exception cref="InvalidOperationException">The script was changed since then.</exception>
+    public void RestoreDocument(byte[] expected, byte[] bytes)
+    {
+        if (Text.HasPendingEdits || !CopyDocument().AsSpan().SequenceEqual(expected))
+        {
+            throw new InvalidOperationException(
+                "The script was changed in the meantime. Remove or add the object in Scripting instead.");
+        }
+        ApplyCompiled(bytes);
+    }
+
     public async Task<PlacedModelReference?> AddObjectAsync(
         byte[] commandBytes,
         string targetProcedure,

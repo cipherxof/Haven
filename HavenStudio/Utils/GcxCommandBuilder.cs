@@ -11,78 +11,17 @@ public enum GcxCommandType
     NewPutStageModelSet
 }
 
-public sealed class GcxCommandParameter
-{
-    public string Name { get; }
-    public string Label { get; }
-    public GcxParamType Type { get; }
-    public object? DefaultValue { get; }
-
-    public GcxCommandParameter(string name, string label, GcxParamType type, object? defaultValue = null)
-    {
-        Name = name;
-        Label = label;
-        Type = type;
-        DefaultValue = defaultValue;
-    }
-}
-
-public enum GcxParamType
-{
-    StrCode,    // 3-byte hash (uint, uses lower 24 bits)
-    Int32,      // 4-byte signed integer
-    Boolean     // Reserved for future optional toggles
-}
-
 public static class GcxCommandBuilder
 {
-    public static IReadOnlyList<GcxCommandParameter> GetParameters(GcxCommandType commandType)
-    {
-        return commandType switch
+    /// <summary>Places a model. Scripts store whole units, in the order X, Z, Y.</summary>
+    public static byte[] BuildPlacement(uint modelHash, OpenTK.Mathematics.Vector3 position) =>
+        BuildNewPutObject(new Dictionary<string, object>
         {
-            GcxCommandType.NewPutObject => new[]
-            {
-                new GcxCommandParameter("model", "Model Hash", GcxParamType.StrCode),
-                new GcxCommandParameter("x", "Position X", GcxParamType.Int32),
-                new GcxCommandParameter("z", "Position Z", GcxParamType.Int32),
-                new GcxCommandParameter("y", "Position Y", GcxParamType.Int32),
-                new GcxCommandParameter("collision", "Collision Ref", GcxParamType.StrCode),
-                new GcxCommandParameter("pitch", "Rotation X", GcxParamType.Int32),
-                new GcxCommandParameter("roll", "Rotation Y", GcxParamType.Int32),
-                new GcxCommandParameter("yaw", "Rotation Z", GcxParamType.Int32),
-                new GcxCommandParameter("light", "Light Hash", GcxParamType.StrCode),
-                new GcxCommandParameter("flag", "Flag", GcxParamType.Int32),
-                new GcxCommandParameter("eft", "Effect Hash", GcxParamType.StrCode),
-            },
-            GcxCommandType.NewCamera => new[]
-            {
-                new GcxCommandParameter("channel", "Channel", GcxParamType.Int32),
-                new GcxCommandParameter("level", "Level", GcxParamType.Int32),
-                new GcxCommandParameter("prio", "Priority", GcxParamType.Int32),
-            },
-            GcxCommandType.NewSky => new[]
-            {
-                new GcxCommandParameter("model", "Model Hash", GcxParamType.StrCode),
-                new GcxCommandParameter("fog", "Fog", GcxParamType.Int32),
-                new GcxCommandParameter("area_x", "Area X", GcxParamType.Int32),
-                new GcxCommandParameter("area_z", "Area Z", GcxParamType.Int32),
-                new GcxCommandParameter("area_y", "Area Y", GcxParamType.Int32),
-                new GcxCommandParameter("rot_time", "Rotation Time", GcxParamType.Int32),
-                new GcxCommandParameter("rot_way", "Rotation Way", GcxParamType.Int32),
-            },
-            GcxCommandType.NewPutStageModelSet => new[]
-            {
-                new GcxCommandParameter("model", "Model Hash", GcxParamType.StrCode),
-                new GcxCommandParameter("flag", "Flag", GcxParamType.Int32),
-                new GcxCommandParameter("light", "Light Hash", GcxParamType.StrCode),
-                new GcxCommandParameter("coltolsc", "Col Tolerance", GcxParamType.Int32),
-                new GcxCommandParameter("amb_scale_x", "Amb Scale X", GcxParamType.Int32),
-                new GcxCommandParameter("amb_scale_y", "Amb Scale Y", GcxParamType.Int32),
-                new GcxCommandParameter("amb_scale_z", "Amb Scale Z", GcxParamType.Int32),
-            },
-            _ => Array.Empty<GcxCommandParameter>()
-        };
-    }
+            ["model"] = modelHash,
+            ["x"] = (int)MathF.Round(position.X),
+            ["z"] = (int)MathF.Round(position.Z),
+            ["y"] = (int)MathF.Round(position.Y)
+        });
 
     public static byte[] BuildCommand(GcxCommandType commandType, Dictionary<string, object> values)
     {

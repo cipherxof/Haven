@@ -37,7 +37,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public SceneTreeViewModel SceneTree { get; }
     public CommandPaletteViewModel Palette { get; }
     public GameLibrary Library { get; } = new();
-    public PrefabListViewModel Prefabs { get; }
+    public PrefabTrayViewModel Prefabs { get; }
     public GameBrowserViewModel GameBrowser { get; }
     public IWorkspaceCatalog? Workspace => _workspaceSession.Catalog;
     public WorkspaceSnapshot? WorkspaceSnapshot => Workspace?.Snapshot ?? _workspaceSession.Snapshot;
@@ -49,6 +49,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private bool _isInspectorVisible = true;
     private bool _isScenePanelVisible = true;
     private bool _isOverhead;
+    private bool _isPrefabTrayOpen;
     private MinimapPlane? _minimapPlane;
     private int _statusTicks;
     private IReadOnlyList<string> _unsavedDocuments = [];
@@ -86,6 +87,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(IsMapSelected));
             OnPropertyChanged(nameof(IsScriptingSelected));
             OnPropertyChanged(nameof(IsInspectorShown));
+            OnPropertyChanged(nameof(IsPrefabTrayShown));
         }
     }
 
@@ -103,6 +105,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsMapSelected => _mode != EditorMode.Scripting;
     public bool IsScriptingSelected => _mode == EditorMode.Scripting;
+
+    /// <summary>The strip of models belongs to the Scene mode, so opening it goes there.</summary>
+    public bool IsPrefabTrayShown
+    {
+        get => _isPrefabTrayOpen && _mode == EditorMode.Scene;
+        set
+        {
+            _isPrefabTrayOpen = value;
+            if (value)
+            {
+                Mode = EditorMode.Scene;
+                RefreshPlacementTargets();
+            }
+            OnPropertyChanged();
+        }
+    }
 
     public bool IsScenePanelVisible
     {
@@ -165,7 +183,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         MapEditor = new MapEditorViewModel(SceneHost, CollisionEditor, GcxEditor);
         SceneTree = new SceneTreeViewModel(MapEditor);
         Palette = new CommandPaletteViewModel(SceneTree, OpenMatch);
-        Prefabs = new PrefabListViewModel(Library);
+        Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails());
+        GcxEditor.PropertyChanged += OnGcxEditorChanged;
         GameBrowser = new GameBrowserViewModel(Library);
         SettingsStore.Current.PropertyChanged += OnSettingsChanged;
         Minimap.PropertyChanged += OnMinimapChanged;
@@ -218,7 +237,29 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         {
             GcxEditor.SetWorkspace(workspace, snapshot);
             RefreshWorkspaceTree();
-            Prefabs.SetStageModels(GcxEditor.GetProjectModelPaths().Keys);
+            ShowStagePrefabs(workspace.RootPath, snapshot);
+        }
+    }
+
+    private void ShowStagePrefabs(string folder, WorkspaceSnapshot snapshot) => Prefabs.SetStage(
+        Library.FindStage(folder) ?? new GameStage(Path.GetFileName(folder), folder, string.Empty),
+        GcxEditor.GetProjectModelPaths(),
+        snapshot);
+
+    private void OnGcxEditorChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GcxEditorViewModel.ProcedureNames))
+        {
+            RefreshPlacementTargets();
+        }
+    }
+
+    private void RefreshPlacementTargets()
+    {
+        // Finding the default script reads all scripts, so it waits until the list is visible.
+        if (_isPrefabTrayOpen)
+        {
+            Prefabs.SetProcedures(GcxEditor.ProcedureNames, GcxEditor.DefaultPlacementProcedureName);
         }
     }
 
@@ -379,7 +420,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
         GcxEditor.SetWorkspace(catalog, snapshot);
         CollisionEditor.SetWorkspace(catalog);
-        Prefabs.SetStageModels(GcxEditor.GetProjectModelPaths().Keys);
+        ShowStagePrefabs(catalog.RootPath, snapshot);
         OnPropertyChanged(nameof(Workspace));
         OnPropertyChanged(nameof(WorkspaceSnapshot));
 
@@ -602,6 +643,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
         ViewportControl.ViewChanged -= ShowCameraOnMinimap;
         SettingsStore.Current.PropertyChanged -= OnSettingsChanged;
+        GcxEditor.PropertyChanged -= OnGcxEditorChanged;
         Prefabs.Dispose();
         GameBrowser.Dispose();
         Library.Dispose();

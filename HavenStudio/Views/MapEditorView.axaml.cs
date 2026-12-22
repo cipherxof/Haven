@@ -85,7 +85,7 @@ public partial class MapEditorView : UserControl
     {
         try
         {
-            ViewModel?.MapEditor.AddEffectAtCamera();
+            ViewModel?.MapEditor.AddEffect();
         }
         catch (Exception exception)
         {
@@ -139,32 +139,6 @@ public partial class MapEditorView : UserControl
         }
     }
 
-    private async void OnAddObject(object? sender, RoutedEventArgs e)
-    {
-        var viewModel = ViewModel;
-        if (viewModel == null || TopLevel.GetTopLevel(this) is not Window owner)
-        {
-            return;
-        }
-
-        var dialog = new InsertCommandDialog(viewModel.Workspace);
-        dialog.ConfigureNewPutObject(
-            modelHash: 0,
-            viewModel.MapEditor.SpawnPosition,
-            viewModel.GcxEditor.ProcedureNames,
-            viewModel.GcxEditor.DefaultPlacementProcedureName);
-        await dialog.ShowDialog(owner);
-        if (dialog.ResultBytes is not { Length: > 0 } bytes ||
-            string.IsNullOrWhiteSpace(dialog.ResultTargetProcedure))
-        {
-            return;
-        }
-        if (dialog.ResultModelHash == 0)
-        {
-            viewModel.MapEditor.ReportAddObjectStatus("Choose a workspace MDN before adding an object.");
-            return;
-        }
-
-        await viewModel.MapEditor.AddObjectAsync(bytes, dialog.ResultTargetProcedure);
-    }
+    private void OnAddObject(object? sender, RoutedEventArgs e) =>
+        (TopLevel.GetTopLevel(this) as MainWindow)?.TogglePrefabs();
 }

@@ -2,7 +2,6 @@ using System.IO;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Utils;
-using HavenStudio.Windows;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Editors;
@@ -529,23 +528,14 @@ public sealed class GcxPlacementWriterTests
     }
 
     [Fact]
-    public void Add_object_dialog_builds_new_put_object_for_selected_proc_and_world_position()
+    public void A_new_placement_can_be_read_back_and_moved()
     {
-        var viewModel = new InsertCommandDialogViewModel();
-        viewModel.ConfigureNewPutObject(
-            0x123456,
-            new Vector3(10, 20, 30),
-            ["main", "proc1"],
-            "proc1");
-
-        var command = viewModel.BuildCommand();
-        var script = WrapProcedure(command);
+        var script = WrapProcedure(GcxCommandBuilder.BuildPlacement(0x123456, new Vector3(10.4f, 20, 29.6f)));
         var references = new GcxModelReferenceScanner().Scan(
             new Gcx { MainScript = new GcxScript(script) },
             geometry: null,
             isMgs3: false);
 
-        Assert.Equal("proc1", viewModel.SelectedTargetProcedure);
         Assert.True(references.PlacedModels.Count == 1, GcxDecompiler.Decompile(script, "main"));
         var placement = references.PlacedModels[0];
         Assert.Equal(0x123456u, placement.ModelHash);

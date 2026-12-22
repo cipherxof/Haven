@@ -18,7 +18,7 @@ public partial class MainWindow
     private const double MinimumPanelWidth = 266;
     private const double MaximumPanelWidth = 534;
     private const double MacTrafficLightWidth = 78;
-    private const double SearchLabelWidth = 1530;
+    private const double SearchLabelWidth = 1690;
     private const double ModeLabelWidth = 1420;
 
     /// <summary>The size to return to from a maximized window.</summary>
@@ -136,6 +136,24 @@ public partial class MainWindow
         ScenePanelView.FocusFilter();
     }
 
+    internal void TogglePrefabs()
+    {
+        if (_viewModel.IsPrefabTrayShown)
+        {
+            _viewModel.IsPrefabTrayShown = false;
+        }
+        else
+        {
+            ShowPrefabs();
+        }
+    }
+
+    private void ShowPrefabs()
+    {
+        _viewModel.IsPrefabTrayShown = true;
+        PrefabTray.FocusFilter();
+    }
+
     private async Task SaveMapAsync()
     {
         // Leaving the field first applies a value that is still being typed.
@@ -179,6 +197,7 @@ public partial class MainWindow
             (Key.K, false) => () => Run(_viewModel.Palette.Open),
             (Key.O, false) => OpenFolderAsync,
             (Key.O, true) => OpenFileAsync,
+            (Key.P, false) => () => Run(TogglePrefabs),
             (Key.B, false) => () => Run(() => _viewModel.IsScenePanelVisible = !_viewModel.IsScenePanelVisible),
             (>= Key.D1 and <= Key.D5, false) => () => Run(() => _viewModel.SelectedModeIndex = e.Key - Key.D1),
             (Key.S, false) when _viewModel.IsScriptingSelected && _viewModel.GcxEditor.HasDocument => SaveGcxScriptAsync,
@@ -227,7 +246,7 @@ public partial class MainWindow
             new("Open stage folder", "Ctrl+O", () => _ = OpenFolderAsync()),
             new("Open file", "Ctrl+Shift+O", () => _ = OpenFileAsync()),
             new("Browse the game", string.Empty, ScenePanelView.ShowGame),
-            new("Add a model from another stage", string.Empty, ScenePanelView.ShowPrefabs),
+            new("Add an object", "Ctrl+P", ShowPrefabs),
             new("Choose the game folder", string.Empty, () => _ = ChooseGameFolderAsync()),
             new("Restore original files", string.Empty, () => OnRestoreOriginals(this, new RoutedEventArgs())),
             new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),

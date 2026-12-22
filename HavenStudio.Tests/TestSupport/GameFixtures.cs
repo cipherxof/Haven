@@ -23,6 +23,26 @@ internal static class GameFixtures
         return stream.ToArray();
     }
 
+    /// <summary>An upright square of 200 units with one texture.</summary>
+    public static Mdn Square(int textureHash)
+    {
+        var model = new Mdn { Bounds = new MdnBounds() };
+        var vertices = new MdnVertexBuffer();
+        var positions = vertices.GetElementByType(MdnVertexBuffer.TypePositions);
+        positions.Format = MdnVertexBuffer.FormatFloat;
+        positions.GetFloatData().AddRange([-100, 0, 0, 100, 0, 0, 100, 200, 0, -100, 200, 0]);
+        vertices.Elements.Add(positions);
+        var faces = new MdnFaceBuffer();
+        faces.Indices.AddRange([0, 1, 2, 0, 2, 3]);
+        model.Faces.Add(new MdnFace { Type = unchecked((short)0x8000), Count = 6, Offset = 0, Group = 0 });
+        model.VertexBuffers.Add(vertices);
+        model.VertexIndices.Add(new MdnVertexIndex { FaceSectionStart = 0, FaceSectionCount = 1, VertexCount = 4 });
+        model.FaceBuffers.Add(faces);
+        model.Materials.Add(new MdnMaterial { DiffuseIndex = 0 });
+        model.Textures.Add(new MdnTexture { NameHash = textureHash });
+        return model;
+    }
+
     /// <summary>A texture list whose entries share one object ID, as the lists of the game do.</summary>
     public static byte[] TextureList(string name, params string[] textures)
     {

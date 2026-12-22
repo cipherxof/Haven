@@ -77,25 +77,108 @@ public sealed class GameLibraryTests
         using var temp = new TempDirectory();
         WriteGame(temp);
         using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
-        using var prefabs = new PrefabListViewModel(library);
-        Assert.True(prefabs.NeedsGame);
+        using var tray = new PrefabTrayViewModel(library, new ModelThumbnails(temp.GetPath("thumbnails")));
+        Assert.True(tray.NeedsGame);
 
         await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
-        Assert.False(prefabs.NeedsGame);
-        Assert.Equal(3, prefabs.Rows.Count);
+        Assert.False(tray.NeedsGame);
+        Assert.Equal(3, tray.Cards.Count);
 
-        prefabs.Selected = prefabs.Rows.Single(row => row.Title == "crate");
-        prefabs.Filter = "s01a";
-        Assert.Equal("crate", Assert.Single(prefabs.Rows).Title);
-        Assert.Equal("s01a", prefabs.Rows[0].Source.Stage.Name);
-        prefabs.Filter = "cra";
-        Assert.Equal("crate", prefabs.Selected?.Title);
+        tray.Selected = tray.Cards.Single(card => card.Title == "crate");
+        tray.Filter = "s01a";
+        Assert.Equal("crate", Assert.Single(tray.Cards).Title);
+        Assert.Equal("s01a", tray.Cards[0].Source.Stage.Name);
+        tray.Filter = "cra";
+        Assert.Equal("crate", tray.Selected?.Title);
+        tray.Filter = string.Empty;
 
-        prefabs.Filter = string.Empty;
-        prefabs.SetStageModels([Hash("crate")]);
-        Assert.True(prefabs.Rows.Single(row => row.Title == "crate").IsInStage);
-        prefabs.ShowsOnlyNew = true;
-        Assert.DoesNotContain(prefabs.Rows, row => row.Title == "crate");
+        // The open stage has a crate and a model that nobody else has.
+        var folder = WriteStage(temp, "game/ww/stage/stage01/s01a", ("own.mdn", [1, 2]));
+        await ShowStageAsync(tray, library.FindStage(folder)!);
+        Assert.Equal(4, tray.Cards.Count);
+        tray.Scope = PrefabScope.Stage;
+        Assert.Equal(["crate", "own"], tray.Cards.Select(card => card.Title));
+        Assert.All(tray.Cards, card => Assert.Equal("s01a", card.Source.Stage.Name));
+        Assert.All(tray.Cards, card => Assert.True(card.IsInStage));
+        tray.Scope = PrefabScope.New;
+        Assert.Equal(2, tray.Cards.Count);
+        Assert.DoesNotContain(tray.Cards, card => card.Title == "crate");
+
+        // A model that was just copied stays until the list is filtered again, so it can be placed twice.
+        tray.Selected = tray.Cards.Single(card => card.Title == "tree");
+        File.Copy(temp.GetPath("game/o/stage/n002a/cache.dar"), Path.Combine(folder, "more.dar"));
+        await ShowStageAsync(tray, library.FindStage(folder)!);
+        Assert.Equal(("tree", true), (tray.Selected?.Title, tray.Selected?.IsInStage));
+        tray.Filter = "e";
+        Assert.DoesNotContain(tray.Cards, card => card.Title == "tree");
+    }
+
+    [Fact]
+    public async Task Without_a_game_the_tray_lists_the_models_of_the_stage()
+    {
+        using var temp = new TempDirectory();
+        var folder = WriteStage(temp, "n001a", ("crate.mdn", [1, 2, 3]));
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        using var tray = new PrefabTrayViewModel(library, new ModelThumbnails(temp.GetPath("thumbnails")));
+        Assert.Contains("Choose the folder", tray.Message);
+
+        await ShowStageAsync(tray, new GameStage("n001a", folder, string.Empty));
+
+        var card = Assert.Single(tray.Cards);
+        Assert.Equal(("crate", 3L, "In this stage"), (card.Title, card.Source.Length, card.Detail));
+        Assert.False(tray.HasMessage);
+        // A damaged model has no picture, and that is not an error.
+        Assert.Null(await tray.Thumbnails.GetPictureAsync(card.Source));
+    }
+
+    [Fact]
+    public async Task Previews_are_made_on_request_and_do_not_wait_for_each_other()
+    {
+        using var temp = new TempDirectory();
+        using var model = new MemoryStream();
+        HavenStudio.Formats.Mdn.MdnFile.Write(model, Square(0x77), EndianBinaryReader.DefaultEndianness);
+        var folder = WriteStage(temp, "n001a", ("a.mdn", model.ToArray()), ("b.mdn", model.ToArray()));
+        using var thumbnails = new ModelThumbnails(temp.GetPath("thumbnails"));
+
+        foreach (var name in new[] { "a.mdn", "b.mdn", "a.mdn" })
+        {
+            var path = HavenStudio.Services.Workspace.WorkspacePath.Physical(Path.Combine(folder, name));
+            var source = new GamePrefabSource(new GameStage("n001a", folder, string.Empty), path, model.Length);
+            // The worker has run out of requests in between.
+            await Task.Delay(20);
+            var picture = await thumbnails.GetPictureAsync(source).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(2, picture?.TriangleCount);
+        }
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => thumbnails.GetPictureAsync(
+            new GamePrefabSource(new GameStage("n001a", folder, string.Empty),
+                HavenStudio.Services.Workspace.WorkspacePath.Physical(Path.Combine(folder, "a.mdn")), 1),
+            cancelled.Token));
+    }
+
+    [Fact]
+    public void The_target_script_is_kept_until_another_stage_lacks_it()
+    {
+        using var library = new GameLibrary("index", "backups");
+        using var tray = new PrefabTrayViewModel(library, new ModelThumbnails("thumbnails"));
+        Assert.Null(tray.TargetProcedure);
+
+        tray.SetProcedures(["main", "proc1", "proc2"], "proc1");
+        Assert.Equal("Auto (proc1)", tray.Target.Title);
+        Assert.Equal("proc1", tray.TargetProcedure);
+        tray.Target = tray.Targets.Single(target => target.Procedure == "proc2");
+        tray.SetProcedures(["main", "proc1", "proc2", "proc3"], "proc1");
+        Assert.Equal("proc2", tray.TargetProcedure);
+        tray.SetProcedures(["main"], "main");
+        Assert.Equal("main", tray.TargetProcedure);
+    }
+
+    private static async Task ShowStageAsync(PrefabTrayViewModel tray, GameStage stage)
+    {
+        var catalog = await OpenAsync(stage.Folder);
+        tray.SetStage(stage, HavenStudio.Editors.GcxEditing.ProjectModelLoader.BuildPathLookup(catalog.Snapshot!), catalog.Snapshot!);
     }
 
     [Fact]

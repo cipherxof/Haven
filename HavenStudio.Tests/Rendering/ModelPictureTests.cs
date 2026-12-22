@@ -1,0 +1,70 @@
+using HavenStudio.Formats.Mdn;
+using HavenStudio.Rendering;
+
+namespace HavenStudio.Tests.Rendering;
+
+public sealed class ModelPictureTests
+{
+    private const int Size = 64;
+
+    [Fact]
+    public void A_model_is_drawn_with_its_texture_on_a_transparent_background()
+    {
+        // One red DXT1 block.
+        var red = new ResolvedTexture(4, 4, 9, [0x00, 0xF8, 0x00, 0xF8, 0, 0, 0, 0]);
+        var picture = ModelPicture.Create(Square(), new Dictionary<uint, ResolvedTexture> { [0x77] = red })!;
+        Assert.Equal(2, picture.TriangleCount);
+
+        var pixels = picture.Draw(0, Size, Size, samples: 2);
+
+        var (blue, green, redness, alpha) = Pixel(pixels, Size / 2, Size / 2);
+        Assert.Equal(255, alpha);
+        Assert.True(redness > 100);
+        Assert.Equal((0, 0), (blue, green));
+        Assert.Equal((0, 0, 0, 0), Pixel(pixels, 0, 0));
+    }
+
+    [Fact]
+    public void Turning_a_model_changes_the_picture_and_missing_textures_are_gray()
+    {
+        var picture = ModelPicture.Create(Square(), new Dictionary<uint, ResolvedTexture>())!;
+        var front = Coverage(picture.Draw(0, Size, Size));
+        var side = Coverage(picture.Draw(MathF.PI / 2, Size, Size));
+
+        Assert.True(front > 1000, $"{front} pixels");
+        Assert.True(side < front / 10, $"{side} pixels");
+        var (blue, _, red, _) = Pixel(picture.Draw(0, Size, Size), Size / 2, Size / 2);
+        Assert.InRange(red, blue - 12, blue + 12);
+    }
+
+    [Fact]
+    public void Of_several_objects_far_apart_the_largest_is_shown()
+    {
+        var model = Square();
+        var positions = model.VertexBuffers[0].GetElementByType(MdnVertexBuffer.TypePositions).GetFloatData();
+        positions.AddRange([90_000, 0, 0, 90_100, 0, 0, 90_100, 100, 0]);
+        model.FaceBuffers[0].Indices.AddRange([4, 5, 6]);
+        model.Faces[0].Count = 9;
+        model.VertexIndices[0].VertexCount = 7;
+
+        var picture = ModelPicture.Create(model, new Dictionary<uint, ResolvedTexture>())!;
+
+        Assert.Equal(2, picture.TriangleCount);
+        Assert.True(Coverage(picture.Draw(0, Size, Size)) > 1000);
+    }
+
+    [Fact]
+    public void A_document_without_a_mesh_has_no_picture() =>
+        Assert.Null(ModelPicture.Create(new Mdn(), new Dictionary<uint, ResolvedTexture>()));
+
+    private static int Coverage(byte[] pixels) => pixels.Where((_, index) => index % 4 == 3).Count(alpha => alpha > 0);
+
+    private static (int Blue, int Green, int Red, int Alpha) Pixel(byte[] pixels, int x, int y)
+    {
+        var start = (y * Size + x) * 4;
+        return (pixels[start], pixels[start + 1], pixels[start + 2], pixels[start + 3]);
+    }
+
+    private static Mdn Square() =>
+        TestSupport.GameFixtures.Square(textureHash: 0x77);
+}

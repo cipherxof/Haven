@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -182,15 +183,16 @@ public partial class MainWindow
             MessageDialog.Info("Extracted", $"{count} {(count == 1 ? "file is" : "files are")} now in {output}.");
         });
 
-    internal Task PreviewPrefabAsync(PrefabRow row) => RunWithGameAsync(async token =>
+    internal Task PreviewPrefabAsync(PrefabCard card) => RunWithGameAsync(async token =>
         ModelViewerWindow.Open(
             this,
-            row.Source.Path,
+            card.Source.Path,
             await _viewModel.Library.OpenAsync(
-                row.Source.Stage, Extensions.EndianBinaryReader.DefaultEndianness, token)));
+                card.Source.Stage, Extensions.EndianBinaryReader.DefaultEndianness, token)));
 
     /// <summary>Places a model in the open stage. The stage gets a copy of the model first if it has none.</summary>
-    internal async Task AddPrefabAsync(PrefabRow row, bool place)
+    /// <param name="drop">Where the model was dropped in the viewport.</param>
+    internal async Task AddPrefabAsync(PrefabCard card, bool place, Point? drop = null)
     {
         if (_viewModel.Workspace is not { Snapshot: not null } target)
         {
@@ -202,17 +204,20 @@ public partial class MainWindow
             MessageDialog.Info("This stage has no script", "Models are placed by the stage's script, so there is nothing to add it to.");
             return;
         }
+        // The camera can move while the copy is confirmed.
+        var map = _viewModel.MapEditor;
+        var position = drop is { } point ? map.FindSurface(point, _viewModel.ViewportControl) : map.SpawnPosition;
 
         await RunWithGameAsync(async token =>
         {
-            var source = await _viewModel.Library.OpenAsync(row.Source.Stage, target.Endianness, token);
-            var import = await Task.Run(() => ModelImporter.Prepare(source, row.Source.Path, target, token), token);
+            var source = await _viewModel.Library.OpenAsync(card.Source.Stage, target.Endianness, token);
+            var import = await Task.Run(() => ModelImporter.Prepare(source, card.Source.Path, target, token), token);
             if (import.Changes.Count > 0)
             {
                 if (!await MessageDialog.ConfirmAsync(
                         this,
-                        $"Copy {row.Title} to {_viewModel.StageName}?",
-                        DescribeImport(row, import),
+                        $"Copy {card.Title} to {_viewModel.StageName}?",
+                        DescribeImport(card, import),
                         place ? "Copy and place" : "Copy",
                         import.Warnings.Count > 0 ? MessageType.Warning : MessageType.Info))
                 {
@@ -224,30 +229,33 @@ public partial class MainWindow
             }
             if (!place)
             {
-                _viewModel.MapEditor.ReportAddObjectStatus(import.Changes.Count > 0
-                    ? $"{row.Title} is now part of this stage."
-                    : $"{row.Title} is already part of this stage.");
+                map.ReportAddObjectStatus(import.Changes.Count > 0
+                    ? $"{card.Title} is now part of this stage."
+                    : $"{card.Title} is already part of this stage.");
                 return;
             }
 
-            if (!_viewModel.MapEditor.IsSceneMode)
+            if (_viewModel.Prefabs.TargetProcedure is { } procedure &&
+                await map.PlaceModelAsync(card.Prefab.Hash, card.Title, position, procedure, token))
             {
-                _viewModel.Mode = EditorMode.Scene;
-            }
-            var command = new InsertCommandDialogViewModel();
-            command.ConfigureNewPutObject(
-                row.Prefab.Hash,
-                _viewModel.MapEditor.SpawnPosition,
-                _viewModel.GcxEditor.ProcedureNames,
-                _viewModel.GcxEditor.DefaultPlacementProcedureName);
-            if (command.SelectedTargetProcedure is { } procedure)
-            {
-                await _viewModel.MapEditor.AddObjectAsync(command.BuildCommand(), procedure, token);
+                _viewModel.Prefabs.Status = $"{card.Title} is in {procedure}.";
             }
         });
     }
 
-    private string DescribeImport(PrefabRow row, ModelImport import)
+    /// <summary>Shows the command that was added for the object placed last.</summary>
+    internal async Task ShowPlacedInScriptAsync()
+    {
+        _viewModel.Mode = EditorMode.Scripting;
+        var text = _viewModel.GcxEditor.Text;
+        await text.RefreshAsync(_lifetimeCancellation.Token);
+        if (_viewModel.MapEditor.FindLastPlaced(text.Script.Text) is { } offset)
+        {
+            text.Navigate(new Services.Scripting.GclLocation(offset, false));
+        }
+    }
+
+    private string DescribeImport(PrefabCard card, ModelImport import)
     {
         var textures = import.TextureCount switch
         {
@@ -255,7 +263,7 @@ public partial class MainWindow
             1 => "with 1 texture",
             var count => $"with {count} textures"
         };
-        var text = $"The model comes from {row.Source.Stage.Name} {textures} ({FileSize.Format(import.AddedBytes)}). " +
+        var text = $"The model comes from {card.Source.Stage.Name} {textures} ({FileSize.Format(import.AddedBytes)}). " +
                    $"This changes {string.Join(", ", import.FileNames)} right away.";
         if (import.Warnings.Count > 0)
         {
