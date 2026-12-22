@@ -530,6 +530,54 @@ public sealed class GcxEditingTests
         Assert.Equal(1, workspace.GetOpenReadCount(".txn"));
     }
 
+    [Fact]
+    public async Task Project_model_loader_takes_models_and_textures_from_the_shared_stage()
+    {
+        using var temp = new TempDirectory();
+        const int texture = 0x00123456;
+        Directory.CreateDirectory(temp.GetPath("stage"));
+        Directory.CreateDirectory(temp.GetPath("shared"));
+        WriteMinimalTexturedMdn(temp.GetPath("stage/own.mdn"), texture);
+        WriteMinimalTexturedMdn(temp.GetPath("shared/ammo.mdn"), texture);
+        var info = new TxnInfo(texture, 0x77, 4, 4, 0, 0, 0, 1, 1, 0, 0);
+        var list = new TxnFile();
+        list.Images.Add(new TxnImage(4, 4, 9, 1, 0, 0));
+        list.ImageInfo.Add(info);
+        list.IndexLookup[info] = 0;
+        using (var stream = File.Create(temp.GetPath("shared/textures.txn")))
+        {
+            list.Save(stream, Endianness.Big);
+        }
+        var data = new DldFile();
+        data.Textures.Add(new DldTexture(0x91, DldPriority.Main, 0x77, 8, 8, 1, 0, new byte[8]));
+        using (var stream = File.Create(temp.GetPath("shared/textures.dld")))
+        {
+            data.Save(stream, Endianness.Big);
+        }
+        var workspace = new WorkspaceCatalog(temp.GetPath("stage"), Endianness.Big);
+        var shared = new WorkspaceCatalog(temp.GetPath("shared"), Endianness.Big);
+        await shared.ScanAsync();
+        var references = new GcxModelReferences(
+            new HashSet<uint> { StringHash("own"), StringHash("ammo"), StringHash("nowhere") },
+            Array.Empty<PlacedModelReference>());
+        using var loader = new ProjectModelLoader { OpenShared = _ => Task.FromResult<IWorkspaceCatalog?>(shared) };
+        IReadOnlyList<HavenStudio.Rendering.MdnSceneBatch>? published = null;
+
+        await loader.LoadAsync(
+            references,
+            workspace,
+            await workspace.ScanAsync(),
+            (batches, _) =>
+            {
+                published = batches;
+                return Task.CompletedTask;
+            });
+
+        Assert.Equal(2, published!.Count);
+        Assert.All(published, batch => Assert.Equal((uint)texture, Assert.Single(batch.Textures).Key));
+        Assert.Equal([StringHash("nowhere")], loader.MissingModels);
+    }
+
     private static Gcx CreateGcx()
     {
         var document = new Gcx

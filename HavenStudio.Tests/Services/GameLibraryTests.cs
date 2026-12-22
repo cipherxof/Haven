@@ -114,6 +114,63 @@ public sealed class GameLibraryTests
     }
 
     [Fact]
+    public async Task Models_of_the_shared_stage_are_available_everywhere()
+    {
+        using var temp = new TempDirectory();
+        WriteGame(temp);
+        WriteSharedStage(temp, "r_sna01_n", ("crate.mdn", Model("props", "wood")), ("rifle.mdn", [1]));
+        // It is loaded in every stage too, but has no models.
+        WriteStage(temp, "game/o/stage/init_n", ("data.cnf", ".resident\r\n"u8.ToArray()));
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        using var tray = new PrefabTrayViewModel(library, new ModelThumbnails(temp.GetPath("thumbnails")));
+
+        var loading = library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+        // A stage that is opened early waits for the list of stages.
+        var shared = await library.OpenSharedAsync(Endianness.Big);
+        await loading;
+
+        Assert.Equal("r_sna01_n", Path.GetFileName(shared?.RootPath));
+        Assert.Equal(["init_n", "r_sna01_n"], library.Stages.Where(stage => stage.IsShared).Select(stage => stage.Name));
+        Assert.Equal(["crate", "rifle"], library.Prefabs.Where(prefab => prefab.IsShared).Select(prefab => prefab.Title));
+
+        await ShowStageAsync(tray, library.Stages.Single(stage => stage.Name == "n002a"));
+        var rifle = tray.Cards.Single(card => card.Title == "rifle");
+        Assert.Equal(("In every stage", false, true), (rifle.Detail, rifle.IsInStage, rifle.IsAvailable));
+        Assert.Equal("r_sna01_n", tray.Cards.Single(card => card.Title == "crate").Source.Stage.Name);
+        tray.Scope = PrefabScope.Stage;
+        Assert.Equal(["00abcdef", "tree", "crate", "rifle"], tray.Cards.Select(card => card.Title));
+        tray.Scope = PrefabScope.New;
+        Assert.Empty(tray.Cards);
+    }
+
+    [Fact]
+    public async Task Of_several_shared_stages_only_common_models_count_as_shared()
+    {
+        using var temp = new TempDirectory();
+        WriteSharedStage(temp, "r_one", ("crate.mdn", [1]), ("rifle.mdn", [1]));
+        WriteSharedStage(temp, "r_two", ("crate.mdn", [1]));
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+
+        Assert.Equal("crate", Assert.Single(library.Prefabs, prefab => prefab.IsShared).Title);
+    }
+
+    [Fact]
+    public async Task Without_a_game_there_is_no_shared_stage()
+    {
+        using var temp = new TempDirectory();
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        Assert.Null(await library.OpenSharedAsync(Endianness.Big));
+        await library.LoadAsync(null, Endianness.Big);
+        Assert.Null(await library.OpenSharedAsync(Endianness.Big));
+    }
+
+    private static void WriteSharedStage(TempDirectory temp, string name, params (string Name, byte[] Data)[] models) =>
+        WriteStage(temp, $"game/o/stage/{name}",
+            ("data.cnf", ".cache\r\n.resident\r\n@resident.qar\r\n"u8.ToArray()), ("resident.dar", Dar(models)));
+
+    [Fact]
     public async Task Without_a_game_the_tray_lists_the_models_of_the_stage()
     {
         using var temp = new TempDirectory();

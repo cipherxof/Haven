@@ -296,6 +296,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private object? _selectedOutlineItem;
     private bool _syncingSelection;
     private string _addObjectStatus = string.Empty;
+    private string _missingModelsStatus = string.Empty;
     private string _manipulationStatus = string.Empty;
     private bool _gameLightingEnabled;
     private bool _wireframeModels;
@@ -510,7 +511,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         : $"{_collisionEditor.Blocks.Count:N0} blocks    {_effectsGroup.Count ?? 0:N0} effects    {_lightsGroup.Count ?? 0:N0} lights";
 
     /// <summary>The latest message worth interrupting for, shown over the viewport until dismissed.</summary>
-    public string Notice => new[] { _manipulationStatus, _addObjectStatus, NavigationEditor.Status }
+    public string Notice => new[] { _manipulationStatus, _addObjectStatus, NavigationEditor.Status, _missingModelsStatus }
         .FirstOrDefault(message => !string.IsNullOrWhiteSpace(message)) ?? string.Empty;
     public bool HasNotice => Notice.Length > 0;
 
@@ -963,6 +964,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         _manipulationStatus = string.Empty;
         _addObjectStatus = string.Empty;
+        _missingModelsStatus = string.Empty;
         NavigationEditor.ClearStatus();
         OnPropertyChanged(nameof(ManipulationStatus));
         OnPropertyChanged(nameof(HasManipulationStatus));
@@ -1962,7 +1964,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             var name = modelPaths.TryGetValue(placement.ModelHash, out var modelPath)
                 ? Path.GetFileNameWithoutExtension(modelPath.FileName)
-                : HavenStudio.Utils.DictionaryFile.TryGetLookupName(placement.ModelHash, out var knownName)
+                : _gcxEditor.SharedModels.TryGetValue(placement.ModelHash, out var knownName) ||
+                  HavenStudio.Utils.DictionaryFile.TryGetLookupName(placement.ModelHash, out knownName)
                     ? knownName
                     : $"0x{placement.ModelHash:X6}";
             _placements[placement] = new PlacementEntity(
@@ -2005,6 +2008,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 $"{Path.GetFileNameWithoutExtension(pair.Value.FileName)}  (0x{pair.Key:X6})"))
             .ToList();
         var knownHashes = options.Select(option => option.Hash).ToHashSet();
+        options.AddRange(_gcxEditor.SharedModels
+            .Where(model => knownHashes.Add(model.Key))
+            .Select(model => new ProjectModelOption(model.Key, $"{model.Value}  (0x{model.Key:X6})")));
         foreach (var hash in placements.Select(placement => placement.ModelHash).Distinct())
         {
             if (hash != 0 && knownHashes.Add(hash))
@@ -2367,6 +2373,17 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             ApplyGameLighting();
             return;
         }
+        if (eventArgs.PropertyName == nameof(GcxEditorViewModel.SharedModels))
+        {
+            RefreshPlacements();
+            RefreshMissingModels();
+            return;
+        }
+        if (eventArgs.PropertyName == nameof(GcxEditorViewModel.MissingModels))
+        {
+            RefreshMissingModels();
+            return;
+        }
         if (eventArgs.PropertyName != nameof(GcxEditorViewModel.HasDocument))
         {
             return;
@@ -2375,7 +2392,23 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         CancelManipulation();
         _history.Clear();
         _spawnPosition = null;
+        _missingModelsStatus = string.Empty;
+        NotifyNoticeChanged();
         ApplyGameLighting();
+    }
+
+    /// <summary>Models that every stage shares are in another stage, which only the game folder leads to.</summary>
+    private void RefreshMissingModels()
+    {
+        _missingModelsStatus = string.IsNullOrEmpty(SettingsStore.Current.GameDirectory)
+            ? _gcxEditor.MissingModels.Count switch
+            {
+                0 => string.Empty,
+                1 => "One model of the script is not in this stage. Choose the game folder in Preferences to show models that all stages share.",
+                var count => $"{count} models of the script are not in this stage. Choose the game folder in Preferences to show models that all stages share."
+            }
+            : string.Empty;
+        NotifyNoticeChanged();
     }
 
     private void SetLayerVisible(SceneLayer layer, bool visible)

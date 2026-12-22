@@ -45,6 +45,7 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     private bool _disposed;
     private Dictionary<string, string> _decompiledScripts = new(StringComparer.OrdinalIgnoreCase);
     private GcxModelReferences _projectReferences = GcxModelReferences.Empty;
+    private IReadOnlyDictionary<uint, string> _sharedModels = new Dictionary<uint, string>();
 
     public GcxEditorViewModel(SceneHost sceneHost)
     {
@@ -93,6 +94,35 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
                 }
             }
             return ProcedureNames.FirstOrDefault();
+        }
+    }
+
+    /// <summary>Opens the stage whose models every other stage can use.</summary>
+    public Func<CancellationToken, Task<IWorkspaceCatalog?>>? OpenShared
+    {
+        set => _projectModelLoader.OpenShared = value;
+    }
+
+    /// <summary>The names of the models that every stage can use.</summary>
+    public IReadOnlyDictionary<uint, string> SharedModels => _sharedModels;
+
+    /// <summary>Models that the script places but that could not be found.</summary>
+    public IReadOnlyCollection<uint> MissingModels => _projectModelLoader.MissingModels;
+
+    /// <summary>Shows models of the script that were missing until now.</summary>
+    public void SetSharedModels(IReadOnlyDictionary<uint, string> models)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (models.Count == _sharedModels.Count && models.All(model => _sharedModels.ContainsKey(model.Key)))
+        {
+            return;
+        }
+        _sharedModels = models;
+        OnPropertyChanged(nameof(SharedModels));
+        // A load that is still running opens the shared stage by itself.
+        if (!_isBusy && _documentSession.HasDocument && MissingModels.Any(models.ContainsKey))
+        {
+            _ = RefreshProjectModelsSafelyAsync();
         }
     }
 
@@ -846,6 +876,7 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             _sceneHost.ReplaceModels(batches);
+            OnPropertyChanged(nameof(MissingModels));
         });
     }
 

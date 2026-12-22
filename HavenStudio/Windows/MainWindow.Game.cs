@@ -210,9 +210,8 @@ public partial class MainWindow
 
         await RunWithGameAsync(async token =>
         {
-            var source = await _viewModel.Library.OpenAsync(card.Source.Stage, target.Endianness, token);
-            var import = await Task.Run(() => ModelImporter.Prepare(source, card.Source.Path, target, token), token);
-            if (import.Changes.Count > 0)
+            var import = card.Prefab.IsShared ? null : await PrepareImportAsync(card, target, token);
+            if (import?.Changes.Count > 0)
             {
                 if (!await MessageDialog.ConfirmAsync(
                         this,
@@ -229,9 +228,12 @@ public partial class MainWindow
             }
             if (!place)
             {
-                map.ReportAddObjectStatus(import.Changes.Count > 0
-                    ? $"{card.Title} is now part of this stage."
-                    : $"{card.Title} is already part of this stage.");
+                map.ReportAddObjectStatus(import switch
+                {
+                    null => $"{card.Title} is in every stage, so this one needs no copy.",
+                    { Changes.Count: > 0 } => $"{card.Title} is now part of this stage.",
+                    _ => $"{card.Title} is already part of this stage."
+                });
                 return;
             }
 
@@ -241,6 +243,13 @@ public partial class MainWindow
                 _viewModel.Prefabs.Status = $"{card.Title} is in {procedure}.";
             }
         });
+    }
+
+    private async Task<ModelImport> PrepareImportAsync(PrefabCard card, IWorkspaceCatalog target, CancellationToken token)
+    {
+        var source = await _viewModel.Library.OpenAsync(card.Source.Stage, target.Endianness, token);
+        var shared = await _viewModel.Library.OpenSharedAsync(target.Endianness, token);
+        return await Task.Run(() => ModelImporter.Prepare(source, card.Source.Path, target, shared, token), token);
     }
 
     /// <summary>Shows the command that was added for the object placed last.</summary>

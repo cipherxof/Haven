@@ -39,6 +39,7 @@ public sealed class ModelImporter
 
     private readonly IWorkspaceCatalog _source;
     private readonly IWorkspaceCatalog _target;
+    private readonly IWorkspaceCatalog? _shared;
     private readonly List<WorkspaceChange> _changes = [];
     private readonly List<string> _warnings = [];
     private readonly Dictionary<WorkspacePath, DldFile> _changedContainers = [];
@@ -48,21 +49,24 @@ public sealed class ModelImporter
     private long _addedBytes;
     private int _textureCount;
 
-    private ModelImporter(IWorkspaceCatalog source, IWorkspaceCatalog target)
+    private ModelImporter(IWorkspaceCatalog source, IWorkspaceCatalog target, IWorkspaceCatalog? shared)
     {
         _source = source;
         _target = target;
+        _shared = shared;
     }
 
-    /// <summary>Works out the changes without writing anything. Both workspaces must be scanned.</summary>
+    /// <summary>Works out the changes without writing anything. All workspaces must be scanned.</summary>
+    /// <param name="shared">The stage whose files every other stage can use.</param>
     /// <exception cref="InvalidOperationException">The stage has no place for the model.</exception>
     public static ModelImport Prepare(
         IWorkspaceCatalog source,
         WorkspacePath model,
         IWorkspaceCatalog target,
+        IWorkspaceCatalog? shared = null,
         CancellationToken cancellationToken = default)
     {
-        return new ModelImporter(source, target).Prepare(model, cancellationToken);
+        return new ModelImporter(source, target, shared).Prepare(model, cancellationToken);
     }
 
     private ModelImport Prepare(WorkspacePath modelPath, CancellationToken cancellationToken)
@@ -125,6 +129,13 @@ public sealed class ModelImporter
             containers ??= ReadContainers(_source).Values;
             missing.ExceptWith(rows.Select(row => list.ImageInfo[row].TexId));
             AddRows(path, list, rows, containers);
+        }
+        if (missing.Count > 0 && _shared != null)
+        {
+            foreach (var file in _shared.Snapshot!.WithExtension(TextureListExtension))
+            {
+                missing.ExceptWith(ReadList(_shared, file.Path).ImageInfo.Select(info => info.TexId));
+            }
         }
         if (missing.Count > 0)
         {

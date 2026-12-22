@@ -24,6 +24,7 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
     private readonly string _backupFolder;
     private readonly List<WorkspaceCatalog> _openStages = [];
     private CancellationTokenSource? _loading;
+    private TaskCompletionSource _stagesKnown = CreateCompleted();
 
     public GameLibrary() : this(AppPaths.GameIndex, AppPaths.Backups)
     {
@@ -60,6 +61,23 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
             Index = null;
             Prefabs = [];
         }
+        var stagesKnown = Index == null ? _stagesKnown = new TaskCompletionSource() : _stagesKnown;
+        try
+        {
+            await LoadAsync(root, endianness, stagesKnown, token);
+        }
+        finally
+        {
+            stagesKnown.TrySetResult();
+        }
+    }
+
+    private async Task LoadAsync(
+        string? root,
+        Endianness endianness,
+        TaskCompletionSource stagesKnown,
+        CancellationToken token)
+    {
         // A stage can be changed before the game is read, so its originals must be kept from the start.
         Originals = root == null ? null : new OriginalFileStore(root, _backupFolder);
         if (root == null)
@@ -89,6 +107,7 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
             }
 
             Index ??= index;
+            stagesKnown.TrySetResult();
             Publish(isLoading: true, "Listing models…");
             var progress = new Progress<double>(value =>
             {
@@ -130,24 +149,58 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
             .MaxBy(stage => stage.Folder.Length);
     }
 
-    /// <summary>Opens a stage to read from it. The last few stay open, because one stage often lends several models.</summary>
+    /// <summary>
+    /// Opens the stage whose files every other stage can use. Waits until the stages of the game are known. Returns
+    /// null without a game, and when the stage cannot be read.
+    /// </summary>
+    public async Task<IWorkspaceCatalog?> OpenSharedAsync(
+        Endianness endianness,
+        CancellationToken cancellationToken = default)
+    {
+        TaskCompletionSource known;
+        do
+        {
+            known = _stagesKnown;
+            await known.Task.WaitAsync(cancellationToken);
+        }
+        while (known != _stagesKnown);
+
+        if (Index?.SharedStage is not { } stage)
+        {
+            return null;
+        }
+        try
+        {
+            return await OpenAsync(stage, endianness, cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning(exception, "Failed to open the shared stage {Stage}", stage.Name);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Opens a stage to read from it. The last few stay open, because one stage often lends several models. The
+    /// shared stage always stays open.
+    /// </summary>
     public async Task<IWorkspaceCatalog> OpenAsync(
         GameStage stage,
         Endianness endianness,
         CancellationToken cancellationToken = default)
     {
         var catalog = _openStages.Find(open => open.RootPath == stage.Folder && open.Endianness == endianness);
-        if (catalog != null)
-        {
-            _openStages.Remove(catalog);
-        }
         catalog ??= new WorkspaceCatalog(stage.Folder, endianness, () => Originals);
         // Files may have changed since the stage was last used. Archives that did not are not read again.
         await catalog.ScanAsync(cancellationToken);
+        _openStages.RemoveAll(open => open.RootPath == stage.Folder && open.Endianness == endianness);
         _openStages.Insert(0, catalog);
-        if (_openStages.Count > OpenStageLimit)
+        foreach (var unused in _openStages
+                     .Where(open => open.RootPath != Index?.SharedStage?.Folder)
+                     .Skip(OpenStageLimit)
+                     .ToArray())
         {
-            _openStages.RemoveAt(OpenStageLimit);
+            _openStages.Remove(unused);
         }
         return catalog;
     }
@@ -156,6 +209,13 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
     {
         var id = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{endianness}:{root}")))[..16];
         return Path.Combine(_indexFolder, $"{id}.json.gz");
+    }
+
+    private static TaskCompletionSource CreateCompleted()
+    {
+        var source = new TaskCompletionSource();
+        source.SetResult();
+        return source;
     }
 
     private static string Describe(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count:N0} {noun}s";

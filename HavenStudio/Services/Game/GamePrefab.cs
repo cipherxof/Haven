@@ -12,8 +12,13 @@ public sealed record GamePrefabSource(GameStage Stage, WorkspacePath Path, long 
 /// <summary>A model that can be placed in any stage.</summary>
 /// <param name="Title">The model's file name, or its known name when the file is named after its hash.</param>
 /// <param name="Hash">The number that scripts use for the model.</param>
-/// <param name="Sources">The stages that have it.</param>
-public sealed record GamePrefab(string Title, uint Hash, IReadOnlyList<GamePrefabSource> Sources)
+/// <param name="Sources">The stages that have it. The shared stage comes first.</param>
+/// <param name="IsShared">Every stage can use the model without having a copy.</param>
+public sealed record GamePrefab(
+    string Title,
+    uint Hash,
+    IReadOnlyList<GamePrefabSource> Sources,
+    bool IsShared = false)
 {
     private const string ModelExtension = ".mdn";
 
@@ -38,11 +43,21 @@ public sealed record GamePrefab(string Title, uint Hash, IReadOnlyList<GamePrefa
                 Add(new GamePrefabSource(stage, WorkspacePath.ArchiveEntry(path, entry.Name), entry.Length));
             }
         }
+        // Of several shared stages the game may load only one, so a model has to be in all of them.
+        var sharedFolders = models.Values
+            .SelectMany(sources => sources)
+            .Where(source => source.Stage.IsShared)
+            .Select(source => source.Stage.Folder)
+            .ToHashSet(StringComparer.Ordinal);
         return models
             .Select(pair => new GamePrefab(
                 GetTitle(pair.Key, pair.Value),
                 pair.Key,
-                pair.Value.DistinctBy(source => source.Stage.Folder).ToArray()))
+                pair.Value
+                    .DistinctBy(source => source.Stage.Folder)
+                    .OrderByDescending(source => source.Stage.IsShared)
+                    .ToArray(),
+                sharedFolders.Count > 0 && sharedFolders.IsSubsetOf(pair.Value.Select(source => source.Stage.Folder))))
             .OrderBy(prefab => prefab.Title, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 

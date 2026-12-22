@@ -106,6 +106,10 @@ public sealed class ModelImporterTests
         Assert.Equal(["cache.dar"], import.FileNames);
         Assert.Equal(2, import.Warnings.Count);
         Assert.Throws<InvalidOperationException>(() => Prepare(source, "crate.mdn", empty));
+
+        // Textures of the shared stage are there without a copy.
+        var shared = await OpenAsync(WriteStage(temp, "shared", ("resident.qar", Qar(("etc.txn", TextureList("etc", "lost"))))));
+        Assert.Single(Prepare(source, "crate.mdn", target, shared).Warnings);
     }
 
     private static string CrateStage(TempDirectory temp) => WriteStage(temp, "source",
@@ -122,8 +126,12 @@ public sealed class ModelImporterTests
         ("cache0.dlz", TextureData(".dlz", ("house", 0, DldPriority.Main, 9))),
         ("cache1.dlz", TextureData(".dlz", ("house", 0, DldPriority.Mipmaps, 109))));
 
-    private static ModelImport Prepare(IWorkspaceCatalog source, string model, IWorkspaceCatalog target) =>
-        ModelImporter.Prepare(source, source.Snapshot!.Files.Single(file => file.Name == model).Path, target);
+    private static ModelImport Prepare(
+        IWorkspaceCatalog source,
+        string model,
+        IWorkspaceCatalog target,
+        IWorkspaceCatalog? shared = null) =>
+        ModelImporter.Prepare(source, source.Snapshot!.Files.Single(file => file.Name == model).Path, target, shared);
 
     /// <summary>The first byte of the texture data that the viewport finds for each texture of a model.</summary>
     private static int[] Fills(IWorkspaceCatalog workspace, string model, string[] textures)

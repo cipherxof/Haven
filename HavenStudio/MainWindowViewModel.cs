@@ -186,6 +186,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails());
         GcxEditor.PropertyChanged += OnGcxEditorChanged;
         GameBrowser = new GameBrowserViewModel(Library);
+        GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);
+        Library.PropertyChanged += OnLibraryChanged;
         SettingsStore.Current.PropertyChanged += OnSettingsChanged;
         Minimap.PropertyChanged += OnMinimapChanged;
         ViewportControl.ViewChanged += ShowCameraOnMinimap;
@@ -216,6 +218,16 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Lists the selected game in the background.</summary>
     public Task LoadGameAsync() =>
         Library.LoadAsync(SettingsStore.Current.GameDirectory, Extensions.EndianBinaryReader.DefaultEndianness);
+
+    private void OnLibraryChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!Library.IsLoading)
+        {
+            GcxEditor.SetSharedModels(Library.Prefabs
+                .Where(prefab => prefab.IsShared)
+                .ToDictionary(prefab => prefab.Hash, prefab => prefab.Title));
+        }
+    }
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -644,6 +656,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         ViewportControl.ViewChanged -= ShowCameraOnMinimap;
         SettingsStore.Current.PropertyChanged -= OnSettingsChanged;
         GcxEditor.PropertyChanged -= OnGcxEditorChanged;
+        Library.PropertyChanged -= OnLibraryChanged;
         Prefabs.Dispose();
         GameBrowser.Dispose();
         Library.Dispose();

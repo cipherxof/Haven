@@ -14,6 +14,7 @@ public enum PrefabScope
 {
     /// <summary>The whole game and the open stage.</summary>
     All,
+    /// <summary>What the open stage can use as it is: its own models and the shared ones.</summary>
     Stage,
     /// <summary>What the open stage does not have yet.</summary>
     New
@@ -25,9 +26,13 @@ public sealed record PrefabCard(GamePrefab Prefab, GamePrefabSource Source, bool
 {
     private const int ListedStages = 12;
 
+    /// <summary>The open stage can use the model without copying it.</summary>
+    public bool IsAvailable => IsInStage || Prefab.IsShared;
+
     public string Title => Prefab.Title;
     public string Detail => (IsInStage, Prefab.Sources.Count) switch
     {
+        _ when Prefab.IsShared => "In every stage",
         (true, _) => "In this stage",
         (_, 1) => Source.Stage.Name,
         _ => $"{Source.Stage.Name} +{Prefab.Sources.Count - 1}"
@@ -199,13 +204,16 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>Joins the models of the game with those of the stage. The stage's own copy is the one it would use.</summary>
+    /// <summary>
+    /// Joins the models of the game with those of the stage. The stage's own copy is the one it would use. Copies of
+    /// shared models often lack their textures, so those are shown from the shared stage.
+    /// </summary>
     private void Collect()
     {
         _gamePrefabs = _library.Prefabs;
         var known = _gamePrefabs.Select(prefab => prefab.Hash).ToHashSet();
         _prefabs = _gamePrefabs
-            .Select(prefab => _stageModels.TryGetValue(prefab.Hash, out var own)
+            .Select(prefab => !prefab.IsShared && _stageModels.TryGetValue(prefab.Hash, out var own)
                 ? prefab with
                 {
                     Sources = [own, .. prefab.Sources.Where(source => source.Stage.Folder != own.Stage.Folder)]
@@ -232,10 +240,12 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
         var selected = _selected?.Prefab.Hash;
         Cards = _prefabs
             .Where(prefab => _scope == PrefabScope.All ||
-                             _stageModels.ContainsKey(prefab.Hash) == (_scope == PrefabScope.Stage) ||
+                             (prefab.IsShared || _stageModels.ContainsKey(prefab.Hash)) == (_scope == PrefabScope.Stage) ||
                              keepSelected && prefab.Hash == selected)
             .Select(prefab => Match(prefab, words))
             .OfType<PrefabCard>()
+            // The models made for the stage would get lost between those that every stage has.
+            .OrderByDescending(card => _scope == PrefabScope.Stage && !card.Prefab.IsShared)
             .ToArray();
         OnPropertyChanged(nameof(Cards));
         Selected = Cards.FirstOrDefault(card => card.Prefab.Hash == selected);

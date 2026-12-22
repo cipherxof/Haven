@@ -22,7 +22,7 @@
                                  ToolTip.Tip="Models of the whole game"/>
                     <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="PrefabScope" Content="In stage"
                                  IsChecked="{Binding Scope, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static editors:PrefabScope.Stage}}"
-                                 ToolTip.Tip="Models that this stage has"/>
+                                 ToolTip.Tip="Models that this stage can use: its own, then those that every stage has"/>
                     <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="PrefabScope" Content="New"
                                  IsChecked="{Binding Scope, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static editors:PrefabScope.New}}"
                                  ToolTip.Tip="Models that this stage does not have yet"/>
@@ -82,7 +82,7 @@
                             <Border Background="{DynamicResource InputBackgroundBrush}" CornerRadius="6"/>
                             <views:PrefabThumbnail Card="{Binding}" Margin="3"/>
                             <Border Width="20" Height="20" CornerRadius="10" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Background="{DynamicResource FloatingBackgroundBrush}" IsVisible="{Binding IsInStage}" IsHitTestVisible="False">
+                                    Background="{DynamicResource FloatingBackgroundBrush}" IsVisible="{Binding IsAvailable}" IsHitTestVisible="False">
                                 <LucideIcon Kind="Check" Size="13" Foreground="{DynamicResource PlacementsBrush}"/>
                             </Border>
                             <TextBlock Grid.Row="1" Margin="2,5,2,0" TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
