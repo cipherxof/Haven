@@ -39,7 +39,7 @@ public sealed partial class MapEditorViewModel
         EffectEntity { Effect.IsVisible: true } effect when EffectsVisible => effect,
         LightEntity { CanEditPosition: true } light when LightsVisible => light,
         null when NavigationVisible && NavigationEditor is { CanEditNode: true, Selected: { } node } &&
-                  _navigation.Zon is { } session && _navigationSelectionModels.Count > 0 =>
+                  _navigation.Zon is { } session && SelectedNavigationNode >= 0 =>
             new NavigationEntity(new NavigationPrimitive(false, node.ZoneIndex, node.NodeIndex, 0), session.Id),
         _ => null
     };

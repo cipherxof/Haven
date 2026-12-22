@@ -3,37 +3,29 @@ using System.Collections.Generic;
 using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Materials;
 using HavenStudio.Formats.Nv2;
-using HavenStudio.Formats.Zon;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Rendering;
 
-/// <summary>
-/// Builds the ZON movement graph (node markers + link quads) and the NV2
-/// portal extents and portal group bounds into Navigation-layer
-/// Model3D batches.
-/// </summary>
+/// <summary>A movement node or an NV2 portal that can be picked in the scene.</summary>
 public readonly record struct NavigationPrimitive(bool IsNv2, int ZoneIndex, int NodeIndex, int SourceOffset);
 
+/// <summary>
+/// Builds the NV2 portal extents and portal group bounds for the Navigation layer. The movement graph is drawn over
+/// the scene instead, see <see cref="NavigationGraphView"/>.
+/// </summary>
 public static class NavigationSceneBuilder
 {
-    public const float Nv2PortalAlpha = 0.3f;
-    public const float ZonNodeRadius = 100.0f;
-    public const float ZonLinkWidth = 15.0f;
-    public const float RouteWidth = 45.0f;
+    /// <summary>Dozens of extents can lie on top of each other, which must not hide the floor.</summary>
+    public const float Nv2PortalAlpha = 0.04f;
+    public const float Nv2SegmentAlpha = 0.85f;
+    public const float Nv2SegmentWidth = 15.0f;
+    /// <summary>Most portals lie on the floor, which would cover parts of them.</summary>
+    private const float Nv2Lift = 20.0f;
 
-    private const float ZonDimmedFactor = 0.3f;
-
-    private static readonly Vector3 Nv2PortalColor = new(0.45f, 0.72f, 0.95f);
+    // #7CC4FF
+    private static readonly Vector3 Nv2PortalColor = new(0.486f, 0.769f, 1.0f);
     private static readonly Vector3 Nv2BoxColor = new(0.90f, 0.95f, 1.00f);
-
-    // Octahedron faces for vertex order +X,-X,+Y,-Y,+Z,-Z (A=0,B=1,C=2,D=3,E=4,F=5).
-    // Back-face culling is disabled in the renderer, so winding is informational only.
-    private static readonly (int A, int B, int C)[] OctahedronFaces =
-    [
-        (0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4),   // upper half around +Z
-        (0, 3, 5), (3, 1, 5), (1, 2, 5), (2, 0, 5)    // lower half around -Z
-    ];
 
     private static readonly (int A, int B, int C)[] BoxFaces =
     [
@@ -45,19 +37,6 @@ public static class NavigationSceneBuilder
         (0, 4, 5), (0, 5, 1),   // -y
         (2, 6, 7), (2, 7, 3)    // +y
     ];
-
-    public static List<Model3D> BuildZonModels(ZonFile zon, int? selectedZoneIndex,
-        IDictionary<Model3D, IReadOnlyList<NavigationPrimitive>>? picking = null)
-    {
-        var models = new List<Model3D>(2);
-        var nodePicks = new List<NavigationPrimitive>();
-        var linkPicks = new List<NavigationPrimitive>();
-        var nodes = BuildZonNodeMarkers(zon, selectedZoneIndex, nodePicks);
-        var links = BuildZonLinkModel(zon, selectedZoneIndex, linkPicks);
-        models.Add(nodes); models.Add(links);
-        if (picking != null) { picking[nodes] = nodePicks; picking[links] = linkPicks; }
-        return models;
-    }
 
     public static List<Model3D> BuildNv2Models(Nv2File nv2, bool includeGroupBoxes,
         IDictionary<Model3D, IReadOnlyList<NavigationPrimitive>>? picking = null)
@@ -74,6 +53,10 @@ public static class NavigationSceneBuilder
             var segments = BuildNv2Segments(nv2, segmentPicks);
             models.Add(segments);
             if (picking != null) picking[segments] = segmentPicks;
+            var linePicks = new List<NavigationPrimitive>();
+            var lines = BuildNv2Lines(nv2, linePicks);
+            models.Add(lines);
+            if (picking != null) picking[lines] = linePicks;
         }
         if (includeGroupBoxes)
         {
@@ -82,114 +65,14 @@ public static class NavigationSceneBuilder
         return models;
     }
 
-    private static Model3D BuildZonNodeMarkers(ZonFile zon, int? selectedZoneIndex, List<NavigationPrimitive> picks)
-    {
-        var positions = new List<float>();
-        var colors = new List<float>();
-        var indices = new List<uint>();
-
-        for (int zoneIndex = 0; zoneIndex < zon.Zones.Count; zoneIndex++)
-        {
-            var zone = zon.Zones[zoneIndex];
-            var color = ZoneColor(zoneIndex, isFullZone(zoneIndex, selectedZoneIndex));
-            for (int nodeIndex = 0; nodeIndex < zone.Nodes.Count; nodeIndex++)
-            {
-                var node = zone.Nodes[nodeIndex];
-                if (!Finite(node.Position)) continue;
-                int baseVertex = positions.Count / 3;
-                float x = node.Position.X;
-                float y = node.Position.Y;
-                float z = node.Position.Z;
-                float r = ZonNodeRadius;
-                positions.Add(x + r); positions.Add(y); positions.Add(z);
-                positions.Add(x - r); positions.Add(y); positions.Add(z);
-                positions.Add(x); positions.Add(y + r); positions.Add(z);
-                positions.Add(x); positions.Add(y - r); positions.Add(z);
-                positions.Add(x); positions.Add(y); positions.Add(z + r);
-                positions.Add(x); positions.Add(y); positions.Add(z - r);
-                AddVertexColors(colors, color, 6);
-                foreach ((int a, int b, int c) in OctahedronFaces)
-                {
-                    picks.Add(new(false, zoneIndex, nodeIndex, checked((int)zone.NodeOffset + nodeIndex * 0x84)));
-                    indices.Add((uint)(baseVertex + a));
-                    indices.Add((uint)(baseVertex + b));
-                    indices.Add((uint)(baseVertex + c));
-                }
-            }
-        }
-
-        return new Model3D
-        {
-            Name = "ZonNodes",
-            Positions = [.. positions],
-            Colors = [.. colors],
-            Indices = [.. indices],
-            VertexCount = positions.Count / 3,
-            IndexCount = indices.Count,
-            MaterialIndex = -1
-        };
-    }
-
-    private static Model3D BuildZonLinkModel(ZonFile zon, int? selectedZoneIndex, List<NavigationPrimitive> picks)
-    {
-        var positions = new List<float>();
-        var colors = new List<float>();
-        var indices = new List<uint>();
-
-        for (int zoneIndex = 0; zoneIndex < zon.Zones.Count; zoneIndex++)
-        {
-            var zone = zon.Zones[zoneIndex];
-            var color = ZoneColor(zoneIndex, isFullZone(zoneIndex, selectedZoneIndex));
-
-            var lookup = new Dictionary<int, ZonVector>(zone.Nodes.Count);
-            foreach (var node in zone.Nodes)
-            {
-                lookup[node.NodeId] = node.Position;
-            }
-
-            for (int nodeIndex = 0; nodeIndex < zone.Nodes.Count; nodeIndex++)
-            {
-                var node = zone.Nodes[nodeIndex];
-                for (int linkIndex = 0; linkIndex < Math.Min(node.LinkCount, node.Links.Count); linkIndex++)
-                {
-                    var link = node.Links[linkIndex];
-                    if (!lookup.TryGetValue((short)link.LinkId, out var target))
-                    {
-                        continue;
-                    }
-
-                    int first = indices.Count;
-                    AddLinkQuad(positions, colors, indices, node.Position, target, color);
-                    for (int i = first; i < indices.Count; i += 3)
-                        picks.Add(new(false, zoneIndex, nodeIndex, checked((int)zone.NodeOffset + nodeIndex * 0x84)));
-                }
-            }
-        }
-
-        return new Model3D
-        {
-            Name = "ZonLinks",
-            Positions = [.. positions],
-            Colors = [.. colors],
-            Indices = [.. indices],
-            VertexCount = positions.Count / 3,
-            IndexCount = indices.Count,
-            MaterialIndex = -1
-        };
-    }
-
-    private static void AddLinkQuad(
+    private static void AddSegmentQuad(
         List<float> positions,
         List<float> colors,
         List<uint> indices,
-        ZonVector a,
-        ZonVector b,
-        Vector3 color,
-        float width = ZonLinkWidth)
+        Vector3 start,
+        Vector3 end,
+        Vector3 color)
     {
-        if (!Finite(a) || !Finite(b)) return;
-        Vector3 start = new(a.X, a.Y, a.Z);
-        Vector3 end = new(b.X, b.Y, b.Z);
         Vector3 direction = end - start;
         float length = direction.Length;
         if (length < 0.001f)
@@ -205,7 +88,7 @@ public static class NavigationSceneBuilder
         }
 
         side /= side.Length;
-        Vector3 halfWidth = side * (width * 0.5f);
+        Vector3 halfWidth = side * (Nv2SegmentWidth * 0.5f);
 
         int baseVertex = positions.Count / 3;
         AddVertex(positions, start - halfWidth);
@@ -254,10 +137,10 @@ public static class NavigationSceneBuilder
         {
             if (!Nv2Geometry.TryGetSegment(portal, out var a, out var b)) continue;
             int first = indices.Count;
-            var color = (portal.Flags & 2) != 0 ? new Vector3(0.95f, 0.55f, 0.25f) : Nv2PortalColor;
-            AddLinkQuad(positions, colors, indices, new(a.X, a.Y, a.Z), new(b.X, b.Y, b.Z), color);
+            var color = SegmentColor(portal);
+            AddSegmentQuad(positions, colors, indices, Lift(a), Lift(b), color);
             // Direction marker; its visual length is an editor glyph, not a serialized extent.
-            var p = ToVector3(portal.Position);
+            var p = Lift(portal.Position);
             var direction = new Vector3(portal.Direction.X, 0, portal.Direction.Z);
             direction.Normalize();
             var side = new Vector3(-direction.Z, 0, direction.X);
@@ -273,9 +156,40 @@ public static class NavigationSceneBuilder
         return new Model3D
         {
             Name = "Nv2Portals", Positions = [.. positions], Colors = [.. colors], Indices = [.. indices],
-            VertexCount = positions.Count / 3, IndexCount = indices.Count, MaterialIndex = -1
+            VertexCount = positions.Count / 3, IndexCount = indices.Count, MaterialIndex = -1,
+            Alpha = Nv2SegmentAlpha
         };
     }
+
+    /// <summary>Lines that are one pixel wide, for when a segment is too far away to fill a pixel.</summary>
+    private static Model3D BuildNv2Lines(Nv2File nv2, List<NavigationPrimitive> picks)
+    {
+        var positions = new List<float>();
+        var colors = new List<float>();
+        var indices = new List<uint>();
+        foreach (var portal in nv2.GeometryPortals)
+        {
+            if (!Nv2Geometry.TryGetSegment(portal, out var a, out var b)) continue;
+            uint first = (uint)(positions.Count / 3);
+            AddVertex(positions, Lift(a));
+            AddVertex(positions, Lift(b));
+            AddVertexColors(colors, SegmentColor(portal), 2);
+            // A triangle without an area, because filters and picking count triangles.
+            indices.AddRange([first, first + 1, first + 1]);
+            picks.Add(new(true, -1, -1, portal.SourceOffset));
+        }
+        return new Model3D
+        {
+            Name = "Nv2Lines", Positions = [.. positions], Colors = [.. colors], Indices = [.. indices],
+            VertexCount = positions.Count / 3, IndexCount = indices.Count, MaterialIndex = -1,
+            Alpha = Nv2SegmentAlpha, RenderModeOverride = RenderMode.Line
+        };
+    }
+
+    private static Vector3 SegmentColor(Nv2Portal portal) =>
+        (portal.Flags & 2) != 0 ? new Vector3(0.95f, 0.55f, 0.25f) : Nv2PortalColor;
+
+    private static Vector3 Lift(Nv2Vector v) => new(v.X, v.Y + Nv2Lift, v.Z);
 
     private static Model3D BuildNv2GroupBoxes(Nv2File nv2)
     {
@@ -349,36 +263,6 @@ public static class NavigationSceneBuilder
         return min is { } minimum ? new Nv2Bounds(new(minimum.X, minimum.Y, minimum.Z), new(max.X, max.Y, max.Z)) : null;
     }
 
-    public static Model3D BuildSelectedNode(ZonNode node)
-    {
-        float r = ZonNodeRadius * 1.15f;
-        var indices = new List<uint>();
-        foreach (var (a, b, c) in OctahedronFaces) indices.AddRange([(uint)a, (uint)b, (uint)c]);
-        return new Model3D
-        {
-            Name = "SelectedNavigationNode", Positions = [r,0,0, -r,0,0, 0,r,0, 0,-r,0, 0,0,r, 0,0,-r],
-            Indices = [.. indices], VertexCount = 6, IndexCount = indices.Count,
-            Position = new Vector3(node.Position.X, node.Position.Y, node.Position.Z),
-            Color = new Vector3(1, 0.85f, 0.15f), MaterialIndex = -1, RenderModeOverride = RenderMode.Line
-        };
-    }
-
-    /// <summary>A bright path through the given nodes, drawn over the movement links.</summary>
-    public static Model3D BuildRoute(IReadOnlyList<ZonNode> nodes)
-    {
-        var positions = new List<float>();
-        var colors = new List<float>();
-        var indices = new List<uint>();
-        for (int i = 1; i < nodes.Count; i++)
-            AddLinkQuad(positions, colors, indices, nodes[i - 1].Position, nodes[i].Position, Vector3.One, RouteWidth);
-        return new Model3D
-        {
-            Name = "NavigationRoute", Positions = [.. positions], Colors = [.. colors], Indices = [.. indices],
-            VertexCount = positions.Count / 3, IndexCount = indices.Count, MaterialIndex = -1,
-            Position = new Vector3(0, ZonLinkWidth * 0.5f, 0)
-        };
-    }
-
     public static Model3D BuildSelectedPortals(IEnumerable<Nv2Portal> portals)
     {
         var positions = new List<float>();
@@ -396,72 +280,6 @@ public static class NavigationSceneBuilder
             VertexCount = positions.Count / 3, IndexCount = indices.Count,
             Color = new Vector3(1, 0.85f, 0.15f), MaterialIndex = -1, RenderModeOverride = RenderMode.Line
         };
-    }
-
-    private static bool Finite(ZonVector p) => float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z);
-
-    private static bool isFullZone(int zoneIndex, int? selectedZoneIndex)
-    {
-        return selectedZoneIndex is null || selectedZoneIndex == zoneIndex;
-    }
-
-    private static Vector3 ZoneColor(int zoneIndex, bool full)
-    {
-        float hue = (zoneIndex * 0.61803398875f) % 1f;
-        HslToRgb(hue, 0.65f, 0.55f, out float r, out float g, out float b);
-        if (!full)
-        {
-            r *= ZonDimmedFactor;
-            g *= ZonDimmedFactor;
-            b *= ZonDimmedFactor;
-        }
-
-        return new Vector3(r, g, b);
-    }
-
-    private static void HslToRgb(float h, float s, float l, out float r, out float g, out float b)
-    {
-        if (s == 0f)
-        {
-            r = g = b = l;
-            return;
-        }
-
-        float q = l < 0.5f ? l * (1 + s) : l + s - l * s;
-        float p = 2f * l - q;
-        r = HueToRgb(p, q, h + 1f / 3f);
-        g = HueToRgb(p, q, h);
-        b = HueToRgb(p, q, h - 1f / 3f);
-    }
-
-    private static float HueToRgb(float p, float q, float t)
-    {
-        if (t < 0f)
-        {
-            t += 1f;
-        }
-
-        if (t > 1f)
-        {
-            t -= 1f;
-        }
-
-        if (t < 1f / 6f)
-        {
-            return p + (q - p) * 6f * t;
-        }
-
-        if (t < 1f / 2f)
-        {
-            return q;
-        }
-
-        if (t < 2f / 3f)
-        {
-            return p + (q - p) * (2f / 3f - t) * 6f;
-        }
-
-        return p;
     }
 
     private static Vector3 ToVector3(Nv2Vector v) => new(v.X, v.Y, v.Z);

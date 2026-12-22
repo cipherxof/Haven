@@ -91,9 +91,6 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     public IReadOnlyList<int> Route { get; private set; } = [];
     public bool HasRoute => Route.Count > 0;
     public string RouteText => string.Join(" › ", Route);
-    public IReadOnlyList<ZonNode> RouteNodes => HasRoute && _selected is { ZoneIndex: >= 0 } item && _controller.Zon is { } zon
-        ? Route.Select(slot => zon.Document.Zones[item.ZoneIndex].Nodes[slot]).ToArray()
-        : [];
     public string Inspector { get; private set; } = "Select a navigation document, zone, cell or link.";
     public string Status { get; private set; } = string.Empty;
     public string X { get; set; } = "0";
@@ -421,20 +418,20 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     public void Focus() => FocusRequested?.Invoke(SelectionBounds());
     private IReadOnlyList<Model3D> SelectionBounds() => _selected?.Entity switch
     {
-        ZonNode node => NodeBoundsModels([node]),
+        // Far enough away to see the nodes around it.
+        ZonNode node => NodeBoundsModels([node], 2500),
         ZonZone zone => NodeBoundsModels(zone.Nodes),
         Nv2Portal portal => PortalBoundsModels([portal]),
         Nv2Cell cell => PortalBoundsModels(cell.Portals),
         Nv2GroupView group => group.PortalBounds is { } bounds ? BoundsModel(bounds.Min, bounds.Max) : [],
         _ => []
     };
-    public static IReadOnlyList<Model3D> NodeBoundsModels(IEnumerable<ZonNode> nodes)
+    public static IReadOnlyList<Model3D> NodeBoundsModels(IEnumerable<ZonNode> nodes, float margin = 100)
     {
         var points = nodes.Select(n => new Nv2Vector(n.Position.X, n.Position.Y, n.Position.Z)).Where(Nv2Geometry.IsFinite).ToArray();
         if (points.Length == 0) return [];
-        float r = NavigationSceneBuilder.ZonNodeRadius;
-        return BoundsModel(new(points.Min(p => p.X) - r, points.Min(p => p.Y) - r, points.Min(p => p.Z) - r),
-            new(points.Max(p => p.X) + r, points.Max(p => p.Y) + r, points.Max(p => p.Z) + r));
+        return BoundsModel(new(points.Min(p => p.X) - margin, points.Min(p => p.Y) - margin, points.Min(p => p.Z) - margin),
+            new(points.Max(p => p.X) + margin, points.Max(p => p.Y) + margin, points.Max(p => p.Z) + margin));
     }
     private static IReadOnlyList<Model3D> PortalBoundsModels(IEnumerable<Nv2Portal> portals) =>
         Nv2Geometry.PortalBounds(portals) is { } b ? BoundsModel(b.Min, b.Max) : [];

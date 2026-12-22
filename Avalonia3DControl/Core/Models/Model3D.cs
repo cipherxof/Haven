@@ -55,6 +55,10 @@ namespace Avalonia3DControl.Core.Models
 
         /// <summary>Force output alpha to 1.0 (opaque and alpha-tested cutout packets).</summary>
         public bool ForceOpaqueAlpha { get; set; } = false;
+
+        /// <summary>Draws the model grey and dark, from 0 (unchanged) to 1, so that other things stand out.</summary>
+        public float Mute { get; set; }
+
         // 几何数据
         public float[] Vertices { get; set; } = Array.Empty<float>();
         public float[] Positions { get; set; } = Array.Empty<float>();

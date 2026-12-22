@@ -19,6 +19,14 @@ objects in the outline or viewport; **Focus** frames the selected object's bound
 use the authored node/portal base position, not intersection with its full volume.
 Group-bound boxes are hidden while a height/isolation filter is active.
 
+The ZON graph is drawn over the 3D view at a fixed screen size (`NavigationGraph`,
+`NavigationGraphView`, `Views/NavigationOverlay`). Links are drawn and counted once
+per pair. When the camera stops, a ray test against the visible models fades nodes
+and links behind walls (`NavigationSight`). The legend lists the zones; choosing one
+highlights it. Node numbers appear where there is space, and always on the selected
+node. Only NV2 data is still geometry in the scene (`NavigationSceneBuilder`), and
+the scene is dimmed while the Navigation mode is on.
+
 For a ZON node, edit position/size and apply, or drag the selected node in the
 viewport. Position changes preserve authored link weights. Drag previews do not
 modify the document; cancel restores the original and release records one edit.

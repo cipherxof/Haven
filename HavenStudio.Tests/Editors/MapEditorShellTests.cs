@@ -205,11 +205,43 @@ public sealed class MapEditorShellTests
         Assert.True(navigation.HasRoute);
         Assert.Equal(0, navigation.Route[0]);
         Assert.Equal(2, navigation.Route[^1]);
-        Assert.Single(stage.Host.GetLayerModels(SceneLayer.Overlay));
+        Assert.Equal(navigation.Route.Count, stage.Map.NavigationRoute.Count);
+        Assert.Equal(stage.Map.SelectedNavigationNode, stage.Map.NavigationRoute[0]);
 
         navigation.SelectSlot(1);
         Assert.False(navigation.HasRoute);
-        Assert.Empty(stage.Host.GetLayerModels(SceneLayer.Overlay));
+        Assert.Empty(stage.Map.NavigationRoute);
+    });
+
+    [Fact]
+    public void Zone_highlight_survives_edits_and_navigation_mode_mutes_the_stage() => SingleThreadPump.Run(async () =>
+    {
+        using var stage = await Stage.OpenAsync();
+        var map = stage.Map;
+        var wall = new Avalonia3DControl.Core.Models.Model3D();
+        stage.Host.ReplaceLayer(SceneLayer.VisualModels, [wall]);
+        Assert.Equal(0, wall.Mute);
+        map.Mode = EditorMode.Navigation;
+        Assert.InRange(wall.Mute, 0.1f, 0.9f);
+        map.NavigationVisible = false;
+        Assert.Equal(0, wall.Mute);
+        map.NavigationVisible = true;
+
+        Assert.Equal("3 nodes, 3 links", map.NavigationCounts);
+        var zones = map.NavigationZones;
+        map.HighlightedNavigationZone = zones[0];
+        map.NavigationEditor.SelectPrimitive(new NavigationPrimitive(false, 0, 1, 0));
+        map.NavigationEditor.X = "150";
+        map.NavigationEditor.ApplyNodeEdits();
+        Assert.Same(zones, map.NavigationZones);
+        Assert.Same(zones[0], map.HighlightedNavigationZone);
+        Assert.Equal(150, map.NavigationGraph.Nodes[map.SelectedNavigationNode].Position.X);
+
+        map.NavigationShowZon = false;
+        Assert.False(map.IsNavigationGraphVisible);
+        Assert.Equal(-1, map.SelectedNavigationNode);
+        map.Mode = EditorMode.Scene;
+        Assert.Equal(0, wall.Mute);
     });
 
     [Fact]

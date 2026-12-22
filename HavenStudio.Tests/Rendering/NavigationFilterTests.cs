@@ -1,6 +1,5 @@
 using Avalonia3DControl.Core.Models;
 using HavenStudio.Formats.Nv2;
-using HavenStudio.Formats.Zon;
 using HavenStudio.Rendering;
 using HavenStudio.Tests.TestSupport;
 
@@ -9,18 +8,27 @@ namespace HavenStudio.Tests.Rendering;
 public sealed class NavigationFilterTests
 {
     [Fact]
-    public void Height_filter_preserves_picking_and_focus_uses_only_referenced_vertices()
+    public void Height_filter_keeps_vertices_and_focus_uses_only_the_shown_ones()
     {
-        var zon = ZonFile.Read(new MemoryStream(NavigationFixtures.Zon()));
+        var nv2 = Nv2File.Read(new MemoryStream(NavigationFixtures.Nv2()));
         var picks = new Dictionary<Model3D, IReadOnlyList<NavigationPrimitive>>();
-        var models = NavigationSceneBuilder.BuildZonModels(zon, null, picks);
-        var filtered = new NavigationSceneFilter(MinimumY: 400).Apply(models, picks, zon, null);
-        Assert.All(filtered.Picking.Values.SelectMany(p => p), p => Assert.Equal(2, p.NodeIndex));
-        var nodes = filtered.Models.Single(m => m.Name == "ZonNodes");
-        Assert.Same(models[0].Positions, nodes.Positions); // cached vertices, filtered indices
-        var bounds = NavigationSceneBuilder.BoundsForModels([nodes]);
-        Assert.Equal(400, bounds!.Value.Min.Y);
-        Assert.Equal(600, bounds.Value.Max.Y);
+        var models = NavigationSceneBuilder.BuildNv2Models(nv2, true, picks);
+        Assert.Empty(new NavigationSceneFilter(MinimumY: 400).Apply(models, picks, nv2).Models);
+
+        var portal = nv2.Portals.First();
+        var filter = new NavigationSceneFilter(-1, 1, PortalOffsets: new HashSet<int> { portal.SourceOffset });
+        var filtered = filter.Apply(models, picks, nv2);
+        Assert.NotEmpty(filtered.Models);
+        Assert.All(filtered.Models, model =>
+        {
+            var source = models.Single(other => other.Name == model.Name);
+            Assert.Same(source.Positions, model.Positions);
+            Assert.True(model.IndexCount < source.IndexCount);
+            Assert.Equal(source.Alpha, model.Alpha);
+        });
+        var all = NavigationSceneBuilder.BoundsForModels(models)!.Value;
+        var shown = NavigationSceneBuilder.BoundsForModels(filtered.Models)!.Value;
+        Assert.True(shown.Max.X - shown.Min.X <= all.Max.X - all.Min.X);
         Assert.Null(NavigationSceneBuilder.BoundsForModels([new Model3D()]));
     }
 
@@ -39,18 +47,16 @@ public sealed class NavigationFilterTests
     }
 
     [Fact]
-    public void Zone_isolation_retains_nv2_cached_model_identity_and_portal_isolation_keeps_source_mapping()
+    public void Isolating_a_portal_keeps_its_record_and_isolating_a_zone_keeps_all_portals()
     {
-        var zon = ZonFile.Read(new MemoryStream(NavigationFixtures.Zon()));
         var nv2 = Nv2File.Read(new MemoryStream(NavigationFixtures.Nv2()));
         var picks = new Dictionary<Model3D, IReadOnlyList<NavigationPrimitive>>();
-        var models = NavigationSceneBuilder.BuildZonModels(zon, null, picks);
-        var nv2Models = NavigationSceneBuilder.BuildNv2Models(nv2, false, picks);
-        models.AddRange(nv2Models);
-        var filtered = new NavigationSceneFilter(ZoneIndex: 0).Apply(models, picks, zon, nv2);
-        Assert.All(nv2Models, m => Assert.Contains(m, filtered.Models));
+        var models = NavigationSceneBuilder.BuildNv2Models(nv2, false, picks);
+        var filtered = new NavigationSceneFilter(ZoneIndex: 0).Apply(models, picks, nv2);
+        Assert.Equal(models, filtered.Models);
         int sourceOffset = nv2.Portals.First().SourceOffset;
-        filtered = new NavigationSceneFilter(PortalOffsets: new HashSet<int> { sourceOffset }).Apply(models, picks, zon, nv2);
-        Assert.All(filtered.Picking.Values.SelectMany(p => p).Where(p => p.IsNv2), p => Assert.Equal(sourceOffset, p.SourceOffset));
+        filtered = new NavigationSceneFilter(PortalOffsets: new HashSet<int> { sourceOffset }).Apply(models, picks, nv2);
+        Assert.NotEmpty(filtered.Picking);
+        Assert.All(filtered.Picking.Values.SelectMany(p => p), p => Assert.Equal(sourceOffset, p.SourceOffset));
     }
 }

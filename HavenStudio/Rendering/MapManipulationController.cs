@@ -70,6 +70,9 @@ public sealed class MapManipulationController
 
     public bool IsPointerPressed => _pointerPressed;
     public bool IsDragging => _dragging;
+
+    /// <summary>The object that is moved, or null.</summary>
+    public object? DraggedEntity => _dragging ? _target?.Entity : null;
     public MapDragAxis AxisConstraint => _axisConstraint;
 
     /// <summary>The part of the gizmo that is held.</summary>

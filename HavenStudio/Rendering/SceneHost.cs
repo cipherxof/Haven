@@ -42,6 +42,7 @@ public sealed class SceneHost
         Enum.GetValues<SceneLayer>().ToDictionary(layer => layer, _ => (RenderMode?)null);
     private readonly Dictionary<Model3D, PlacedModelReference> _placementByModel = new();
     private bool _stageModelsVisible = true;
+    private float _visualModelsMute;
     private static readonly Vector3 ViewportBackground = new(0.102f, 0.110f, 0.125f);
 
     private bool _placementsVisible = true;
@@ -148,6 +149,10 @@ public sealed class SceneHost
             }
             ApplyModelVisibility(layer, model);
             ApplyModelRenderMode(layer, model);
+            if (layer == SceneLayer.VisualModels)
+            {
+                model.Mute = _visualModelsMute;
+            }
             if (!Scene.Models.Contains(model))
             {
                 Scene.Models.Add(model);
@@ -194,6 +199,22 @@ public sealed class SceneHost
         foreach (var model in _layers[layer])
         {
             ApplyModelRenderMode(layer, model);
+        }
+        ViewportControl.RequestNextFrameRendering();
+    }
+
+    /// <summary>Draws the stage and its objects grey and dark, from 0 (unchanged) to 1.</summary>
+    public void MuteVisualModels(float mute)
+    {
+        if (_visualModelsMute == mute)
+        {
+            return;
+        }
+
+        _visualModelsMute = mute;
+        foreach (var model in _layers[SceneLayer.VisualModels])
+        {
+            model.Mute = mute;
         }
         ViewportControl.RequestNextFrameRendering();
     }
@@ -354,6 +375,7 @@ public sealed class SceneHost
                 _placementByModel[model] = batch.Placement!;
                 ApplyModelVisibility(SceneLayer.VisualModels, model);
                 ApplyModelRenderMode(SceneLayer.VisualModels, model);
+                model.Mute = _visualModelsMute;
             }
 
             MdnSceneRenderer.ApplyTextures(ViewportControl, batch.Document, batch.Models, batch.Textures);

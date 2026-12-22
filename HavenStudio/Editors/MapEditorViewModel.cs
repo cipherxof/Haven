@@ -28,11 +28,6 @@ namespace HavenStudio.Editors;
 public abstract record MapEntity(string DisplayName);
 public sealed record NavigationEntity(NavigationPrimitive Primitive, Guid DocumentId) : MapEntity("Navigation");
 
-public sealed record NavigationZoneOption(int ZoneIndex, string DisplayName)
-{
-    public override string ToString() => DisplayName;
-}
-
 public sealed record ProjectModelOption(uint Hash, string DisplayName)
 {
     public override string ToString() => DisplayName;
@@ -339,8 +334,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     public NavigationEditorViewModel NavigationEditor { get; }
     public bool HasUnsavedNavigation => _navigation.IsDirty;
     private readonly List<Model3D> _navigationModels = [];
-    private readonly List<NavigationZoneOption> _navigationZoneOptions = [];
-    private NavigationZoneOption? _selectedNavigationZone;
     private bool _navigationShowNv2 = true;
 
     public MapEditorViewModel(
@@ -362,7 +355,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         NavigationEditor.FocusRequested += FocusNavigationSelection;
         NavigationEditor.SelectionChanged += OnNavigationSelectionChanged;
         NavigationEditor.FilterChanged += RebuildNavigationLayer;
-        NavigationEditor.RouteChanged += RefreshRouteOverlay;
+        NavigationEditor.RouteChanged += OnNavigationRouteChanged;
         NavigationEditor.PropertyChanged += OnNavigationEditorPropertyChanged;
         _placementsGroup = new(OutlineLayer.Placements, "Placements",
             () => PlacementsVisible, value => PlacementsVisible = value);
@@ -660,25 +653,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
-    public IReadOnlyList<NavigationZoneOption> NavigationZoneOptions => _navigationZoneOptions;
-
-    public NavigationZoneOption? SelectedNavigationZone
-    {
-        get => _selectedNavigationZone;
-        set
-        {
-            if (ReferenceEquals(value, _selectedNavigationZone))
-            {
-                return;
-            }
-
-            _selectedNavigationZone = value;
-            RebuildNavigationLayer();
-            FocusNavigation();
-            OnPropertyChanged();
-        }
-    }
-
     public bool HasNavigation => _zonFile != null || _nv2File != null;
 
     public string NavigationSummary => BuildNavigationSummary();
@@ -789,7 +763,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             _navigationModels.Clear();
             _sceneHost.ClearLayer(SceneLayer.Navigation);
         }
-        RefreshNavigationZoneOptions();
+        RefreshNavigationZones();
         RebuildNavigationLayer();
         OnPropertyChanged(nameof(HasNavigation));
         OnPropertyChanged(nameof(HasUnsavedNavigation));
@@ -800,40 +774,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
-    private void RefreshNavigationZoneOptions()
-    {
-        int? previous = _selectedNavigationZone?.ZoneIndex;
-        _navigationZoneOptions.Clear();
-        if (_zonFile != null)
-        {
-            int totalNodes = 0;
-            foreach (var zone in _zonFile.Zones)
-            {
-                totalNodes += zone.Nodes.Count;
-            }
-
-            _navigationZoneOptions.Add(new NavigationZoneOption(-1, $"All zones ({totalNodes} nodes)"));
-            for (int i = 0; i < _zonFile.Zones.Count; i++)
-            {
-                var zone = _zonFile.Zones[i];
-                _navigationZoneOptions.Add(new NavigationZoneOption(
-                    i,
-                    $"0x{zone.NameHash:X8} ({zone.Nodes.Count} nodes)"));
-            }
-        }
-
-        _selectedNavigationZone = _navigationZoneOptions.FirstOrDefault(o => o.ZoneIndex == previous) ?? _navigationZoneOptions.FirstOrDefault();
-        OnPropertyChanged(nameof(NavigationZoneOptions));
-        OnPropertyChanged(nameof(SelectedNavigationZone));
-    }
-
     private async void RebuildNavigationLayer()
     {
+        RebuildNavigationGraph();
         long generation = Interlocked.Increment(ref _navigationBuildGeneration);
-        var zon = _zonFile;
-        int? zoneIndex = _selectedNavigationZone is { ZoneIndex: >= 0 } option ? option.ZoneIndex : null;
         bool showNv2 = _navigationShowNv2;
-        bool showZon = _navigationShowZon;
         bool showGroups = _navigationShowGroups;
         bool showExtents = _navigationShowExtents;
         var nv2Models = _navigation.Nv2Models;
@@ -844,11 +789,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             var built = await Task.Run(() =>
             {
-                var picks = new Dictionary<Model3D, IReadOnlyList<NavigationPrimitive>>();
-                var models = zon == null || !showZon ? new List<Model3D>() : NavigationSceneBuilder.BuildZonModels(zon, zoneIndex, picks);
-                var zonDisplay = (filter with { PortalOffsets = null }).Apply(models, picks, zon, null);
-                var display = new List<Model3D>(zonDisplay.Models);
-                var displayPicking = new Dictionary<Model3D, IReadOnlyList<NavigationPrimitive>>(zonDisplay.Picking);
+                var display = new List<Model3D>();
+                var displayPicking = new Dictionary<Model3D, IReadOnlyList<NavigationPrimitive>>();
                 if (showNv2)
                 {
                     var nv2Display = _navigationSceneCache.GetNv2(nv2, nv2Models, nv2Picking, filter);
@@ -883,8 +825,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (_disposed) return;
         _navigationSelectionModels = NavigationEditor.Selected?.Entity switch
         {
-            ZonNode node when _navigationShowZon && float.IsFinite(node.Position.X) && float.IsFinite(node.Position.Y) && float.IsFinite(node.Position.Z) =>
-                [NavigationSceneBuilder.BuildSelectedNode(node)],
             Nv2Portal portal when _navigationShowNv2 && _nv2File?.SupportsPortalGeometry == true &&
                 _nv2File.Bsps.Any(b => b.ChunkOffset == portal.BspChunkOffset && b.ChildType == 2) => [NavigationSceneBuilder.BuildSelectedPortals([portal])],
             Nv2Cell cell when _navigationShowNv2 && _nv2File?.SupportsPortalGeometry == true &&
@@ -892,6 +832,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             _ => []
         };
         _sceneHost.ReplaceLayer(SceneLayer.NavigationSelection, _navigationSelectionModels);
+        NavigationGraphChanged?.Invoke();
     }
 
     private void FocusNavigationSelection(IReadOnlyList<Model3D> models)
@@ -925,12 +866,17 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     public void FocusNavigation()
     {
         if (!_sceneHost.IsLayerVisible(SceneLayer.Navigation)) return;
-        if (_zonFile != null && _selectedNavigationZone is { ZoneIndex: >= 0 } option)
+        if (_zonFile != null && _highlightedNavigationZone is { } zone)
         {
-            FocusNavigationModels(NavigationEditorViewModel.NodeBoundsModels(_zonFile.Zones[option.ZoneIndex].Nodes));
+            FocusNavigationModels(NavigationEditorViewModel.NodeBoundsModels(_zonFile.Zones[zone.ZoneIndex].Nodes));
             return;
         }
-        FocusNavigationModels(_navigationModels);
+        // The portals can reach much further than the movement graph, which would end up tiny.
+        var nodes = _navigationGraph.Nodes
+            .Where(node => node.IsShown)
+            .Select(node => _zonFile!.Zones[node.ZoneIndex].Nodes[node.NodeIndex])
+            .ToArray();
+        FocusNavigationModels(nodes.Length > 0 ? NavigationEditorViewModel.NodeBoundsModels(nodes) : _navigationModels);
     }
 
     private string BuildNavigationSummary()
@@ -938,18 +884,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         var parts = new List<string>(2);
         if (_zonFile != null)
         {
-            int nodeCount = 0;
-            int linkCount = 0;
-            foreach (var zone in _zonFile.Zones)
-            {
-                nodeCount += zone.Nodes.Count;
-                foreach (var node in zone.Nodes)
-                {
-                    linkCount += node.LinkCount;
-                }
-            }
-
-            parts.Add($"{_zonFileName}: {_zonFile.Zones.Count} zones, {nodeCount} nodes, {linkCount} links");
+            parts.Add($"{_zonFileName}: {_zonFile.Zones.Count} zones, {NavigationCounts}");
         }
 
         if (_nv2File != null)
@@ -1027,7 +962,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         SetLayerVisible(SceneLayer.Navigation, visible);
         _sceneHost.SetLayerVisible(SceneLayer.NavigationSelection, visible);
-        _sceneHost.SetLayerVisible(SceneLayer.Overlay, visible);
+        UpdateStageMute();
+        NavigationGraphChanged?.Invoke();
     }
 
     private void SetShading(ViewportShading shading, bool selected)
@@ -1099,17 +1035,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         NotifyNoticeChanged();
     }
 
-    private void RefreshRouteOverlay()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-        var route = NavigationEditor.RouteNodes;
-        _sceneHost.ReplaceLayer(
-            SceneLayer.Overlay,
-            route.Count > 1 ? [NavigationSceneBuilder.BuildRoute(route)] : Array.Empty<Model3D>());
-    }
+    private void OnNavigationRouteChanged() => NavigationGraphChanged?.Invoke();
 
     /// <summary>Applies the connect or route tool to a clicked movement node.</summary>
     private bool TryApplyNodeTool(MapEntity? entity)
@@ -1412,6 +1338,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     private MapEntity? PickEntityAt(Point point, OpenGL3DControl control)
     {
+        // The movement graph is drawn over everything else.
+        if (PickNavigationNode(point, control) is { } node)
+        {
+            return node;
+        }
+
         var pickModels = _sceneHost.GetLayerModels(SceneLayer.VisualModels)
             .Where(model => model.Visible && _sceneHost.TryGetPlacement(model, out _))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Collision).Where(model => model.Visible))
@@ -1426,8 +1358,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
 
         if (_navigationPicking.TryGetValue(hit.Model, out var primitives) && hit.TriangleIndex >= 0 && hit.TriangleIndex < primitives.Count)
-            return new NavigationEntity(primitives[hit.TriangleIndex],
-                primitives[hit.TriangleIndex].IsNv2 ? _navigation.Nv2!.Id : _navigation.Zon!.Id);
+            return new NavigationEntity(primitives[hit.TriangleIndex], _navigation.Nv2!.Id);
 
         if (_sceneHost.TryGetPlacement(hit.Model, out var placement) &&
             _placements.TryGetValue(placement, out var placementEntity))
@@ -1562,7 +1493,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _navigation.Changed -= OnNavigationChanged;
         NavigationEditor.FocusRequested -= FocusNavigationSelection;
         NavigationEditor.SelectionChanged -= OnNavigationSelectionChanged;
-        NavigationEditor.RouteChanged -= RefreshRouteOverlay;
+        NavigationEditor.RouteChanged -= OnNavigationRouteChanged;
         NavigationEditor.PropertyChanged -= OnNavigationEditorPropertyChanged;
         NavigationEditor.FilterChanged -= RebuildNavigationLayer;
         NavigationEditor.Dispose();
@@ -1605,8 +1536,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             {
                 SelectEntity(navigation);
                 var node = session.Document.Zones[navigation.Primitive.ZoneIndex].Nodes[navigation.Primitive.NodeIndex];
-                return _navigationSelectionModels.Count == 0 ? null : new MapManipulationTarget(navigation,
-                    new Vector3(node.Position.X, node.Position.Y, node.Position.Z), _navigationSelectionModels);
+                return SelectedNavigationNode < 0 ? null : new MapManipulationTarget(navigation,
+                    new Vector3(node.Position.X, node.Position.Y, node.Position.Z), []);
             }
             case PlacementEntity placement when
                 placement.CanEditPosition && placement.Placement.Position is { } position:

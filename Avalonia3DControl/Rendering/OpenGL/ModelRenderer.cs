@@ -116,6 +116,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
             SetBool(shaderProgram, "uUseVertexAlpha", model.UseVertexAlpha);
             SetFloat(shaderProgram, "uAlphaTestRef", model.AlphaTestRef);
             SetBool(shaderProgram, "uForceOpaqueAlpha", model.ForceOpaqueAlpha);
+            // A layer that multiplies what is behind it would darken a muted surface a second time.
+            SetFloat(shaderProgram, "uMute", model is { BlendEnabled: true, BlendMode: ModelBlendMode.Multiply } ? 0 : model.Mute);
 
             // 处理纹理
             HandleTexture(model);

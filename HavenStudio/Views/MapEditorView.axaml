@@ -15,9 +15,16 @@
             <Setter Property="Margin" Value="5,7"/>
             <Setter Property="Background" Value="#2B2E34"/>
         </Style>
+        <Style Selector="ListBox.legend ListBoxItem">
+            <Setter Property="Width" Value="86"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="CornerRadius" Value="5"/>
+        </Style>
     </UserControl.Styles>
     <Panel ClipToBounds="True">
         <ContentControl Content="{Binding ViewportControl}"/>
+        <views:NavigationOverlay/>
         <views:MapGizmoOverlay/>
 
         <!-- View controls -->
@@ -62,29 +69,38 @@
                         <LucideIcon Kind="VectorSquare"/>
                     </ToggleButton>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding MapEditor.IsNavigationMode}">
-                    <ComboBox Width="220"
-                              ToolTip.Tip="Highlight one movement zone and dim the others"
-                              IsVisible="{Binding MapEditor.HasNavigation}"
-                              ItemsSource="{Binding MapEditor.NavigationZoneOptions}"
-                              SelectedItem="{Binding MapEditor.SelectedNavigationZone}">
-                        <ComboBox.ItemTemplate>
+                <StackPanel Width="352" IsVisible="{Binding MapEditor.IsNavigationMode}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="muted" Margin="9,0" VerticalAlignment="Center" FontSize="14" Text="{Binding MapEditor.NavigationCounts}"/>
+                        <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="12,7" ToolTip.Tip="Open, save and export navigation files, or filter them by height">
+                            <StackPanel Classes="tool">
+                                <TextBlock Text="Files"/>
+                                <LucideIcon Kind="ChevronDown" Size="15"/>
+                            </StackPanel>
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                    <views:NavigationEditorView DataContext="{Binding MapEditor.NavigationEditor}"/>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                    <!-- The legend. Click a zone to highlight it, and again to show all zones. -->
+                    <ListBox x:Name="ZoneLegend" Classes="legend" Margin="2,2,2,3" SelectionMode="Toggle"
+                             IsVisible="{Binding MapEditor.HasNavigationZones}"
+                             ItemsSource="{Binding MapEditor.NavigationZones}"
+                             SelectedItem="{Binding MapEditor.HighlightedNavigationZone}">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="editors:NavigationZoneOption">
-                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Details}">
+                                    <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding Color}"/>
+                                    <TextBlock FontSize="13.5" Text="{Binding Name}"/>
+                                </StackPanel>
                             </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" ToolTip.Tip="Open, save and export navigation files, or filter them by height">
-                        <StackPanel Classes="tool">
-                            <TextBlock Text="Files"/>
-                            <LucideIcon Kind="ChevronDown" Size="15"/>
-                        </StackPanel>
-                        <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedRight">
-                                <views:NavigationEditorView DataContext="{Binding MapEditor.NavigationEditor}"/>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </StackPanel>
             </Panel>
         </Border>

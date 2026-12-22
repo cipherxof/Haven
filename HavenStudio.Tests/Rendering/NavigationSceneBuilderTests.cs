@@ -4,86 +4,12 @@ using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Materials;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Nv2;
-using HavenStudio.Formats.Zon;
 using HavenStudio.Rendering;
 
 namespace HavenStudio.Tests.Rendering;
 
 public sealed class NavigationSceneBuilderTests
 {
-    [Fact]
-    public void BuildZonModels_produces_node_markers_and_link_quads()
-    {
-        ZonFile zon = ReadZonFixture();
-        List<Model3D> models = NavigationSceneBuilder.BuildZonModels(zon, null);
-
-        Model3D nodes = Assert.Single(models, model => model.Name == "ZonNodes");
-        Model3D links = Assert.Single(models, model => model.Name == "ZonLinks");
-
-        // 3 nodes -> 3 octahedra: 6 vertices / 24 indices each.
-        Assert.Equal(18, nodes.VertexCount);
-        Assert.Equal(72, nodes.IndexCount);
-        Assert.Equal(18 * 4, nodes.Colors.Length);
-        Assert.All(nodes.Indices, index => Assert.InRange(index, 0u, (uint)nodes.VertexCount - 1));
-
-        // Node 0 sits at (0,0,0) with radius 100: +X and -X tips first.
-        Assert.Equal(100f, nodes.Positions[0]);
-        Assert.Equal(0f, nodes.Positions[1]);
-        Assert.Equal(0f, nodes.Positions[2]);
-        Assert.Equal(-100f, nodes.Positions[3]);
-        // Node 2 sits at (0,200,0): last octahedron.
-        Assert.Equal(100f, nodes.Positions[12 * 3]);
-        Assert.Equal(200f, nodes.Positions[12 * 3 + 1]);
-
-        // One resolvable active link -> one 4-vertex quad.
-        Assert.Equal(4, links.VertexCount);
-        Assert.Equal(6, links.IndexCount);
-        Assert.All(links.Indices, index => Assert.InRange(index, 0u, (uint)links.VertexCount - 1));
-
-        // The link runs from (0,0,0) to (100,0,0); the quad is 15 units wide in Z.
-        Assert.Equal(0f, links.Positions[0]);
-        Assert.Equal(0f, links.Positions[1]);
-        Assert.Equal(-7.5f, links.Positions[2]);
-        Assert.Equal(0f, links.Positions[3]);
-        Assert.Equal(0f, links.Positions[4]);
-        Assert.Equal(7.5f, links.Positions[5]);
-        Assert.Equal(100f, links.Positions[6]);
-        Assert.Equal(0f, links.Positions[7]);
-        Assert.Equal(-7.5f, links.Positions[8]);
-    }
-
-    [Fact]
-    public void BuildZonModels_zone_selection_dims_other_zones()
-    {
-        ZonFile zon = ReadZonFixture();
-        List<Model3D> none = NavigationSceneBuilder.BuildZonModels(zon, null);
-        List<Model3D> zone0 = NavigationSceneBuilder.BuildZonModels(zon, 0);
-        List<Model3D> zone1 = NavigationSceneBuilder.BuildZonModels(zon, 1);
-
-        Model3D noneNodes = none.Single(model => model.Name == "ZonNodes");
-        Model3D zone0Nodes = zone0.Single(model => model.Name == "ZonNodes");
-        Model3D zone1Nodes = zone1.Single(model => model.Name == "ZonNodes");
-
-        Assert.Equal(noneNodes.Positions, zone0Nodes.Positions);
-        Assert.Equal(noneNodes.Positions, zone1Nodes.Positions);
-        Assert.Equal(noneNodes.Indices, zone0Nodes.Indices);
-
-        // Zone 0 markers (vertices 0..11) stay full when zone 0 is selected.
-        AssertColors(noneNodes, zone0Nodes, 0, 12, dimmed: false);
-        // Zone 1 markers (vertices 12..17) are dimmed when zone 0 is selected.
-        AssertColors(noneNodes, zone0Nodes, 12, 18, dimmed: true);
-        // Flipped: zone 0 dimmed, zone 1 full.
-        AssertColors(noneNodes, zone1Nodes, 0, 12, dimmed: true);
-        AssertColors(noneNodes, zone1Nodes, 12, 18, dimmed: false);
-
-        // Link colors follow the same rule (all links belong to zone 0).
-        Model3D noneLinks = none.Single(model => model.Name == "ZonLinks");
-        Model3D zone0Links = zone0.Single(model => model.Name == "ZonLinks");
-        Model3D zone1Links = zone1.Single(model => model.Name == "ZonLinks");
-        AssertColors(noneLinks, zone0Links, 0, 4, dimmed: false);
-        AssertColors(noneLinks, zone1Links, 0, 4, dimmed: true);
-    }
-
     [Fact]
     public void Nv2_records_are_links_and_do_not_resolve_flags_as_vertex_indices()
     {
@@ -124,84 +50,12 @@ public sealed class NavigationSceneBuilderTests
         Assert.True(portals.BlendEnabled);
         Assert.False(portals.WriteDepth);
         Assert.DoesNotContain(models, m => m.Name.Contains("Triangle"));
+        var lines = Assert.Single(models, m => m.Name == "Nv2Lines");
+        Assert.Equal(4, lines.VertexCount);
+        Assert.Equal(6, lines.IndexCount);
+        Assert.Equal(RenderMode.Line, lines.RenderModeOverride);
         var boxes = Assert.Single(models, m => m.Name == "Nv2GroupBoxes");
         Assert.Equal(RenderMode.Line, boxes.RenderModeOverride);
-    }
-
-    private static void AssertColors(
-        Model3D expected,
-        Model3D actual,
-        int fromVertex,
-        int toVertex,
-        bool dimmed)
-    {
-        for (int vertex = fromVertex; vertex < toVertex; vertex++)
-        {
-            for (int channel = 0; channel < 4; channel++)
-            {
-                int index = vertex * 4 + channel;
-                float expectedValue = expected.Colors[index];
-                if (dimmed && channel < 3)
-                {
-                    expectedValue *= 0.3f;
-                }
-
-                Assert.Equal(expectedValue, actual.Colors[index]);
-            }
-        }
-    }
-
-    private static ZonFile ReadZonFixture()
-    {
-        byte[] file = new byte[0x1C4];
-        WriteUInt32(file, 0x00, ZonFile.ArcadeVersion);
-        WriteUInt32(file, 0x04, (uint)file.Length);
-        WriteUInt32(file, 0x08, 2); // zone count
-        WriteUInt32(file, 0x0C, 0x10); // zone table offset
-
-        // Zone 0: 2 nodes at 0x38.
-        WriteUInt32(file, 0x10, 0);
-        WriteUInt32(file, 0x14, 0x0000ABCD);
-        WriteUInt16(file, 0x18, 2);
-        WriteUInt16(file, 0x1A, 0);
-        WriteUInt32(file, 0x1C, 0);
-        WriteUInt32(file, 0x20, 0x38);
-
-        // Zone 1: 1 node at 0x140.
-        WriteUInt32(file, 0x24, 1);
-        WriteUInt32(file, 0x28, 0x0000DEF0);
-        WriteUInt16(file, 0x2C, 1);
-        WriteUInt16(file, 0x2E, 0);
-        WriteUInt32(file, 0x30, 0);
-        WriteUInt32(file, 0x34, 0x140);
-
-        // Node 0 @0x38: id 1, 1 active link to node id 2, at (0,0,0).
-        WriteUInt16(file, 0x38, 1);
-        file[0x3A] = 0;
-        file[0x3B] = 1;
-        WriteUInt32(file, 0x3C, 0x00001111);
-        WriteUInt32(file, 0x44, 2); // link id
-        WriteUInt32(file, 0x48, 100); // link distance
-        WriteSingle(file, 0xA4, 0);
-        WriteSingle(file, 0xB0, 1);
-
-        // Node 1 @0xBC: id 2, no links, at (100,0,0).
-        WriteUInt16(file, 0xBC, 2);
-        file[0xBE] = 0;
-        file[0xBF] = 0;
-        WriteUInt32(file, 0xC0, 0x00002222);
-        WriteSingle(file, 0x128, 100);
-        WriteSingle(file, 0x134, 1);
-
-        // Node 2 @0x140 (zone 1): id 3, no links, at (0,200,0).
-        WriteUInt16(file, 0x140, 3);
-        file[0x142] = 1;
-        file[0x143] = 0;
-        WriteUInt32(file, 0x144, 0x00003333);
-        WriteSingle(file, 0x1B0, 200); // position Y (X @0x1AC, Z @0x1B4 stay 0)
-        WriteSingle(file, 0x1B8, 1);
-
-        return ZonFile.Read(new MemoryStream(file));
     }
 
     private static Nv2File ReadNv2ViewFixture() =>

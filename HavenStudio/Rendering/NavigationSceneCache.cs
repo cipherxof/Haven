@@ -22,7 +22,7 @@ public sealed class NavigationSceneCache
                 _filter.MaximumY == filter.MaximumY && ReferenceEquals(_filter.PortalOffsets, filter.PortalOffsets)) return _result;
             _file = file;
             _filter = filter with { ZoneIndex = null };
-            _result = _filter.Apply(models, picking, null, file);
+            _result = _filter.Apply(models, picking, file);
             return _result;
         }
     }

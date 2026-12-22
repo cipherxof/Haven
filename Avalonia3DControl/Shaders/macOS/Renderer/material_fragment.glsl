@@ -10,6 +10,14 @@ uniform float materialAlpha;
 
 out vec4 fragColor;
 
+uniform float uMute; // 0 = unchanged, 1 = grey and dark
+
+vec3 mute(vec3 color)
+{
+    float brightness = dot(color, vec3(0.30, 0.59, 0.11));
+    return mix(color, brightness * vec3(0.50, 0.51, 0.55), uMute);
+}
+
 void main() {
     // Use passed normal instead of calculating derivatives for macOS compatibility
     vec3 norm = normalize(normal);
@@ -34,5 +42,5 @@ void main() {
     
     vec3 result = ambient + diffuse + specular;
     // Use material alpha only, ignore vertex color alpha
-    fragColor = vec4(result, materialAlpha);
+    fragColor = vec4(mute(result), materialAlpha);
 }
