@@ -81,6 +81,8 @@ public sealed class GclNode
     public int Shortfall { get; init; }
     public bool ArgumentsWide { get; init; }
     public int ArgumentShortfall { get; init; }
+    /// <summary>Where a command starts in the bytes that it was read from. Only commands know it.</summary>
+    public int Offset { get; init; }
 
     private static readonly List<GclNode> Empty = [];
 

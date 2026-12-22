@@ -164,6 +164,7 @@ public ref struct GclBytecodeReader(ReadOnlySpan<byte> data, int position, GclDi
                 node = new GclNode
                 {
                     Kind = GclKind.Command,
+                    Offset = start,
                     SizeWidth = width,
                     Value = command,
                     ArgumentsWide = isWide,

@@ -84,6 +84,15 @@ public partial class MapEditorView : UserControl
     private void OnAddLight(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightToSelectedGroup();
     private void OnAddLightGroup(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightGroup();
 
+    private void OnEditLook(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            viewModel.IsInspectorVisible = true;
+            viewModel.MapEditor.SelectLookSettings();
+        }
+    }
+
     private void OnAddEffect(object? sender, RoutedEventArgs e)
     {
         try

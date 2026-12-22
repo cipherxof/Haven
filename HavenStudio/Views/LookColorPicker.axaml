@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lighting="clr-namespace:HavenStudio.Editors.Lighting"
+             xmlns:views="clr-namespace:HavenStudio.Views"
+             x:Class="HavenStudio.Views.LookColorPicker"
+             x:DataType="lighting:LookColor">
+    <StackPanel Width="330" Spacing="12">
+        <ColorView x:Name="Picker" Color="{Binding Picked, Mode=OneWay}"
+                   IsAlphaEnabled="False" IsAlphaVisible="False" IsColorPaletteVisible="False"/>
+        <views:LookSliderView DataContext="{Binding Strength}"/>
+    </StackPanel>
+</UserControl>

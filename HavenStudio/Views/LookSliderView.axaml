@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lighting="clr-namespace:HavenStudio.Editors.Lighting"
+             x:Class="HavenStudio.Views.LookSliderView"
+             x:DataType="lighting:LookSlider">
+    <Grid ColumnDefinitions="78,*,72" ColumnSpacing="9" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{Binding ToolTip}">
+        <TextBlock Classes="label" VerticalAlignment="Center" Text="{Binding Label}"/>
+        <Slider x:Name="Track" Grid.Column="1" VerticalAlignment="Center"
+                Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding Value, Mode=OneWay}"/>
+        <TextBox x:Name="Field" Grid.Column="2" Padding="8,6,5,6" VerticalAlignment="Center"
+                 Text="{Binding Value, UpdateSourceTrigger=LostFocus}"/>
+    </Grid>
+</UserControl>

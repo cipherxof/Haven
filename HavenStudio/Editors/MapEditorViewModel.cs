@@ -436,6 +436,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             () => EffectsVisible, value => EffectsVisible = value);
         _lightsGroup = new(OutlineLayer.Lights, "Lights",
             () => LightsVisible, value => LightsVisible = value);
+        LookSettings = new StageLookEntity(this);
         _navigationGroup = new(OutlineLayer.Navigation, "Navigation",
             () => NavigationVisible, value => NavigationVisible = value);
         Outline =
@@ -476,6 +477,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         MultiSelectionEntity => true,
         CamoFacesEntity => false,
         LightEntity light => light.Models.Count > 0,
+        StageLookEntity => false,
         null when _selectedOutlineItem is StageModelEntity => true,
         _ => NavigationEditor.CanFocus
     };
@@ -1956,6 +1958,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             case LightEntity light:
                 SelectLight(light);
                 break;
+            case StageLookEntity look:
+                _collisionEditor.ClearSelection();
+                SetSelectedEntity(look, look);
+                break;
             case NavigationOutlineItem navigation:
                 _collisionEditor.ClearSelection();
                 NavigationEditor.Selected = navigation;
@@ -2005,7 +2011,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             return;
         }
 
-        if (_selectedEntity is not PlacementEntity and not LightEntity and not MultiSelectionEntity)
+        if (_selectedEntity is not PlacementEntity and not LightEntity and not StageLookEntity and not MultiSelectionEntity)
         {
             SetSelectedEntity(null, null);
         }
@@ -2344,6 +2350,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         CancelManipulation();
         _history.Clear();
         RefreshLightOutline();
+        RefreshLookSettings();
         OnPropertyChanged(nameof(LightDocuments));
         OnPropertyChanged(nameof(PrimaryLightDocument));
         OnPropertyChanged(nameof(HasLights));
@@ -2356,7 +2363,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         var together = MultiSelectionKeys();
         _lightEntities.Clear();
-        var files = new List<object>(_lightDocuments.Count);
+        var files = new List<object>(_lightDocuments.Count + 1);
+        if (LookSettings.IsAvailable)
+        {
+            files.Add(LookSettings);
+        }
         foreach (var session in _lightDocuments)
         {
             var fileNode = new LightFileOutline(session);
@@ -2418,6 +2429,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private void OnLightDocumentChanged()
     {
         RebuildLightScene();
+        // A script can take the sun from the light file.
+        RefreshLookSettings();
         ApplyGameLighting();
         OnPropertyChanged(nameof(SelectedEntity));
         OnPropertyChanged(nameof(LightSummary));

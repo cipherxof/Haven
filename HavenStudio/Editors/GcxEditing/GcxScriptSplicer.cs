@@ -34,6 +34,41 @@ internal static class GcxScriptSplicer
         }
     }
 
+    /// <param name="commands">The new commands, by the offset of those that they replace.</param>
+    /// <exception cref="InvalidDataException">There is no command at an offset, or a block gets too large.</exception>
+    public static byte[] ReplaceCommands(byte[] script, IReadOnlyDictionary<int, GclNode> commands)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        ArgumentNullException.ThrowIfNull(commands);
+        var replaced = 0;
+        try
+        {
+            var bytes = GclBytecodeWriter.Write(ReplaceAll(Read(script)));
+            if (replaced != commands.Count)
+            {
+                throw new InvalidDataException("A command to replace is not in the GCX script.");
+            }
+            return GcxScriptEditor.UpdateProcSize(bytes) ??
+                throw new InvalidDataException("The GCX script has no procedure-size header.");
+        }
+        catch (GclException exception)
+        {
+            throw new InvalidDataException(exception.Message, exception);
+        }
+
+        List<GclNode> ReplaceAll(List<GclNode> nodes) => nodes.ConvertAll(node =>
+        {
+            if (node.Kind == GclKind.Command && commands.TryGetValue(node.Offset, out var command))
+            {
+                replaced++;
+                return command;
+            }
+            return node.Arguments.Count + node.Body.Count == 0
+                ? node
+                : node.With(ReplaceAll(node.Arguments), ReplaceAll(node.Body));
+        });
+    }
+
     private static List<GclNode> Read(ReadOnlySpan<byte> bytes) =>
         new GclBytecodeReader(bytes, 0, GclDialect.Mgs4).ReadSequence(bytes.Length);
 

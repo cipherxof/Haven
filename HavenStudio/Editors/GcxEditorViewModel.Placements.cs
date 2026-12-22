@@ -384,8 +384,13 @@ public sealed partial class GcxEditorViewModel
             placement.ModelHash = item.ModelHash;
             placement.CollisionReferenceHash = item.CollisionReferenceHash;
         }
+        var script = StageScript;
         _projectReferences = state.References;
         NotifyScriptChanged();
+        if (!ReferenceEquals(StageScript, script))
+        {
+            OnPropertyChanged(nameof(StageScript));
+        }
         if (otherModels.Count > 0)
         {
             _ = RefreshPlacementModelsSafelyAsync(otherModels);

@@ -78,11 +78,11 @@ public sealed partial class MapEditorViewModel
     private void StartStageLook(IReadOnlyList<Model3D> models)
     {
         _stageModelLights = StageModelLights.Parse(_gcxEditor.StageScript.Commands);
-        var look = StageLookParser.Parse(CurrentLook.Commands, PrimaryLightDocument!.Document);
+        var look = ParseLook(CurrentLook.Commands);
         if (HasExposure)
         {
             // The light that the models have stays until the new one is ready.
-            SetStageLook(look);
+            SetStageLook(_lookPreview ?? look);
         }
 
         var files = new Dictionary<LitDocumentSession, LitFile>();
@@ -131,7 +131,7 @@ public sealed partial class MapEditorViewModel
             {
                 work[index].Input.Mesh.SetLight(lights[index]);
             }
-            SetStageLook(look);
+            SetStageLook(_lookPreview ?? look);
             _sceneHost.ViewportControl.RequestNextFrameRendering();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

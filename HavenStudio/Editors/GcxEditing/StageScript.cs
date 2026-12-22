@@ -116,7 +116,7 @@ public sealed class StageScript
     {
         var parts = commands
             .Where(StageLookParser.IsLookCommand)
-            .ToLookup(command => command.Branches is not [{ IsCalled: false }, ..]);
+            .ToLookup(command => command.IsCalled);
         // A command that also runs without a condition is part of every look.
         var always = parts[true].Where(command => command.Branches.Count == 0).Select(command => command.Node).ToHashSet();
         var called = parts[true].Where(command => command.Branches.Count == 0 || !always.Contains(command.Node)).ToArray();

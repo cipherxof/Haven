@@ -79,6 +79,14 @@
                         <TextBlock Text="Fog"/>
                     </StackPanel>
                 </ToggleButton>
+                <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnEditLook"
+                        IsVisible="{Binding MapEditor.LookSettings.IsAvailable}"
+                        ToolTip.Tip="Change the sun, sky, fog and picture of the stage in the inspector">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <LucideIcon Kind="SlidersHorizontal"/>
+                        <TextBlock Text="Edit look"/>
+                    </StackPanel>
+                </Button>
                 <ComboBox Width="290"
                           IsVisible="{Binding MapEditor.HasLooks}"
                           ToolTip.Tip="The script has several looks for this stage. The game chooses one by these conditions."

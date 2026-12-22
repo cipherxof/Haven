@@ -15,13 +15,13 @@ namespace HavenStudio.Rendering;
 public static class StageLookParser
 {
     internal const uint SunCommand = 0x71E7D6;
-    private const uint FogCommand = 0xDDE914; // NewFogSet
-    private const uint FogObjectCommand = 0x66B099;
+    internal const uint FogCommand = 0xDDE914; // NewFogSet
+    internal const uint FogObjectCommand = 0x66B099;
     private const uint ShadowCommand = 0x2BA865;
-    private const uint ExposureCommand = 0xB82FC7;
-    private const uint BloomCommand = 0x736D11;
+    internal const uint ExposureCommand = 0xB82FC7;
+    internal const uint BloomCommand = 0x736D11;
     private const uint GlareCommand = 0xEEDC7A;
-    private const uint ColorFilterCommand = 0x98CBCE;
+    internal const uint ColorFilterCommand = 0x98CBCE;
 
     private static readonly HashSet<uint> LookCommands =
     [

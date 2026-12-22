@@ -43,6 +43,7 @@ public sealed partial class MapEditorViewModel
             _lookName = value.Name;
             OnPropertyChanged();
             ApplyStageModelVisibility();
+            RefreshLookSettings();
             ApplyGameLighting();
         }
     }
@@ -107,6 +108,7 @@ public sealed partial class MapEditorViewModel
         OnPropertyChanged(nameof(HasLooks));
         _isReplacingLooks = false;
         OnPropertyChanged(nameof(SelectedLook));
+        RefreshLookSettings();
     }
 
     // The sky follows the look instead.

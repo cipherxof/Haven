@@ -33,7 +33,44 @@ public sealed record ScriptCommand(
     /// <summary>What the command does, for example NewSky. It is the first value after "chara" or "command".</summary>
     public uint Kind => Node.Arguments.Count > 0 ? ScriptWalker.GetHash(Resolve(Node.Arguments[0])) : 0;
 
+    /// <summary>False for a command of a proc that nothing calls.</summary>
+    public bool IsCalled => Branches is not [{ IsCalled: false }, ..];
+
     public bool Has(uint option) => FindOption(option) != null;
+
+    /// <summary>Whether <see cref="WithNumbers"/> can change an option. The caller of a proc can set its values too.</summary>
+    public bool CanWrite(uint option) => FindOption(option)?.Body.TrueForAll(ScriptWalker.IsNumber) ?? true;
+
+    /// <summary>The command with other numbers in an option. Values behind them stay. A missing option is added.</summary>
+    public ScriptCommand WithNumbers(string option, IReadOnlyList<int> numbers)
+    {
+        var hash = GclNames.Hash(option);
+        var parts = Node.Body.ToList();
+        var index = parts.FindIndex(part => part is { Kind: GclKind.Option, HasCode: true } && part.Value == hash);
+        if (index >= 0)
+        {
+            var old = parts[index].Body;
+            // A number that stays the same keeps the form in which it was written.
+            parts[index] = parts[index].With(parts[index].Arguments,
+            [
+                .. numbers.Select((number, place) =>
+                    place < old.Count && old[place].Value == number ? old[place] : GclNode.Number(number)),
+                .. old.Skip(numbers.Count)
+            ]);
+        }
+        else
+        {
+            var end = parts.FindIndex(part => part.IsEnd);
+            parts.Insert(end < 0 ? parts.Count : end, new GclNode
+            {
+                Kind = GclKind.Option,
+                Letter = (byte)GclNames.OptionLetter(option),
+                Value = hash,
+                Body = numbers.Select(number => GclNode.Number(number)).ToList()
+            });
+        }
+        return this with { Node = Node.With(Node.Arguments, parts) };
+    }
 
     public IReadOnlyList<GclNode> Read(uint option) =>
         FindOption(option) is { } found ? found.Body.Where(value => !value.IsEnd).Select(Resolve).ToArray() : [];

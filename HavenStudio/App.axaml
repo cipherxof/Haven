@@ -10,6 +10,7 @@
                 <ColorPaletteResources x:Key="Dark" Accent="#4C8DFF" RegionColor="#141518"/>
             </FluentTheme.Palettes>
         </FluentTheme>
+        <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml"/>
         <StyleInclude Source="avares://AvaloniaHex/Themes/Simple/AvaloniaHex.axaml"/>
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml"/>
         <StyleInclude Source="avares://HavenStudio/Themes/HavenTheme.axaml"/>

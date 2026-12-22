@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:HavenStudio"
              xmlns:editors="clr-namespace:HavenStudio.Editors"
+             xmlns:lighting="clr-namespace:HavenStudio.Editors.Lighting"
              xmlns:nav="clr-namespace:HavenStudio.Editors.Navigation"
              xmlns:views="clr-namespace:HavenStudio.Views"
              x:Class="HavenStudio.Views.InspectorView"
@@ -105,6 +106,62 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+            </DataTemplate>
+            <DataTemplate DataType="lighting:StageLookEntity">
+                <StackPanel>
+                    <views:InspectorHeader Layer="Lights" Title="{Binding DisplayName}" Subtitle="{Binding Subtitle}"/>
+                    <ItemsControl ItemsSource="{Binding Sections}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="lighting:LookSection">
+                                <Border Classes="section" IsVisible="{Binding IsAvailable}">
+                                    <StackPanel Spacing="9">
+                                        <TextBlock Classes="heading" Text="{Binding Title}"/>
+                                        <ItemsControl ItemsSource="{Binding Settings}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><StackPanel Spacing="9"/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate DataType="lighting:LookDirection">
+                <StackPanel Spacing="7" IsVisible="{Binding IsAvailable}">
+                    <TextBlock Classes="label" Text="{Binding Label}" ToolTip.Tip="{Binding ToolTip}"/>
+                    <views:LookSliderView DataContext="{Binding Height}"/>
+                    <views:LookSliderView DataContext="{Binding Around}"/>
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate DataType="lighting:LookColor">
+                <StackPanel Spacing="7" IsVisible="{Binding IsAvailable}" IsEnabled="{Binding CanEdit}">
+                    <TextBlock Classes="label" Text="{Binding Label}" ToolTip.Tip="{Binding ToolTip}"/>
+                    <Grid ColumnDefinitions="48,*,*,*" ColumnSpacing="6">
+                        <Button Padding="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" ToolTip.Tip="Choose a color">
+                            <Border CornerRadius="4">
+                                <Border.Background><SolidColorBrush Color="{Binding Picked}"/></Border.Background>
+                            </Border>
+                            <Button.Flyout>
+                                <Flyout Placement="LeftEdgeAlignedTop">
+                                    <views:LookColorPicker/>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <TextBox Grid.Column="1" Padding="8,6,5,6" ToolTip.Tip="Red" Text="{Binding Red, UpdateSourceTrigger=LostFocus}"/>
+                        <TextBox Grid.Column="2" Padding="8,6,5,6" ToolTip.Tip="Green" Text="{Binding Green, UpdateSourceTrigger=LostFocus}"/>
+                        <TextBox Grid.Column="3" Padding="8,6,5,6" ToolTip.Tip="Blue" Text="{Binding Blue, UpdateSourceTrigger=LostFocus}"/>
+                    </Grid>
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate DataType="lighting:LookNumber">
+                <Grid ColumnDefinitions="116,*" IsVisible="{Binding IsAvailable}">
+                    <TextBlock Classes="label" VerticalAlignment="Center" Text="{Binding Label}" ToolTip.Tip="{Binding ToolTip}"/>
+                    <TextBox Grid.Column="1" ToolTip.Tip="{Binding ToolTip}" IsEnabled="{Binding CanEdit}"
+                             Text="{Binding Value, UpdateSourceTrigger=LostFocus}"/>
+                </Grid>
             </DataTemplate>
             <DataTemplate DataType="editors:LightEntity">
                 <StackPanel>
