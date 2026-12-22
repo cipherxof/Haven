@@ -136,7 +136,7 @@ public sealed class MapEditorShellTests
         map.LightsVisible = true;
         map.Shading = ViewportShading.Wireframe;
 
-        map.Mode = EditorMode.Layout;
+        map.Mode = EditorMode.Scene;
         Assert.False(map.LightsVisible);
         Assert.False(map.GameLightingEnabled);
         Assert.Equal(ViewportShading.Shaded, map.Shading);

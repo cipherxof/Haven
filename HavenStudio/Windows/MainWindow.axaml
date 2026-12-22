@@ -65,7 +65,7 @@
                                 <MenuItem Header="Search or run a command" InputGesture="Ctrl+K" Click="OnOpenPalette"/>
                             </MenuItem>
                             <MenuItem Header="View">
-                            <MenuItem Header="Layout" ToggleType="Radio" InputGesture="Ctrl+D1" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Layout}}"/>
+                            <MenuItem Header="Scene" ToggleType="Radio" InputGesture="Ctrl+D1" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scene}}"/>
                             <MenuItem Header="Collision" ToggleType="Radio" InputGesture="Ctrl+D2" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Collision}}"/>
                             <MenuItem Header="Lighting" ToggleType="Radio" InputGesture="Ctrl+D3" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Lighting}}"/>
                             <MenuItem Header="Navigation" ToggleType="Radio" InputGesture="Ctrl+D4" IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Navigation}}"/>
@@ -89,9 +89,9 @@
                     <Border Grid.Column="1" Classes="segments" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="2">
                         <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Mode" Padding="13,6"
-                                     IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Layout}}"
-                                     ToolTip.Tip="Layout (Ctrl+1)">
-                            <StackPanel Classes="mode"><LucideIcon Kind="Box" Foreground="{DynamicResource PlacementsBrush}"/><TextBlock Text="Layout"/></StackPanel>
+                                     IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scene}}"
+                                     ToolTip.Tip="Scene (Ctrl+1)">
+                            <StackPanel Classes="mode"><LucideIcon Kind="Box" Foreground="{DynamicResource PlacementsBrush}"/><TextBlock Text="Scene"/></StackPanel>
                         </RadioButton>
                         <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Mode" Padding="13,6"
                                      IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Collision}}"

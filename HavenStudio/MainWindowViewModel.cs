@@ -44,8 +44,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     private const int UnsavedCheckInterval = 4;
 
-    private EditorMode _mode = EditorMode.Layout;
-    private EditorMode _lastMapMode = EditorMode.Layout;
+    private EditorMode _mode = EditorMode.Scene;
+    private EditorMode _lastMapMode = EditorMode.Scene;
     private bool _isInspectorVisible = true;
     private bool _isScenePanelVisible = true;
     private bool _isOverhead;

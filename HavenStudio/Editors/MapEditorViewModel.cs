@@ -300,10 +300,10 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
     private string _manipulationStatus = string.Empty;
     private bool _gameLightingEnabled;
     private bool _wireframeModels;
-    private EditorMode _mode = EditorMode.Layout;
+    private EditorMode _mode = EditorMode.Scene;
     private readonly Dictionary<EditorMode, ModeView> _modeViews = new()
     {
-        [EditorMode.Layout] = new(Models: true, Placements: true, Effects: true),
+        [EditorMode.Scene] = new(Models: true, Placements: true, Effects: true),
         [EditorMode.Collision] = new(Models: true, Collision: true),
         [EditorMode.Lighting] = new(
             Models: true,
@@ -433,7 +433,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
             ActiveTool = MapTool.Select;
             ApplyModeView(_modeViews[value]);
             OnPropertyChanged();
-            OnPropertyChanged(nameof(IsLayoutMode));
+            OnPropertyChanged(nameof(IsSceneMode));
             OnPropertyChanged(nameof(IsCollisionMode));
             OnPropertyChanged(nameof(IsLightingMode));
             OnPropertyChanged(nameof(IsNavigationMode));
@@ -441,7 +441,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(HintText));
         }
     }
-    public bool IsLayoutMode => _mode == EditorMode.Layout;
+    public bool IsSceneMode => _mode == EditorMode.Scene;
     public bool IsCollisionMode => _mode == EditorMode.Collision;
     public bool IsLightingMode => _mode == EditorMode.Lighting;
     public bool IsNavigationMode => _mode == EditorMode.Navigation;

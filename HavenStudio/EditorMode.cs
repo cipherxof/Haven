@@ -3,7 +3,7 @@ namespace HavenStudio;
 /// <summary>The editor's top-level modes, in title bar order.</summary>
 public enum EditorMode
 {
-    Layout,
+    Scene,
     Collision,
     Lighting,
     Navigation,

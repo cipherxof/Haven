@@ -135,7 +135,7 @@
                         <StackPanel Classes="tool"><LucideIcon Kind="MousePointer2"/><TextBlock Text="Select"/></StackPanel>
                     </RadioButton>
 
-                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsLayoutMode}">
+                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsSceneMode}">
                         <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddObject"
                                 IsEnabled="{Binding GcxEditor.HasDocument}"
                                 ToolTip.Tip="{Binding MapEditor.SpawnPositionText}">

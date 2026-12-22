@@ -277,7 +277,7 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
     {
         OutlineLayer? layer = mode switch
         {
-            EditorMode.Layout => OutlineLayer.Placements,
+            EditorMode.Scene => OutlineLayer.Placements,
             EditorMode.Collision => OutlineLayer.Collision,
             EditorMode.Lighting => OutlineLayer.Lights,
             EditorMode.Navigation => OutlineLayer.Navigation,

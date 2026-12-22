@@ -227,9 +227,9 @@ public partial class MainWindow
                 return;
             }
 
-            if (!_viewModel.MapEditor.IsLayoutMode)
+            if (!_viewModel.MapEditor.IsSceneMode)
             {
-                _viewModel.Mode = EditorMode.Layout;
+                _viewModel.Mode = EditorMode.Scene;
             }
             var command = new InsertCommandDialogViewModel();
             command.ConfigureNewPutObject(
