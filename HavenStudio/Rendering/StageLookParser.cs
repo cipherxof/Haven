@@ -88,9 +88,10 @@ public static class StageLookParser
         if (command.ReadNumbers(Name("hemispherelight_rot"), 2) is { } turn)
         {
             var (x, y) = (MathHelper.DegreesToRadians(turn[0]), MathHelper.DegreesToRadians(turn[1]));
+            // Down by the first angle, then around by the second. With 90 0 it goes straight down.
             light = light with
             {
-                Direction = new Vector3(MathF.Sin(y), -MathF.Cos(y) * MathF.Sin(x), MathF.Cos(y) * MathF.Cos(x))
+                Direction = new Vector3(MathF.Cos(x) * MathF.Sin(y), -MathF.Sin(x), MathF.Cos(x) * MathF.Cos(y))
             };
         }
         return light with

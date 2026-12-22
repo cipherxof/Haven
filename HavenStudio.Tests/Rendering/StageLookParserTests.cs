@@ -65,6 +65,21 @@ public sealed class StageLookParserTests
     }
 
     [Fact]
+    public void Light_of_the_surroundings_goes_down_and_then_around()
+    {
+        // n005a. The light has the direction of the sun there.
+        var look = StageLookParser.Parse(
+            ScriptText.Commands("""
+                command [71e7d6] \
+                    -dir 241 -939 -241 \
+                    -hemispherelight_rot 70 135
+                """),
+            null);
+
+        Assert.True((look.Hemisphere.Direction - look.Sun.Direction).Length < 0.01f, look.Hemisphere.Direction.ToString());
+    }
+
+    [Fact]
     public void Fog_can_also_be_set_by_the_command_that_most_stages_use()
     {
         var look = StageLookParser.Parse(
