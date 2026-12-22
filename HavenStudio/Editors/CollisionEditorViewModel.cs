@@ -558,13 +558,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
 
     public void FocusOnBlock(CollisionBlockViewModel block) => _sceneController.FocusOnBlock(block);
 
-    public void FocusOnPrim(CollisionPrimViewModel prim)
-    {
-        if (prim.ParentBlock != null)
-        {
-            _sceneController.FocusOnBlock(prim.ParentBlock);
-        }
-    }
+    public void FocusOnPrim(CollisionPrimViewModel prim, CollisionGeoPrimViewModel? geoPrim = null) =>
+        _sceneController.FocusOnPrim(prim, geoPrim);
 
     public void FocusOnEffect(CollisionEffectViewModel effect) => _sceneController.FocusOnEffect(effect);
 

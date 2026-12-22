@@ -29,6 +29,8 @@ public interface ICollisionPainter
 public sealed class CollisionSceneController
 {
     private const float EffectFocusRadius = 1500.0f;
+    // A polygon can be so small that nothing around it would show where it is.
+    private const float MinimumPrimFocusRadius = 750f;
 
     private static readonly Vector3 DefaultBlockColor = new(0.65f, 0.65f, 0.65f);
     // No kind of collision is white, so lightening a surface cannot be mistaken for another kind.
@@ -500,6 +502,38 @@ public sealed class CollisionSceneController
         {
             FocusOnModel(model);
         }
+    }
+
+    /// <summary>Frames a polygon, or the whole primitive when no polygon of it is named.</summary>
+    public void FocusOnPrim(CollisionPrimViewModel prim, CollisionGeoPrimViewModel? geoPrim = null)
+    {
+        if (prim.ParentBlock is not { } block || !_blockModels.TryGetValue(block, out var model))
+        {
+            return;
+        }
+
+        var triangles = geoPrim != null
+            ? _geoPrimTriangleLookup.GetValueOrDefault(geoPrim)
+            : _primTriangleLookup.GetValueOrDefault(prim);
+        if (triangles is not { Length: > 0 })
+        {
+            // Fields and references draw nothing of their own.
+            FocusOnModel(model);
+            return;
+        }
+
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        foreach (var vertex in triangles.SelectMany(triangle => model.Indices.Skip(triangle * 3).Take(3)))
+        {
+            var position = new Vector3(
+                model.Positions[vertex * 3], model.Positions[vertex * 3 + 1], model.Positions[vertex * 3 + 2]);
+            min = Vector3.ComponentMin(min, position);
+            max = Vector3.ComponentMax(max, position);
+        }
+        var center = (min + max) * 0.5f;
+        var margin = new Vector3(MinimumPrimFocusRadius);
+        FocusOnBounds(Vector3.ComponentMin(min, center - margin), Vector3.ComponentMax(max, center + margin));
     }
 
     public void FocusOnEffect(CollisionEffectViewModel effect)

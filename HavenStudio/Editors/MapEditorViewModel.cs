@@ -1655,7 +1655,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 _collisionEditor.FocusOnBlock(block.Block);
                 break;
             case PrimEntity prim:
-                _collisionEditor.FocusOnPrim(prim.Prim);
+                _collisionEditor.FocusOnPrim(prim.Prim, prim.GeoPrim);
                 break;
             case EffectEntity effect:
                 _collisionEditor.FocusOnEffect(effect.Effect);
