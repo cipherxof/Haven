@@ -63,27 +63,82 @@ public sealed class CollisionSceneController
         ClearLookups();
         _sceneHost.ViewportControl.SetRenderMode(Avalonia3DControl.Materials.RenderMode.Fill);
 
+        var blockModels = BuildBlockModels(geom, blocks);
+        var effectModels = new List<Model3D>();
+        foreach (var effectView in TreeTraversal.Flatten(effects, effect => effect.Children))
+        {
+            var model = CreateEffectMarker(effectView);
+            effectModels.Add(model);
+            _effectModelLookup[model] = effectView;
+            _effectModels[effectView] = model;
+        }
+
+        _sceneHost.ReplaceLayer(SceneLayer.Collision, blockModels);
+        _sceneHost.ReplaceLayer(SceneLayer.Effects, effectModels);
+        var grid = GeomSceneBuilder.BuildGridModel(geom);
+        _sceneHost.ReplaceLayer(SceneLayer.Grid, grid == null ? Array.Empty<Model3D>() : new[] { grid });
+        UpdateEffectVisibility();
+        FocusCamera(blockModels);
+    }
+
+    /// <summary>Shows blocks that were added to a document that is already visible.</summary>
+    public void AddBlocks(GeomFile geom, IReadOnlyList<CollisionBlockViewModel> blocks)
+    {
+        ArgumentNullException.ThrowIfNull(geom);
+        ArgumentNullException.ThrowIfNull(blocks);
+        _sceneHost.ReplaceLayer(
+            SceneLayer.Collision,
+            [.. _sceneHost.GetLayerModels(SceneLayer.Collision), .. BuildBlockModels(geom, blocks)]);
+    }
+
+    public void RemoveBlocks(IReadOnlyList<CollisionBlockViewModel> blocks)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+        var removed = new HashSet<Model3D>();
+        foreach (var block in blocks)
+        {
+            if (!_blockModels.Remove(block, out var model))
+            {
+                continue;
+            }
+            removed.Add(model);
+            _blockModelLookup.Remove(model);
+            _trianglePrimLookup.Remove(model);
+            if (_triangleGeoPrimLookup.Remove(model, out var geoPrims))
+            {
+                foreach (var geoPrim in geoPrims.OfType<CollisionGeoPrimViewModel>())
+                {
+                    _geoPrimTriangleLookup.Remove(geoPrim);
+                }
+            }
+            _unfilteredIndices.Remove(model);
+            _unfilteredTrianglePrimLookup.Remove(model);
+            _unfilteredTrianglePolyLookup.Remove(model);
+            foreach (var prim in block.Prims)
+            {
+                _primTriangleLookup.Remove(prim);
+            }
+        }
+        _sceneHost.ReplaceLayer(
+            SceneLayer.Collision,
+            _sceneHost.GetLayerModels(SceneLayer.Collision).Where(model => !removed.Contains(model)).ToArray());
+    }
+
+    private List<Model3D> BuildBlockModels(GeomFile geom, IReadOnlyList<CollisionBlockViewModel> blocks)
+    {
+        var views = blocks.ToDictionary(view => view.Block);
         var blockModels = GeomSceneBuilder.BuildBlockModels(
             geom,
             out var modelToBlock,
             out _,
             out var trianglePrimIndex,
-            out var trianglePolyIndex);
+            out var trianglePolyIndex,
+            blocks.Select(view => view.Block).ToArray());
 
         foreach (var model in blockModels)
         {
             model.Color = DefaultBlockColor;
-            if (!modelToBlock.TryGetValue(model, out var block))
-            {
-                continue;
-            }
-
-            var blockView = blocks.FirstOrDefault(candidate => ReferenceEquals(candidate.Block, block));
-            if (blockView == null)
-            {
-                continue;
-            }
-
+            var blockView = views[modelToBlock[model]];
             _blockModelLookup[model] = blockView;
             _blockModels[blockView] = model;
             model.Visible = blockView.IsVisible;
@@ -104,22 +159,7 @@ public sealed class CollisionSceneController
                 ApplyAttributeFilter(model);
             }
         }
-
-        var effectModels = new List<Model3D>();
-        foreach (var effectView in TreeTraversal.Flatten(effects, effect => effect.Children))
-        {
-            var model = CreateEffectMarker(effectView);
-            effectModels.Add(model);
-            _effectModelLookup[model] = effectView;
-            _effectModels[effectView] = model;
-        }
-
-        _sceneHost.ReplaceLayer(SceneLayer.Collision, blockModels);
-        _sceneHost.ReplaceLayer(SceneLayer.Effects, effectModels);
-        var grid = GeomSceneBuilder.BuildGridModel(geom);
-        _sceneHost.ReplaceLayer(SceneLayer.Grid, grid == null ? Array.Empty<Model3D>() : new[] { grid });
-        UpdateEffectVisibility();
-        FocusCamera(blockModels);
+        return blockModels;
     }
 
     public void Clear()

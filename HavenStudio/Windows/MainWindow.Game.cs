@@ -211,14 +211,15 @@ public partial class MainWindow
         await RunWithGameAsync(async token =>
         {
             var import = card.Prefab.IsShared ? null : await PrepareImportAsync(card, target, token);
+            var collision = await PrepareCollisionAsync(card, token);
             if (import?.Changes.Count > 0)
             {
                 if (!await MessageDialog.ConfirmAsync(
                         this,
                         $"Copy {card.Title} to {_viewModel.StageName}?",
-                        DescribeImport(card, import),
+                        DescribeImport(card, import, collision),
                         place ? "Copy and place" : "Copy",
-                        import.Warnings.Count > 0 ? MessageType.Warning : MessageType.Info))
+                        import.Warnings.Count > 0 || collision.Warning != null ? MessageType.Warning : MessageType.Info))
                 {
                     return;
                 }
@@ -228,21 +229,58 @@ public partial class MainWindow
             }
             if (!place)
             {
-                map.ReportAddObjectStatus(import switch
+                var status = import switch
                 {
                     null => $"{card.Title} is in every stage, so this one needs no copy.",
                     { Changes.Count: > 0 } => $"{card.Title} is now part of this stage.",
                     _ => $"{card.Title} is already part of this stage."
-                });
+                };
+                if (collision.Mesh?.Missing is { } mesh)
+                {
+                    map.AddCollisionMesh(mesh, card.Title);
+                    status += " Its collision mesh was added too. Save the map to keep it.";
+                }
+                map.ReportAddObjectStatus(status);
                 return;
             }
 
             if (_viewModel.Prefabs.TargetProcedure is { } procedure &&
-                await map.PlaceModelAsync(card.Prefab.Hash, card.Title, position, procedure, token))
+                await map.PlaceModelAsync(card.Prefab.Hash, card.Title, position, procedure, collision.Mesh, token))
             {
-                _viewModel.Prefabs.Status = $"{card.Title} is in {procedure}.";
+                _viewModel.Prefabs.Status = collision.Mesh == null
+                    ? $"{card.Title} is in {procedure}."
+                    : $"{card.Title} is in {procedure}, with collision.";
+                if (collision.Warning != null)
+                {
+                    map.ReportAddObjectStatus(collision.Warning);
+                }
             }
         });
+    }
+
+    /// <param name="Mesh">Null when the object gets no collision.</param>
+    /// <param name="Source">The stage that a missing mesh was read from.</param>
+    /// <param name="Warning">Why a model that has a collision mesh is placed without it.</param>
+    private sealed record CollisionImport(PlacedCollision? Mesh = null, GameStage? Source = null, string? Warning = null);
+
+    private async Task<CollisionImport> PrepareCollisionAsync(PrefabCard card, CancellationToken token)
+    {
+        if (!_viewModel.Prefabs.WithCollision || card.Prefab.Mesh is not { } mesh)
+        {
+            return new CollisionImport();
+        }
+        switch (_viewModel.MapEditor.HasCollisionMesh(mesh.Hash))
+        {
+            case null:
+                return new CollisionImport(
+                    Warning: $"This stage has no GEOM open, so {card.Title} comes without its collision.");
+            case true:
+                return new CollisionImport(new PlacedCollision(mesh.Hash));
+        }
+        return await _viewModel.Library.ReadMeshAsync(mesh, Extensions.EndianBinaryReader.DefaultEndianness, token) is { } copy
+            ? new CollisionImport(new PlacedCollision(mesh.Hash, copy.Mesh), copy.Stage)
+            : new CollisionImport(
+                Warning: $"The collision mesh of {card.Title} could not be read, so it comes without collision.");
     }
 
     private async Task<ModelImport> PrepareImportAsync(PrefabCard card, IWorkspaceCatalog target, CancellationToken token)
@@ -264,7 +302,7 @@ public partial class MainWindow
         }
     }
 
-    private string DescribeImport(PrefabCard card, ModelImport import)
+    private string DescribeImport(PrefabCard card, ModelImport import, CollisionImport collision)
     {
         var textures = import.TextureCount switch
         {
@@ -274,9 +312,16 @@ public partial class MainWindow
         };
         var text = $"The model comes from {card.Source.Stage.Name} {textures} ({FileSize.Format(import.AddedBytes)}). " +
                    $"This changes {string.Join(", ", import.FileNames)} right away.";
-        if (import.Warnings.Count > 0)
+        if (collision.Mesh is { } mesh)
         {
-            text += "\n\n" + string.Join("\n", import.Warnings.Distinct());
+            text += collision.Source is { } source
+                ? $"\n\nIts collision mesh (0x{mesh.Hash:X6}) comes from {source.Name}. It is written when you save the map."
+                : $"\n\nIts collision mesh (0x{mesh.Hash:X6}) is already in this stage.";
+        }
+        var warnings = import.Warnings.Append(collision.Warning).OfType<string>().Distinct().ToArray();
+        if (warnings.Length > 0)
+        {
+            text += "\n\n" + string.Join("\n", warnings);
         }
         return IsGameStage
             ? text + "\n\nThe original files are kept. File > Restore original files brings them back."

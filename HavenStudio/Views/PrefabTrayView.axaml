@@ -8,9 +8,10 @@
         <Grid RowDefinitions="Auto,*">
             <Grid Margin="12,9,8,7" ColumnSpacing="9">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" MinWidth="84" MaxWidth="190"/>
+                    <ColumnDefinition Width="*" MinWidth="84" MaxWidth="190"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="1.5*"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
@@ -29,7 +30,7 @@
                 </StackPanel>
                 <Panel Grid.Column="2" VerticalAlignment="Center">
                     <TextBlock Classes="muted" TextTrimming="CharacterEllipsis" IsVisible="{Binding !HasStatus}"
-                               Text="Drag a model into the view" ToolTip.Tip="Or double-click it to place it where you clicked last, or in the middle of the view"/>
+                               Text="Drag into the view" ToolTip.Tip="Or double-click it to place it where you clicked last, or in the middle of the view"/>
                     <Button Theme="{StaticResource QuietButtonTheme}" Padding="8,6" HorizontalAlignment="Left" IsVisible="{Binding HasStatus}"
                             ToolTip.Tip="Show it in the script" Click="OnShowInScript">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
@@ -38,7 +39,14 @@
                         </Grid>
                     </Button>
                 </Panel>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="7" ToolTip.Tip="The script that gets the new object">
+                <ToggleButton Grid.Column="3" Theme="{StaticResource ChipTheme}" IsChecked="{Binding WithCollision}"
+                              ToolTip.Tip="Give new objects the collision mesh of their model, if it has one. A mesh that this stage lacks is copied to it.">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <LucideIcon Kind="Pyramid" Size="16"/>
+                        <TextBlock Classes="wide" VerticalAlignment="Center" Text="Collision"/>
+                    </StackPanel>
+                </ToggleButton>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="7" ToolTip.Tip="The script that gets the new object">
                     <TextBlock Classes="label wide" VerticalAlignment="Center" Text="Add to"/>
                     <ComboBox Width="156" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}">
                         <ComboBox.ItemTemplate>
@@ -46,9 +54,9 @@
                         </ComboBox.ItemTemplate>
                     </ComboBox>
                 </StackPanel>
-                <Button Grid.Column="4" Content="Place" IsEnabled="{Binding HasSelection}" Click="OnPlace"
+                <Button Grid.Column="5" Content="Place" IsEnabled="{Binding HasSelection}" Click="OnPlace"
                         ToolTip.Tip="Places the model where you clicked last, or in the middle of the view"/>
-                <Button Grid.Column="5" Theme="{StaticResource QuietButtonTheme}" Click="OnClose" ToolTip.Tip="Close (Ctrl+P)"><LucideIcon Kind="X" Size="16"/></Button>
+                <Button Grid.Column="6" Theme="{StaticResource QuietButtonTheme}" Click="OnClose" ToolTip.Tip="Close (Ctrl+P)"><LucideIcon Kind="X" Size="16"/></Button>
             </Grid>
 
             <ListBox x:Name="List" Grid.Row="1" Padding="8,0,8,4"
@@ -86,6 +94,10 @@
                             <Border Width="20" Height="20" CornerRadius="10" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Top"
                                     Background="{DynamicResource FloatingBackgroundBrush}" IsVisible="{Binding IsAvailable}" IsHitTestVisible="False">
                                 <LucideIcon Kind="Check" Size="13" Foreground="{DynamicResource PlacementsBrush}"/>
+                            </Border>
+                            <Border Width="20" Height="20" CornerRadius="10" Margin="5" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    Background="{DynamicResource FloatingBackgroundBrush}" IsVisible="{Binding HasCollision}" IsHitTestVisible="False">
+                                <LucideIcon Kind="Pyramid" Size="13" Foreground="{DynamicResource CollisionBrush}"/>
                             </Border>
                             <TextBlock Grid.Row="1" Margin="2,5,2,0" TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
                             <TextBlock Grid.Row="2" Margin="2,1,2,0" Classes="muted" FontSize="12.5" TextTrimming="CharacterEllipsis" Text="{Binding Detail}"/>

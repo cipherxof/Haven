@@ -226,6 +226,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             GcxEditor.SetSharedModels(Library.Prefabs
                 .Where(prefab => prefab.IsShared)
                 .ToDictionary(prefab => prefab.Hash, prefab => prefab.Title));
+            MapEditor.SetCollisionMeshNames(GameMesh.GetNames(Library.Prefabs));
         }
     }
 

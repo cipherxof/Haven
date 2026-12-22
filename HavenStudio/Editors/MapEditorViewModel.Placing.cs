@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -8,11 +9,16 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia3DControl;
 using HavenStudio.Editors.GcxEditing;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
 using HavenStudio.Utils;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Editors;
+
+/// <summary>The collision mesh of a new object.</summary>
+/// <param name="Missing">The mesh itself when the stage does not have it yet.</param>
+public sealed record PlacedCollision(uint Hash, GeoReferenceMesh? Missing = null);
 
 /// <summary>Where new objects go, and adding them to the script.</summary>
 public sealed partial class MapEditorViewModel
@@ -23,6 +29,7 @@ public sealed partial class MapEditorViewModel
 
     private Vector3? _spawnPosition;
     private PlacedModelReference? _lastPlaced;
+    private IReadOnlyDictionary<uint, string> _collisionMeshNames = new Dictionary<uint, string>();
 
     /// <summary>Where new things appear: where the user clicked last, or in the middle of the view.</summary>
     public Vector3 SpawnPosition
@@ -66,16 +73,22 @@ public sealed partial class MapEditorViewModel
         string title,
         Vector3 position,
         string procedure,
+        PlacedCollision? collision = null,
         CancellationToken cancellationToken = default)
     {
         PlacementEntity? added = null;
+        var mesh = collision?.Missing;
         try
         {
             await _gcxEditor.ApplyTextAsync(cancellationToken);
             var before = _gcxEditor.CopyDocument();
             var placement = await _gcxEditor.AddObjectAsync(
-                GcxCommandBuilder.BuildPlacement(modelHash, position), procedure, cancellationToken);
+                GcxCommandBuilder.BuildPlacement(modelHash, position, collision?.Hash), procedure, cancellationToken);
             var after = _gcxEditor.CopyDocument();
+            if (mesh != null)
+            {
+                _collisionEditor.AddReferenceMesh(mesh);
+            }
             _lastPlaced = placement;
             if (placement != null && _placements.TryGetValue(placement, out added))
             {
@@ -90,8 +103,22 @@ public sealed partial class MapEditorViewModel
             }
             _history.RecordApplied(
                 $"place {title}",
-                () => _gcxEditor.RestoreDocument(after, before),
-                () => _gcxEditor.RestoreDocument(before, after));
+                () =>
+                {
+                    _gcxEditor.RestoreDocument(after, before);
+                    if (mesh != null)
+                    {
+                        _collisionEditor.RemoveReferenceMesh(mesh);
+                    }
+                },
+                () =>
+                {
+                    _gcxEditor.RestoreDocument(before, after);
+                    if (mesh != null)
+                    {
+                        _collisionEditor.AddReferenceMesh(mesh);
+                    }
+                });
         }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException)
         {
@@ -101,6 +128,31 @@ public sealed partial class MapEditorViewModel
         OnPropertyChanged(nameof(HasAddObjectStatus));
         NotifyNoticeChanged();
         return added != null;
+    }
+
+    /// <summary>Whether objects of this stage can use a collision mesh. Null when the stage has no collision at all.</summary>
+    public bool? HasCollisionMesh(uint hash) =>
+        _collisionEditor.GeomFile?.GeomRefs.Any(reference => reference.Hash == hash);
+
+    /// <summary>Adds a collision mesh to the stage without placing anything.</summary>
+    public void AddCollisionMesh(GeoReferenceMesh mesh, string title)
+    {
+        _collisionEditor.AddReferenceMesh(mesh);
+        _history.RecordApplied(
+            $"add collision of {title}",
+            () => _collisionEditor.RemoveReferenceMesh(mesh),
+            () => _collisionEditor.AddReferenceMesh(mesh));
+    }
+
+    /// <summary>The models that collision meshes belong to, because the names of the meshes are not known.</summary>
+    public void SetCollisionMeshNames(IReadOnlyDictionary<uint, string> names)
+    {
+        if (names.Count != _collisionMeshNames.Count ||
+            names.Any(name => _collisionMeshNames.GetValueOrDefault(name.Key) != name.Value))
+        {
+            _collisionMeshNames = names;
+            RefreshPlacements();
+        }
     }
 
     /// <summary>Finds the command of the object placed last in the script text.</summary>

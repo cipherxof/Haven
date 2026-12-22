@@ -7,8 +7,11 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Extensions;
 using HavenStudio.Formats;
+using HavenStudio.Formats.Gcx;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Services.Workspace;
 using Serilog;
 
@@ -19,35 +22,48 @@ namespace HavenStudio.Services.Game;
 /// <param name="IsShared">The game keeps its files loaded, so every other stage can use them.</param>
 public sealed record GameStage(string Name, string Folder, string Location, bool IsShared = false);
 
+/// <summary>How often a script places a model with a collision mesh.</summary>
+public sealed record PlacedMesh(uint Model, uint Mesh, int Count);
+
+/// <summary>A file of the game. The lists are null for other kinds of files, and until the file is read.</summary>
 /// <param name="Path">Relative to the game folder.</param>
-/// <param name="Entries">The files inside a DAR or QAR. Null for other files and for archives that are not read yet.</param>
+/// <param name="Entries">The files inside a DAR or QAR.</param>
+/// <param name="Meshes">The collision meshes in a GEOM that objects can use.</param>
+/// <param name="PlacedMeshes">The models that a script places with a collision mesh.</param>
 public sealed record GameFile(
     string Path,
     long Length,
     long Modified,
-    IReadOnlyList<ArchiveDirectoryEntry>? Entries = null);
+    IReadOnlyList<ArchiveDirectoryEntry>? Entries = null,
+    IReadOnlyList<uint>? Meshes = null,
+    IReadOnlyList<PlacedMesh>? PlacedMeshes = null)
+{
+    internal bool IsRead => Entries != null || Meshes != null || PlacedMeshes != null;
+}
 
 /// <summary>
-/// The names of all files of a game, including those inside archives. Listing the archives takes a while, so the
-/// result is stored and only archives that changed are read again.
+/// The names of all files of a game, including those inside archives, and what connects models with their collision.
+/// Reading this takes a while, so the result is stored and only files that changed are read again.
 /// </summary>
 public sealed class GameIndex
 {
     private const int MaximumDepth = 16;
-    private const int ArchiveReaders = 4;
+    private const int Readers = 4;
 
     private static readonly ILogger Log = Serilog.Log.ForContext<GameIndex>();
 
     private const string ManifestName = "data.cnf";
     private const string ScriptExtension = ".gcx";
+    private const string CollisionExtension = ".geom";
     private const string ArchiveExtension = ".dar";
     /// <summary>The section of a manifest with files that stay loaded in every stage.</summary>
     private const string SharedSection = ".resident";
 
     private static readonly HashSet<string> StageExtensions =
-        new(StringComparer.OrdinalIgnoreCase) { ".geom", ".qar", ".dar" };
+        new(StringComparer.OrdinalIgnoreCase) { CollisionExtension, ".qar", ".dar" };
 
     private readonly IReadOnlySet<string> _sharedFolders;
+    private readonly Dictionary<string, GameStage> _stagesByFolder;
 
     /// <param name="sharedFolders">Folders of shared stages, relative to the game folder.</param>
     private GameIndex(string root, IReadOnlyList<GameFile> files, IReadOnlySet<string> sharedFolders)
@@ -56,6 +72,7 @@ public sealed class GameIndex
         Files = files;
         _sharedFolders = sharedFolders;
         Stages = FindStages(root, files, sharedFolders);
+        _stagesByFolder = Stages.ToDictionary(stage => stage.Folder, StringComparer.Ordinal);
         SharedStage = Stages.Where(stage => stage.IsShared).MaxBy(GetArchiveSize);
     }
 
@@ -72,7 +89,20 @@ public sealed class GameIndex
         name.StartsWith("stage", StringComparison.OrdinalIgnoreCase) &&
         name.EndsWith(".dat", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Lists the files of the game folder without looking into archives.</summary>
+    /// <summary>The stage that a file or folder belongs to.</summary>
+    public GameStage? FindStage(string path)
+    {
+        for (var folder = path; folder?.Length >= Root.Length; folder = Path.GetDirectoryName(folder))
+        {
+            if (_stagesByFolder.TryGetValue(folder, out var stage))
+            {
+                return stage;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Lists the files of the game folder without looking into them.</summary>
     public static GameIndex Scan(string root, CancellationToken cancellationToken = default)
     {
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
@@ -93,22 +123,23 @@ public sealed class GameIndex
         return new GameIndex(root, files, FindSharedFolders(root, files, cancellationToken));
     }
 
-    /// <summary>Lists the archives, taking those that did not change from an earlier index.</summary>
-    public GameIndex ReadArchives(
+    /// <summary>Reads archives, scripts and GEOMs, taking those that did not change from an earlier index.</summary>
+    public GameIndex ReadContents(
         GameIndex? earlier,
         Endianness endianness,
+        bool isMgs3 = false,
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
     {
         var known = (earlier?.Files ?? [])
-            .Where(file => file.Entries != null)
+            .Where(file => file.IsRead)
             .ToDictionary(file => file.Path, StringComparer.Ordinal);
         var files = Files.ToArray();
         var pending = new List<int>();
         for (var index = 0; index < files.Length; index++)
         {
             var file = files[index];
-            if (!ArchiveDirectory.IsArchive(Path.GetExtension(file.Path)))
+            if (!HasContents(file.Path))
             {
                 continue;
             }
@@ -126,10 +157,10 @@ public sealed class GameIndex
         var done = 0;
         Parallel.ForEach(
             pending,
-            new ParallelOptions { MaxDegreeOfParallelism = ArchiveReaders, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = Readers, CancellationToken = cancellationToken },
             index =>
             {
-                files[index] = files[index] with { Entries = ReadArchive(stageFiles, files[index].Path, endianness) };
+                files[index] = Read(stageFiles, files[index], endianness, isMgs3, cancellationToken);
                 progress?.Report((double)Interlocked.Increment(ref done) / pending.Count);
             });
         return new GameIndex(Root, files, _sharedFolders);
@@ -177,6 +208,67 @@ public sealed class GameIndex
 
     private static bool IsManifest(string path) =>
         Path.GetFileName(path).Equals(ManifestName, StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasContents(string path) =>
+        ArchiveDirectory.IsArchive(Path.GetExtension(path)) || HasExtension(path, CollisionExtension) || HasExtension(path, ScriptExtension);
+
+    private static bool HasExtension(string path, string extension) =>
+        path.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+
+    private GameFile Read(
+        StageFiles stageFiles,
+        GameFile file,
+        Endianness endianness,
+        bool isMgs3,
+        CancellationToken cancellationToken)
+    {
+        if (HasExtension(file.Path, CollisionExtension))
+        {
+            return file with { Meshes = ReadMeshes(stageFiles, file.Path, endianness) };
+        }
+        return HasExtension(file.Path, ScriptExtension)
+            ? file with { PlacedMeshes = ReadPlacedMeshes(stageFiles, file.Path, isMgs3, cancellationToken) }
+            : file with { Entries = ReadArchive(stageFiles, file.Path, endianness) };
+    }
+
+    private IReadOnlyList<uint> ReadMeshes(StageFiles stageFiles, string relativePath, Endianness endianness)
+    {
+        try
+        {
+            using var stream = stageFiles.OpenRead(Path.Combine(Root, relativePath));
+            return GeomFile.ReadReferenceHashes(stream, endianness);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
+        {
+            Log.Warning(exception, "Failed to list the collision meshes of {GeomPath}", relativePath);
+            return [];
+        }
+    }
+
+    private IReadOnlyList<PlacedMesh> ReadPlacedMeshes(
+        StageFiles stageFiles,
+        string relativePath,
+        bool isMgs3,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var stream = stageFiles.OpenRead(Path.Combine(Root, relativePath));
+            return new GcxModelReferenceScanner()
+                .Scan(GcxFile.Read(stream), geometry: null, isMgs3, cancellationToken)
+                .PlacedModels
+                .Where(placed => placed.ModelHash != 0 && placed.CollisionReferenceHash is > 0)
+                .CountBy(placed => (placed.ModelHash, placed.CollisionReferenceHash!.Value))
+                .Select(group => new PlacedMesh(group.Key.ModelHash, group.Key.Value, group.Value))
+                .ToArray();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Scripts of other games can differ in many ways. The names of the models still help then.
+            Log.Warning(exception, "Failed to read the placed models of {ScriptPath}", relativePath);
+            return [];
+        }
+    }
 
     private IReadOnlyList<ArchiveDirectoryEntry> ReadArchive(StageFiles stageFiles, string relativePath, Endianness endianness)
     {
@@ -227,7 +319,7 @@ public sealed class GameIndex
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Without it the archives are listed again next time.
+            // Without it everything is read again next time.
             Log.Warning(exception, "Failed to save the game index");
         }
     }

@@ -1,5 +1,6 @@
 using HavenStudio.Editors;
 using HavenStudio.Extensions;
+using HavenStudio.Formats.Gcl;
 using HavenStudio.Services.Game;
 using HavenStudio.Tests.TestSupport;
 using static HavenStudio.Tests.TestSupport.GameFixtures;
@@ -36,19 +37,63 @@ public sealed class GameLibraryTests
         using var temp = new TempDirectory();
         WriteGame(temp);
         var root = temp.GetPath("game");
-        var first = GameIndex.Scan(root).ReadArchives(null, Endianness.Big);
+        var first = GameIndex.Scan(root).ReadContents(null, Endianness.Big);
         first.Save(temp.GetPath("index/game.json.gz"));
         var archive = temp.GetPath("game/o/stage/n002a/cache.dar");
         File.WriteAllBytes(archive, Dar(("barrel.mdn", [1, 2, 3])));
 
         var stored = GameIndex.Load(root, temp.GetPath("index/game.json.gz"));
         var steps = new List<double>();
-        var second = GameIndex.Scan(root).ReadArchives(stored, Endianness.Big, new Progress(steps));
+        var second = GameIndex.Scan(root).ReadContents(stored, Endianness.Big, progress: new Progress(steps));
 
         Assert.Equal([1.0], steps);
         Assert.Contains(GamePrefab.FindAll(second), prefab => prefab.Title == "barrel");
         await Task.CompletedTask;
     }
+
+    [Fact]
+    public async Task Models_find_their_collision_by_script_or_by_name()
+    {
+        using var temp = new TempDirectory();
+        var tree = CollisionMeshName.GetCandidates("tree").First();
+        var car = CollisionMeshName.GetCandidates("car_sk").ElementAt(1);
+        var models = Dar(("tree.mdn", [1]), ("car_sk.mdn", [1]), ("crate.mdn", [1]), ("plain.mdn", [1]));
+        WriteStage(temp, "game/n001a",
+            ("cache.dar", models), ("n001a.geom", GeomFixtures.Build(Endianness.Big, tree, car, 0x333333)),
+            ("scenerio.gcx", Script(("crate", 0x333333), ("crate", 0x333333), ("crate", tree), ("car_sk", 0x999999))));
+        // The other stage has a mesh that would fit a model by its name, but not the model.
+        WriteStage(temp, "game/n002a",
+            ("cache.dar", Dar(("crate.mdn", [1]))),
+            ("n002a.geom", GeomFixtures.Build(Endianness.Big, CollisionMeshName.GetCandidates("plain").First(), 0x333333)));
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        using var tray = new PrefabTrayViewModel(library, new ModelThumbnails(temp.GetPath("thumbnails")));
+
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+
+        Assert.Equal(
+            [("car_sk", car), ("crate", 0x333333u), ("plain", 0u), ("tree", tree)],
+            library.Prefabs.Select(prefab => (prefab.Title, prefab.Mesh?.Hash ?? 0)));
+        var crate = library.Prefabs.Single(prefab => prefab.Title == "crate");
+        Assert.Equal(["n001a", "n002a"], crate.Mesh!.Sources.Select(source => source.Stage.Name));
+        Assert.Equal("tree", GameMesh.GetNames(library.Prefabs)[tree]);
+
+        // The first stage no longer has the mesh in one piece.
+        File.WriteAllBytes(temp.GetPath("game/n001a/n001a.geom"), [1]);
+        var copy = await library.ReadMeshAsync(crate.Mesh, Endianness.Big);
+        Assert.Equal((0x333333u, "n002a"), (copy?.Mesh.Hash, copy?.Stage.Name));
+        File.Delete(temp.GetPath("game/n002a/n002a.geom"));
+        Assert.Null(await library.ReadMeshAsync(crate.Mesh, Endianness.Big));
+
+        tray.Filter = "crate";
+        Assert.True(Assert.Single(tray.Cards).HasCollision);
+        Assert.Contains("Collision mesh 0x333333", tray.Cards[0].ToolTip);
+        tray.Filter = "plain";
+        Assert.False(Assert.Single(tray.Cards).HasCollision);
+    }
+
+    private static byte[] Script(params (string Model, uint Mesh)[] placed) => GclCompiler.Compile(new GclSource(
+        "#gcl mgo2\n\nmain {\n" + string.Concat(placed.Select(item =>
+            $"    chara [07a516/NewPutObject] [afb954] -model [{Hash(item.Model):x6}] -pos 0 0 0 -refcol [{item.Mesh:x6}]\n")) + "}\n", string.Empty, [])).Container.Build();
 
     [Fact]
     public async Task Reading_the_same_game_again_keeps_the_lists_and_the_originals()

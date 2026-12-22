@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using HavenStudio.Editors;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Gcl;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Mdn;
 using HavenStudio.Rendering;
 using HavenStudio.Services.Workspace;
@@ -75,6 +76,60 @@ public sealed class PlacingTests
         Assert.Contains("error", map.Notice);
     });
 
+    [Fact]
+    public void A_missing_collision_mesh_is_added_with_the_model_and_removed_by_undo() => Run(async (map, gcx, collision) =>
+    {
+        const uint hash = 0x333333;
+        var endianness = EndianBinaryReader.DefaultEndianness;
+        var geometry = collision.GeomFile!;
+        var before = GeomFixtures.Save(geometry, endianness);
+        var blocks = collision.Blocks.Count;
+        Assert.False(map.HasCollisionMesh(hash));
+        using var source = new MemoryStream(GeomFixtures.Build(endianness, hash));
+        var mesh = GeomFile.ReadReferenceMesh(source, endianness, hash)!;
+        map.SetCollisionMeshNames(new Dictionary<uint, string> { [hash] = "crate" });
+
+        Assert.True(await Pump(map.PlaceModelAsync(
+            GameFixtures.Hash("crate"), "crate", Vector3.Zero, "proc1", new PlacedCollision(hash, mesh))));
+
+        var placed = Assert.IsType<PlacementEntity>(map.SelectedEntity);
+        Assert.Equal(hash, placed.Placement.CollisionReferenceHash);
+        Assert.Equal("crate  (0x333333)", placed.SelectedGeoReference?.DisplayName);
+        Assert.True(map.HasCollisionMesh(hash));
+        Assert.Contains("stage.geom", map.UnsavedDocuments);
+        Assert.Equal(blocks + 2, collision.Blocks.Count);
+        Assert.Equal(geometry.GeomBlocks, collision.Blocks.Select(block => block.Block));
+        Assert.Equal(Enumerable.Range(0, blocks + 2), collision.Blocks.Select(block => block.Index));
+        Assert.All(collision.Blocks.Where(block => mesh.Blocks.Contains(block.Block)), block => Assert.True(collision.HasBlockMesh(block)));
+
+        map.Undo();
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.False(map.HasCollisionMesh(hash));
+        Assert.Equal(blocks, collision.Blocks.Count);
+        Assert.Equal(before, GeomFixtures.Save(geometry, endianness));
+    });
+
+    [Fact]
+    public void A_collision_mesh_that_was_there_before_stays_when_the_object_is_undone() => Run(async (map, _) =>
+    {
+        const uint hash = 0x333333;
+        using var source = new MemoryStream(GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, hash));
+        map.AddCollisionMesh(GeomFile.ReadReferenceMesh(source, EndianBinaryReader.DefaultEndianness, hash)!, "crate");
+        Assert.Equal("Undo add collision of crate (Ctrl+Z)", map.UndoToolTip);
+        map.Undo();
+        Assert.False(map.HasCollisionMesh(hash));
+        map.Redo();
+        Assert.True(map.HasCollisionMesh(hash));
+
+        Assert.True(await Pump(map.PlaceModelAsync(
+            GameFixtures.Hash("crate"), "crate", Vector3.One, "proc1", new PlacedCollision(hash))));
+        Assert.Equal(hash, Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement.CollisionReferenceHash);
+        map.Undo();
+
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.True(map.HasCollisionMesh(hash));
+    });
+
     private static async Task<T> Pump<T>(Task<T> task)
     {
         await Pump((Task)task);
@@ -92,7 +147,10 @@ public sealed class PlacingTests
         await task;
     }
 
-    private static void Run(Func<MapEditorViewModel, GcxEditorViewModel, Task> test) => SingleThreadPump.Run(async () =>
+    private static void Run(Func<MapEditorViewModel, GcxEditorViewModel, Task> test) =>
+        Run((map, gcx, _) => test(map, gcx));
+
+    private static void Run(Func<MapEditorViewModel, GcxEditorViewModel, CollisionEditorViewModel, Task> test) => SingleThreadPump.Run(async () =>
     {
         using var temp = new TempDirectory();
         File.WriteAllBytes(temp.GetPath("scenerio.gcx"), GclCompiler.Compile(new GclSource(
@@ -101,15 +159,20 @@ public sealed class PlacingTests
         {
             MdnFile.Write(file, GameFixtures.Square(0x77), EndianBinaryReader.DefaultEndianness);
         }
+        File.WriteAllBytes(
+            temp.GetPath("stage.geom"), GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111, 0x222222));
         var workspace = new WorkspaceCatalog(temp.Path, EndianBinaryReader.DefaultEndianness);
         var snapshot = await workspace.ScanAsync();
 
         var host = new SceneHost();
         using var gcx = new GcxEditorViewModel(host);
-        using var map = new MapEditorViewModel(host, new CollisionEditorViewModel(host), gcx);
+        var collision = new CollisionEditorViewModel(host);
+        using var map = new MapEditorViewModel(host, collision, gcx);
+        collision.SetWorkspace(workspace);
+        await Pump(collision.LoadFromWorkspacePathAsync(snapshot.WithExtension(".geom").Single().Path));
         gcx.SetWorkspace(workspace, snapshot);
         await Pump(gcx.LoadFromWorkspacePathAsync(snapshot.WithExtension(".gcx").Single().Path));
         Assert.True(gcx.HasDocument);
-        await test(map, gcx);
+        await test(map, gcx, collision);
     });
 }

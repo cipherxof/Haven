@@ -750,6 +750,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _navigation.Reset();
         CancelManipulation();
         _history.Clear();
+        // What was said about the last stage does not fit the next one.
+        SetManipulationStatus(string.Empty);
+        ReportAddObjectStatus(string.Empty);
     }
 
     private void OnNavigationChanged()
@@ -1334,6 +1337,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             cancellationToken.ThrowIfCancellationRequested();
             await Task.Run(session.Save, cancellationToken);
         }
+        // A notice that asks for this save is answered now.
+        ReportAddObjectStatus(string.Empty);
     }
 
     private MapEntity? PickEntityAt(Point point, OpenGL3DControl control)
@@ -2027,8 +2032,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
-    private static string ResolveGeoReferenceName(uint hash)
+    private string ResolveGeoReferenceName(uint hash)
     {
+        if (_collisionMeshNames.TryGetValue(hash, out var model))
+        {
+            return model;
+        }
         var resolved = HavenStudio.Utils.DictionaryFile.GetHashString(hash);
         return string.IsNullOrWhiteSpace(resolved) ||
             string.Equals(resolved, hash.ToString("X4"), StringComparison.OrdinalIgnoreCase) ||

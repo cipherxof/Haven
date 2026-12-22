@@ -28,6 +28,7 @@ public sealed record PrefabCard(GamePrefab Prefab, GamePrefabSource Source, bool
 
     /// <summary>The open stage can use the model without copying it.</summary>
     public bool IsAvailable => IsInStage || Prefab.IsShared;
+    public bool HasCollision => Prefab.Mesh != null;
 
     public string Title => Prefab.Title;
     public string Detail => (IsInStage, Prefab.Sources.Count) switch
@@ -40,7 +41,8 @@ public sealed record PrefabCard(GamePrefab Prefab, GamePrefabSource Source, bool
     public string ToolTip =>
         $"{Prefab.Title} (0x{Prefab.Hash:X6}), {FileSize.Format(Source.Length)}\n" +
         $"In {string.Join(", ", Prefab.Sources.Select(source => source.Stage.Name).Distinct().Take(ListedStages))}" +
-        (Prefab.Sources.Count > ListedStages ? "…" : string.Empty);
+        (Prefab.Sources.Count > ListedStages ? "…" : string.Empty) +
+        (Prefab.Mesh is { } mesh ? $"\nCollision mesh 0x{mesh.Hash:X6}" : string.Empty);
 }
 
 /// <summary>A script that placements can be added to. Without a procedure, the editor chooses.</summary>
@@ -56,6 +58,7 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
     private string? _automaticProcedure;
     private string _filter = string.Empty;
     private string _status = string.Empty;
+    private bool _withCollision = true;
     private PrefabScope _scope;
     private PrefabCard? _selected;
     private PlacementTarget _target = new(null, "Auto");
@@ -126,6 +129,20 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
             if (value != null && _target != value)
             {
                 _target = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>New objects get the collision mesh of their model, which is copied to the stage if it has none.</summary>
+    public bool WithCollision
+    {
+        get => _withCollision;
+        set
+        {
+            if (_withCollision != value)
+            {
+                _withCollision = value;
                 OnPropertyChanged();
             }
         }

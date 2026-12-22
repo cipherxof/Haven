@@ -14,22 +14,23 @@ public sealed record GamePrefabSource(GameStage Stage, WorkspacePath Path, long 
 /// <param name="Hash">The number that scripts use for the model.</param>
 /// <param name="Sources">The stages that have it. The shared stage comes first.</param>
 /// <param name="IsShared">Every stage can use the model without having a copy.</param>
+/// <param name="Mesh">The model's collision. Most models have none.</param>
 public sealed record GamePrefab(
     string Title,
     uint Hash,
     IReadOnlyList<GamePrefabSource> Sources,
-    bool IsShared = false)
+    bool IsShared = false,
+    GameMesh? Mesh = null)
 {
     private const string ModelExtension = ".mdn";
 
     public static IReadOnlyList<GamePrefab> FindAll(GameIndex index)
     {
-        var stages = index.Stages.ToDictionary(stage => stage.Folder, StringComparer.Ordinal);
         var models = new Dictionary<uint, List<GamePrefabSource>>();
         foreach (var file in index.Files)
         {
             var path = Path.Combine(index.Root, file.Path);
-            if (file.Entries == null && !IsModel(file.Path) || FindStage(path) is not { } stage)
+            if (file.Entries == null && !IsModel(file.Path) || index.FindStage(path) is not { } stage)
             {
                 continue;
             }
@@ -49,15 +50,9 @@ public sealed record GamePrefab(
             .Where(source => source.Stage.IsShared)
             .Select(source => source.Stage.Folder)
             .ToHashSet(StringComparer.Ordinal);
+        var meshes = new GameMeshFinder(index);
         return models
-            .Select(pair => new GamePrefab(
-                GetTitle(pair.Key, pair.Value),
-                pair.Key,
-                pair.Value
-                    .DistinctBy(source => source.Stage.Folder)
-                    .OrderByDescending(source => source.Stage.IsShared)
-                    .ToArray(),
-                sharedFolders.Count > 0 && sharedFolders.IsSubsetOf(pair.Value.Select(source => source.Stage.Folder))))
+            .Select(pair => Create(pair.Key, pair.Value))
             .OrderBy(prefab => prefab.Title, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
@@ -71,16 +66,15 @@ public sealed record GamePrefab(
             sources.Add(source);
         }
 
-        GameStage? FindStage(string path)
+        GamePrefab Create(uint hash, IReadOnlyList<GamePrefabSource> copies)
         {
-            for (var folder = Path.GetDirectoryName(path); folder?.Length >= index.Root.Length; folder = Path.GetDirectoryName(folder))
-            {
-                if (stages.TryGetValue(folder, out var stage))
-                {
-                    return stage;
-                }
-            }
-            return null;
+            var title = GetTitle(hash, copies);
+            var sources = copies
+                .DistinctBy(source => source.Stage.Folder)
+                .OrderByDescending(source => source.Stage.IsShared)
+                .ToArray();
+            var isShared = sharedFolders.Count > 0 && sharedFolders.IsSubsetOf(sources.Select(source => source.Stage.Folder));
+            return new GamePrefab(title, hash, sources, isShared, meshes.Find(hash, title, sources));
         }
     }
 

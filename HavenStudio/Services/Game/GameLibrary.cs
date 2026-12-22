@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Extensions;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Services.Workspace;
 using Serilog;
 
@@ -119,7 +120,8 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
             var cacheFile = GetCacheFile(index.Root, endianness);
             var (complete, prefabs) = await Task.Run(() =>
             {
-                var read = index.ReadArchives(GameIndex.Load(index.Root, cacheFile), endianness, progress, token);
+                var read = index.ReadContents(
+                    GameIndex.Load(index.Root, cacheFile), endianness, SettingsStore.Current.IsMgs3, progress, token);
                 read.Save(cacheFile);
                 return (read, GamePrefab.FindAll(read));
             }, token);
@@ -140,13 +142,38 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>The stage that a file or folder belongs to.</summary>
-    public GameStage? FindStage(string path)
+    public GameStage? FindStage(string path) =>
+        Index?.FindStage(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
+
+    /// <summary>
+    /// Reads a collision mesh from the first stage where that works. Returns null when it is damaged in all of them.
+    /// </summary>
+    public Task<(GeoReferenceMesh Mesh, GameStage Stage)?> ReadMeshAsync(
+        GameMesh mesh,
+        Endianness endianness,
+        CancellationToken cancellationToken = default)
     {
-        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        return Stages
-            .Where(stage => path.Equals(stage.Folder, StringComparison.Ordinal) ||
-                            path.StartsWith(stage.Folder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            .MaxBy(stage => stage.Folder.Length);
+        ArgumentNullException.ThrowIfNull(mesh);
+        return Task.Run<(GeoReferenceMesh, GameStage)?>(() =>
+        {
+            foreach (var source in mesh.Sources)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    using var stream = new StageFiles().OpenRead(source.Path);
+                    if (GeomFile.ReadReferenceMesh(stream, endianness, mesh.Hash) is { } copy)
+                    {
+                        return (copy, source.Stage);
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    Log.Warning(exception, "Failed to read collision mesh {Mesh:X6} from {GeomPath}", mesh.Hash, source.Path);
+                }
+            }
+            return null;
+        }, cancellationToken);
     }
 
     /// <summary>

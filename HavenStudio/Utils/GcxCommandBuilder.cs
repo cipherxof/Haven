@@ -14,14 +14,22 @@ public enum GcxCommandType
 public static class GcxCommandBuilder
 {
     /// <summary>Places a model. Scripts store whole units, in the order X, Z, Y.</summary>
-    public static byte[] BuildPlacement(uint modelHash, OpenTK.Mathematics.Vector3 position) =>
-        BuildNewPutObject(new Dictionary<string, object>
+    /// <param name="meshHash">The collision mesh in the stage's GEOM that moves with the model.</param>
+    public static byte[] BuildPlacement(uint modelHash, OpenTK.Mathematics.Vector3 position, uint? meshHash = null)
+    {
+        var values = new Dictionary<string, object>
         {
             ["model"] = modelHash,
             ["x"] = (int)MathF.Round(position.X),
             ["z"] = (int)MathF.Round(position.Z),
             ["y"] = (int)MathF.Round(position.Y)
-        });
+        };
+        if (meshHash is { } hash)
+        {
+            values["collision"] = hash;
+        }
+        return BuildNewPutObject(values);
+    }
 
     public static byte[] BuildCommand(GcxCommandType commandType, Dictionary<string, object> values)
     {

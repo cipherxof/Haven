@@ -19,7 +19,7 @@ public sealed class CollisionBlockViewModel : INotifyPropertyChanged
     private ObservableCollection<CollisionPrimViewModel> _visiblePrims = new();
 
     public GeoBlock Block { get; }
-    public int Index { get; }
+    public int Index { get; private set; }
     public IReadOnlyList<CollisionPrimViewModel> Prims { get; }
     public ObservableCollection<CollisionPrimViewModel> VisiblePrims
     {
@@ -37,6 +37,17 @@ public sealed class CollisionBlockViewModel : INotifyPropertyChanged
     public ushort Size => Block.Size;
     public ushort Tail => Block.Tail;
     public ushort Head => Block.Head;
+
+    /// <summary>Blocks are numbered in file order, which changes when others are added before them.</summary>
+    internal void SetIndex(int index)
+    {
+        if (Index != index)
+        {
+            Index = index;
+            OnPropertyChanged(nameof(Index));
+            OnPropertyChanged(nameof(DisplayName));
+        }
+    }
 
     public string FlagText
     {

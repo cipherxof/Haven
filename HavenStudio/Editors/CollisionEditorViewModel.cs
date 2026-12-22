@@ -543,6 +543,55 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         SelectedEffect = selectionAfter;
     }
 
+    /// <summary>Adds a mesh that objects can use for their collision.</summary>
+    public void AddReferenceMesh(GeoReferenceMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var geometry = _documentSession.Document ??
+            throw new InvalidOperationException("No GEOM document is loaded.");
+        geometry.AddReferenceMesh(mesh);
+        var index = geometry.GeomBlocks.IndexOf(mesh.Blocks[0]);
+        var added = mesh.Blocks
+            .Select((block, offset) => BuildBlockViewModel(geometry, block, index + offset))
+            .ToArray();
+        foreach (var block in added)
+        {
+            Blocks.Insert(block.Index, block);
+        }
+        _sceneController.AddBlocks(geometry, added);
+        CommitBlockStructure();
+    }
+
+    public void RemoveReferenceMesh(GeoReferenceMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var geometry = _documentSession.Document ??
+            throw new InvalidOperationException("No GEOM document is loaded.");
+        var removed = Blocks.Where(block => mesh.Blocks.Contains(block.Block)).ToArray();
+        if (_selectedBlock != null && removed.Contains(_selectedBlock))
+        {
+            ClearSelection();
+        }
+        geometry.RemoveReferenceMesh(mesh);
+        foreach (var block in removed)
+        {
+            Blocks.Remove(block);
+        }
+        _sceneController.RemoveBlocks(removed);
+        CommitBlockStructure();
+    }
+
+    private void CommitBlockStructure()
+    {
+        for (var index = 0; index < Blocks.Count; index++)
+        {
+            Blocks[index].SetIndex(index);
+        }
+        ApplyBlockFilter();
+        MarkDirty();
+        OnPropertyChanged(nameof(BlockSummary));
+    }
+
     public bool TrySetEffectPosition(GeoEffect effect, Vector3 position)
     {
         ArgumentNullException.ThrowIfNull(effect);
@@ -604,16 +653,9 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             return;
         }
 
-        var index = 0;
         foreach (var block in geometry.GeomBlocks)
         {
-            var prims = BuildPrimViewModels(geometry, block);
-            var viewModel = new CollisionBlockViewModel(block, index++, prims, MarkDirty, OnBlockVisibilityChanged);
-            foreach (var prim in prims)
-            {
-                prim.ParentBlock = viewModel;
-            }
-            Blocks.Add(viewModel);
+            Blocks.Add(BuildBlockViewModel(geometry, block, Blocks.Count));
         }
 
         foreach (var effect in geometry.GeoEffects)
@@ -622,6 +664,17 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         }
         ApplyBlockFilter();
         ApplyEffectFilter();
+    }
+
+    private CollisionBlockViewModel BuildBlockViewModel(GeomFile geometry, GeoBlock block, int index)
+    {
+        var prims = BuildPrimViewModels(geometry, block);
+        var viewModel = new CollisionBlockViewModel(block, index, prims, MarkDirty, OnBlockVisibilityChanged);
+        foreach (var prim in prims)
+        {
+            prim.ParentBlock = viewModel;
+        }
+        return viewModel;
     }
 
     private List<CollisionPrimViewModel> BuildPrimViewModels(GeomFile geometry, GeoBlock block)
