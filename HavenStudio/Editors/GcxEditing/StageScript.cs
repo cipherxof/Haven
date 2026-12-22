@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Gcx;
+using HavenStudio.Rendering;
 
 namespace HavenStudio.Editors.GcxEditing;
 
@@ -18,9 +19,16 @@ public sealed record StageModelReference(
     public bool IsConditional => Ways.All(way => way.Count > 0);
 }
 
+/// <summary>One of the looks that a stage can have: its sun, fog, exposure and color filter.</summary>
+/// <param name="Commands">Everything that sets the look up. The first command of a kind counts.</param>
+public sealed record StageLookOption(string Name, IReadOnlyList<ScriptCommand> Commands);
+
 /// <summary>What the script of a stage loads and sets up, with the conditions for it.</summary>
 public sealed class StageScript
 {
+    private const int MostDecisions = 6;
+    private const int NoChoice = -1;
+
     private static readonly uint ModelOption = GclNames.Hash("model");
 
     /// <summary>
@@ -42,12 +50,16 @@ public sealed class StageScript
     {
         Commands = commands;
         StageModels = FindStageModels(commands);
+        Looks = FindLooks(commands);
     }
 
     public static StageScript Empty { get; } = new([]);
 
     public IReadOnlyList<ScriptCommand> Commands { get; }
     public IReadOnlyList<StageModelReference> StageModels { get; }
+
+    /// <summary>At least one. The first is the look without any of the special conditions.</summary>
+    public IReadOnlyList<StageLookOption> Looks { get; }
 
     public static StageScript Read(Gcx document, GclNames names, CancellationToken cancellationToken = default) =>
         new(ScriptWalker.Walk(document, names, cancellationToken));
@@ -76,5 +88,73 @@ public sealed class StageScript
         return found
             .Select(pair => new StageModelReference(pair.Key, pair.Value.First.Script, pair.Value.Ways))
             .ToArray();
+    }
+
+    private static IReadOnlyList<StageLookOption> FindLooks(IReadOnlyList<ScriptCommand> commands)
+    {
+        var parts = commands
+            .Where(StageLookParser.IsLookCommand)
+            .ToLookup(command => command.Branches is not [{ IsCalled: false }, ..]);
+        // A command that also runs without a condition is part of every look.
+        var always = parts[true].Where(command => command.Branches.Count == 0).Select(command => command.Node).ToHashSet();
+        var called = parts[true].Where(command => command.Branches.Count == 0 || !always.Contains(command.Node)).ToArray();
+
+        var decisions = called
+            .SelectMany(command => command.Branches)
+            .GroupBy(branch => branch.Decision)
+            .Take(MostDecisions)
+            .Select(group =>
+            {
+                var choices = group.Select(branch => branch.Choice).Distinct().Order().ToList();
+                // An if without an else also has the way around it.
+                return (Decision: group.Key, Choices: choices.Count == 1 ? [.. choices, NoChoice] : choices);
+            })
+            .ToArray();
+
+        var looks = new List<StageLookOption>();
+        var known = new List<ScriptCommand[]>();
+        foreach (var choice in Combine(decisions))
+        {
+            var active = called
+                .Where(command => command.Branches.All(branch =>
+                    !choice.TryGetValue(branch.Decision, out var chosen) || chosen == branch.Choice))
+                .ToArray();
+            if (!known.Any(active.SequenceEqual))
+            {
+                known.Add(active);
+                looks.Add(new StageLookOption(Describe(active.Where(command => command.Branches.Count > 0)), active));
+            }
+        }
+
+        foreach (var unused in parts[false].Where(StageLookParser.IsLookCommand).GroupBy(command => command.Script))
+        {
+            var own = unused.ToArray();
+            looks.Add(new StageLookOption(Describe(own), [.. own, .. looks[0].Commands]));
+        }
+        return looks;
+    }
+
+    /// <summary>All ways through the decisions. The last choice comes first, which is the else of an if.</summary>
+    private static IEnumerable<Dictionary<int, int>> Combine(IReadOnlyList<(int Decision, List<int> Choices)> decisions)
+    {
+        IEnumerable<Dictionary<int, int>> ways = [[]];
+        foreach (var (decision, choices) in decisions)
+        {
+            ways = ways.SelectMany(way => Enumerable.Reverse(choices)
+                .Select(choice => new Dictionary<int, int>(way) { [decision] = choice }));
+        }
+        return ways;
+    }
+
+    private static string Describe(IEnumerable<ScriptCommand> commands)
+    {
+        var parts = commands.ToArray();
+        if (parts.Length == 0)
+        {
+            return "Without conditions";
+        }
+        var scripts = string.Join(" + ", parts.Select(command => command.Script).Distinct());
+        var conditions = string.Join(", ", parts.SelectMany(command => command.Branches).Distinct().Select(branch => branch.Text));
+        return conditions.Length > 0 ? $"{conditions}  ({scripts})" : scripts;
     }
 }

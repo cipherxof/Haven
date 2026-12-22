@@ -22,6 +22,11 @@ public static class StageLookParser
     private const uint GlareCommand = 0xD8204F;
     private const uint ColorFilterCommand = 0xBCA62D;
 
+    private static readonly HashSet<uint> LookCommands =
+    [
+        SunCommand, FogCommand, ShadowCommand, ExposureCommand, BloomCommand, GlareCommand, ColorFilterCommand
+    ];
+
     private const uint Threshold = 0xDD2735;
 
     private static readonly uint Color = Name("color");
@@ -46,6 +51,9 @@ public static class StageLookParser
 
         ScriptCommand? Find(uint name) => commands.FirstOrDefault(command => command.Names.Contains(name));
     }
+
+    /// <summary>Whether a command sets a part of the look.</summary>
+    public static bool IsLookCommand(ScriptCommand command) => command.Names.Any(LookCommands.Contains);
 
     private static StageSun ReadSun(ScriptCommand? command, LitFile? lights, float shadowDistance)
     {

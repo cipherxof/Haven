@@ -1,4 +1,5 @@
 using HavenStudio.Editors.GcxEditing;
+using HavenStudio.Rendering;
 using HavenStudio.Tests.TestSupport;
 
 namespace HavenStudio.Tests.Editors;
@@ -108,6 +109,79 @@ public sealed class StageScriptTests
         var ground = Assert.Single(script.StageModels);
         Assert.Equal(Hash("ground"), ground.Hash);
         Assert.False(ground.IsConditional);
+    }
+
+    [Fact]
+    public void Every_side_of_a_condition_is_a_look_with_only_its_own_values()
+    {
+        var script = ScriptText.Read("""
+            proc 1 {
+                command [71e7d6] \
+                    -dir 0 -1000 0 \
+                    -color 1000 1000 1000
+            }
+
+            proc 2 {
+                command [71e7d6] \
+                    -dir 0 -1000 0 \
+                    -color 100 100 200
+                chara [98cbce] [bca62d] \
+                    -mono 45
+            }
+
+            proc 3 {
+                chara [98cbce] [bca62d] \
+                    -mono 10
+            }
+
+            main {
+                command [2ba865] \
+                    -viewport 0
+                if ({
+                    command [5e8ea5]
+                } & 32) {
+                    @proc2
+                } else {
+                    @proc3
+                    @proc1
+                }
+            }
+            """);
+
+        Assert.Equal(
+            ["unless [5e8ea5] & 32  (proc3 + proc1)", "if [5e8ea5] & 32  (proc2)"],
+            script.Looks.Select(look => look.Name));
+        var looks = script.Looks.Select(look => StageLookParser.Parse(look.Commands, null)).ToArray();
+        Assert.Equal([1f, 0.1f], looks.Select(look => look.Sun.Color.X));
+        Assert.Equal([0.1f, 0.45f], looks.Select(look => look.ColorFilter.Gray));
+        Assert.All(script.Looks, look => Assert.Contains(look.Commands, command => command.Kind == 0x2BA865));
+    }
+
+    [Fact]
+    public void Stage_without_conditions_has_one_look_and_an_unused_proc_is_another()
+    {
+        const string used = """
+            main {
+                command [71e7d6] \
+                    -dir 0 -1000 0 \
+                    -color 1000 1000 1000
+            }
+            """;
+        const string unused = """
+            proc 1 {
+                command [71e7d6] \
+                    -dir 0 -1000 0 \
+                    -color 500 500 500
+            }
+
+
+            """;
+
+        Assert.Single(ScriptText.Read(used).Looks);
+        Assert.Single(StageScript.Empty.Looks);
+        var looks = ScriptText.Read(unused + used).Looks;
+        Assert.Equal("never called  (proc1)", looks[1].Name);
+        Assert.Equal([1f, 0.5f], looks.Select(look => StageLookParser.Parse(look.Commands, null).Sun.Color.X));
     }
 
     private static uint Hash(string name) => HavenStudio.Utils.String.HashString(name);

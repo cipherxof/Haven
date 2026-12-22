@@ -2534,7 +2534,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         CancelLightingBake();
         var primary = PrimaryLightDocument;
-        var sceneLighting = GcxSystemLightParser.Parse(_gcxEditor.StageScript.Commands);
+        var sceneLighting = GcxSystemLightParser.Parse(_gcxEditor.StageScript.Looks[0].Commands);
         var samples = new Dictionary<PlacedModelReference, SampledLighting>(ReferenceEqualityComparer.Instance);
         var stageModels = new List<(Model3D Model, LightVertexBaker.SpatialBakeInput Input)>();
         var usesStageLook = UsesStageLook;
@@ -2695,7 +2695,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                     LightSampler.Sample(
                         PrimaryLightDocument.Document,
                         model.Position,
-                        GcxSystemLightParser.Parse(_gcxEditor.StageScript.Commands)));
+                        GcxSystemLightParser.Parse(_gcxEditor.StageScript.Looks[0].Commands)));
             }
         }
         _sceneHost.ViewportControl.RequestNextFrameRendering();
