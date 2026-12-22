@@ -5,6 +5,22 @@ namespace HavenStudio.Tests.Services;
 public sealed class EditHistoryTests
 {
     [Fact]
+    public void Removing_closed_document_history_retains_unrelated_edits()
+    {
+        var history = new EditHistory();
+        var owner = Guid.NewGuid();
+        int navigation = 0, map = 0;
+        history.Execute("navigation", () => navigation = 1, () => navigation = 0, owner);
+        history.Execute("map", () => map = 1, () => map = 0);
+        history.RemoveOwner(owner);
+        Assert.Equal(1, history.Count);
+        history.Undo();
+        Assert.Equal(0, map);
+        Assert.Equal(1, navigation);
+        Assert.False(history.CanUndo);
+    }
+
+    [Fact]
     public void Execute_supports_undo_and_redo()
     {
         var history = new EditHistory();

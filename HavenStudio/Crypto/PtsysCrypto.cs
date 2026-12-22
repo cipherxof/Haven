@@ -7,6 +7,8 @@ namespace HavenStudio.Crypto;
 
 internal sealed class PtsysCrypto
 {
+    private const int ChecksumSize = 16;
+
     private static readonly byte[] BaseKey =
     {
         0x74, 0xF6, 0x6D, 0xC2, 0x85, 0x98, 0xF5, 0xD1,
@@ -52,25 +54,32 @@ internal sealed class PtsysCrypto
 
     public void AppendChecksum(byte[] buffer, ref int size)
     {
-        Span<byte> hash1 = stackalloc byte[16];
-        Span<byte> hash2 = stackalloc byte[16];
+        ComputeChecksum(buffer.AsSpan(0, size), buffer.AsSpan(size, ChecksumSize));
+        size += ChecksumSize;
+    }
 
-        using (var md5 = MD5.Create())
+    /// <summary>Whether the data ends with the checksum of this key, which shows that the key encrypted it.</summary>
+    public bool HasValidChecksum(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < ChecksumSize)
         {
-            md5.TransformBlock(_saltA, 0, _saltA.Length, null, 0);
-            md5.TransformFinalBlock(buffer, 0, size);
-            md5.Hash!.AsSpan().CopyTo(hash1);
+            return false;
         }
+        Span<byte> checksum = stackalloc byte[ChecksumSize];
+        ComputeChecksum(data[..^ChecksumSize], checksum);
+        return checksum.SequenceEqual(data[^ChecksumSize..]);
+    }
 
-        using (var md5 = MD5.Create())
-        {
-            md5.TransformBlock(_saltB, 0, _saltB.Length, null, 0);
-            md5.TransformFinalBlock(hash1.ToArray(), 0, hash1.Length);
-            md5.Hash!.AsSpan().CopyTo(hash2);
-        }
-
-        hash2.CopyTo(buffer.AsSpan(size));
-        size += 0x10;
+    private void ComputeChecksum(ReadOnlySpan<byte> data, Span<byte> destination)
+    {
+        Span<byte> inner = stackalloc byte[ChecksumSize];
+        using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+        md5.AppendData(_saltA);
+        md5.AppendData(data);
+        md5.GetHashAndReset(inner);
+        md5.AppendData(_saltB);
+        md5.AppendData(inner);
+        md5.GetHashAndReset(destination);
     }
 
     private void Initialize(string folder)

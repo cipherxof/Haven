@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 
 namespace HavenStudio.Formats.Dlz;
 
@@ -10,6 +12,8 @@ public class DlzFile
 {
     private const int SegmentSize = 0x20000;
     private const int FileAlignment = 0x800;
+    /// <summary>The game unpacks four chunks at a time into a buffer of 64 KB, so a bigger chunk makes it crash.</summary>
+    private const int ChunkSize = 0x4000;
     private readonly List<DlzRegion> _layout = new();
 
     public IReadOnlyList<DlzSeg> Segs => _layout
@@ -37,27 +41,55 @@ public class DlzFile
     {
         if (containers is null) throw new ArgumentNullException(nameof(containers));
 
-        var segments = new List<DlzSeg>();
-        var segment = CreateSegment();
+        var segments = new List<DlzSeg> { CreateSegment() };
+        AddContainers(segments, containers);
+        AddLayout(segments, position: 0);
+    }
 
-        foreach (var container in containers)
+    public static DlzFile Pack(byte[] data) => new(PackChunks(data));
+
+    /// <summary>The size of the data that <see cref="Unpack(Stream)"/> writes.</summary>
+    public long UnpackedSize => Segs.SelectMany(segment => segment.SegIndex).Sum(index => (long)index.UnpackedSize);
+
+    /// <summary>
+    /// Replaces the end of the unpacked data. What comes before it stays packed as it is, because packing takes seconds.
+    /// </summary>
+    /// <param name="position">Where the new data starts in the unpacked data.</param>
+    public void ReplaceEnd(long position, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(position, UnpackedSize);
+
+        var segments = Segs;
+        var last = segments.Count - 1;
+        byte[] kept = [];
+        for (var end = UnpackedSize; end > position;)
         {
-            if (segment.SizeCompressed + container.SizeCompressed > SegmentSize)
+            var segment = segments[last];
+            if (segment.SegData.Count == 0)
             {
-                segments.Add(segment);
-                segment = CreateSegment();
+                last--;
+                continue;
             }
-
-            segment.SegIndex.Add(new DlzSegIndex(
-                checked((ushort)container.SizeCompressed),
-                checked((ushort)container.SizeDecompressed),
-                0));
-            segment.SegData.Add(container.CompressedData);
+            end -= segment.SegIndex[^1].UnpackedSize;
+            if (end < position)
+            {
+                using var unpacked = new MemoryStream();
+                Utils.Compression.InflateToStream(segment.SegData[^1], unpacked);
+                kept = unpacked.ToArray()[..(int)(position - end)];
+            }
+            segment.SegData.RemoveAt(segment.SegData.Count - 1);
+            segment.SegIndex.RemoveAt(segment.SegIndex.Count - 1);
             segment.Repack();
         }
 
-        segments.Add(segment);
-        RebuildCanonicalLayout(segments);
+        var changed = new List<DlzSeg> { segments[last] };
+        AddContainers(changed, PackChunks([.. kept, .. data]));
+        var region = _layout.FindIndex(region => region is SegmentRegion { Segment: var segment } && segment == segments[last]);
+        var offset = _layout.Take(region).Sum(before => before.Size);
+        _layout.RemoveRange(region, _layout.Count - region);
+        AddLayout(changed, offset);
     }
 
     public void Save(string path, Endianness endianness)
@@ -109,12 +141,24 @@ public class DlzFile
         if (stream is null) throw new ArgumentNullException(nameof(stream));
         if (!stream.CanWrite) throw new ArgumentException("Stream must be writable.", nameof(stream));
 
-        foreach (var segment in Segs)
+        // Chunks do not depend on each other.
+        var chunks = Segs.SelectMany(segment => segment.SegData).ToArray();
+        var unpacked = new MemoryStream[chunks.Length];
+        try
         {
-            for (var i = 0; i < segment.ChunkCount; i++)
+            Parallel.For(0, chunks.Length, index =>
             {
-                Utils.Compression.InflateToStream(segment.SegData[i], stream);
-            }
+                unpacked[index] = new MemoryStream(ushort.MaxValue + 1);
+                Utils.Compression.InflateToStream(chunks[index], unpacked[index]);
+            });
+        }
+        catch (AggregateException exception)
+        {
+            ExceptionDispatchInfo.Throw(exception.InnerExceptions[0]);
+        }
+        foreach (var chunk in unpacked)
+        {
+            chunk.WriteTo(stream);
         }
     }
 
@@ -123,20 +167,60 @@ public class DlzFile
         return new DlzSeg(0x73656773, 4, 0, 0, 0);
     }
 
+    private static List<DlzDataContainer> PackChunks(byte[] data)
+    {
+        var chunks = new List<DlzDataContainer>();
+        for (var offset = 0; offset < data.Length; offset += ChunkSize)
+        {
+            var size = Math.Min(ChunkSize, data.Length - offset);
+            var compressed = Utils.Compression.DeflateBuffer(data.AsSpan(offset, size).ToArray());
+            chunks.Add(new DlzDataContainer(compressed.Length, size, compressed));
+        }
+        return chunks;
+    }
+
+    private static void AddContainers(List<DlzSeg> segments, IEnumerable<DlzDataContainer> containers)
+    {
+        foreach (var container in containers)
+        {
+            var segment = segments[^1];
+            if (segment.SegData.Count > 0 && segment.GetSizeWith(container.CompressedData) > SegmentSize)
+            {
+                segment = CreateSegment();
+                segments.Add(segment);
+            }
+
+            segment.SegIndex.Add(new DlzSegIndex(
+                checked((ushort)container.SizeCompressed),
+                checked((ushort)container.SizeDecompressed),
+                0));
+            segment.SegData.Add(container.CompressedData);
+            segment.Repack();
+        }
+    }
+
     private void RebuildCanonicalLayout(IEnumerable<DlzSeg> sourceSegments)
     {
         var segments = sourceSegments.ToArray();
+        foreach (var segment in segments)
+        {
+            segment.Repack();
+        }
         _layout.Clear();
+        AddLayout(segments, position: 0);
+    }
 
-        long position = 0;
-        for (var i = 0; i < segments.Length; i++)
+    /// <summary>Puts segments behind the regions that are there already.</summary>
+    /// <param name="position">Where the first segment starts.</param>
+    private void AddLayout(IReadOnlyList<DlzSeg> segments, long position)
+    {
+        for (var i = 0; i < segments.Count; i++)
         {
             var segment = segments[i];
-            segment.Repack();
             _layout.Add(new SegmentRegion(segment));
             position = checked(position + segment.SerializedSize);
 
-            var alignment = i == segments.Length - 1 ? FileAlignment : SegmentSize;
+            var alignment = i == segments.Count - 1 ? FileAlignment : SegmentSize;
             var paddingLength = GetPaddingLength(position, alignment);
             if (paddingLength == 0)
             {
@@ -228,12 +312,15 @@ public class DlzFile
 
     private abstract record DlzRegion
     {
+        public abstract long Size { get; }
         public abstract void Validate();
         public abstract void WriteTo(EndianBinaryWriter writer);
     }
 
     private sealed record SegmentRegion(DlzSeg Segment) : DlzRegion
     {
+        public override long Size => Segment.SerializedSize;
+
         public override void Validate()
         {
             Segment.ValidateLayout();
@@ -247,6 +334,8 @@ public class DlzFile
 
     private sealed record OpaqueRegion(byte[] Data) : DlzRegion
     {
+        public override long Size => Data.Length;
+
         public override void Validate()
         {
         }

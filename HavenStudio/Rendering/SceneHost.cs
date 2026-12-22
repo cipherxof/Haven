@@ -20,8 +20,19 @@ public enum SceneLayer
     Effects,
     Lights,
     Grid,
+    Navigation,
+    NavigationSelection,
     Overlay
 }
+
+/// <summary>A model of an object that was taken out of the scene.</summary>
+/// <param name="Index">Its place in the list of visual models.</param>
+public sealed record RemovedPlacementModel(
+    Model3D Model,
+    PlacedModelReference Placement,
+    int Index,
+    bool IsVisible,
+    RenderMode? RenderMode);
 
 public sealed class SceneHost
 {
@@ -30,14 +41,22 @@ public sealed class SceneHost
     private readonly Dictionary<SceneLayer, bool> _layerVisibility =
         Enum.GetValues<SceneLayer>().ToDictionary(
             layer => layer,
-            layer => layer is not SceneLayer.Collision and not SceneLayer.Lights);
+            layer => layer is not SceneLayer.Collision
+                and not SceneLayer.Effects
+                and not SceneLayer.Lights
+                and not SceneLayer.Navigation
+                and not SceneLayer.NavigationSelection);
     private readonly Dictionary<Model3D, bool> _modelVisibility = new();
     private readonly Dictionary<Model3D, RenderMode?> _modelRenderModes = new();
     private readonly Dictionary<SceneLayer, RenderMode?> _layerRenderModes =
         Enum.GetValues<SceneLayer>().ToDictionary(layer => layer, _ => (RenderMode?)null);
     private readonly Dictionary<Model3D, PlacedModelReference> _placementByModel = new();
     private bool _stageModelsVisible = true;
+    private float _visualModelsMute;
+    private static readonly Vector3 ViewportBackground = new(0.102f, 0.110f, 0.125f);
+
     private bool _placementsVisible = true;
+    private (Vector3 Position, Vector3 Target)? _viewBeforeOverhead;
 
     public OpenGL3DControl ViewportControl { get; } = new();
     public Scene3D Scene => ViewportControl.Scene;
@@ -48,6 +67,35 @@ public sealed class SceneHost
     {
         ViewportControl.CameraMode = CameraMode.Editor;
         ViewportControl.CameraSpeedScale = 10f;
+        ViewportControl.Scene.BackgroundColor = ViewportBackground;
+    }
+
+    /// <summary>True while the camera looks straight down.</summary>
+    public bool IsOverhead => ViewportControl.EditorCamera is { } camera &&
+        camera.Pitch < -MathHelper.DegreesToRadians(89.5f);
+
+    /// <summary>Looks straight down on the whole stage, or returns to the view from before.</summary>
+    public void SetOverhead(bool overhead)
+    {
+        if (overhead == IsOverhead || ViewportControl.EditorCamera is not { } camera)
+        {
+            return;
+        }
+        if (overhead)
+        {
+            _viewBeforeOverhead = (Scene.Camera.Position, Scene.Camera.Target);
+            ViewportControl.ShowOverheadView();
+        }
+        else if (_viewBeforeOverhead is { } view)
+        {
+            camera.SetPosition(view.Position);
+            camera.LookAt(view.Target);
+        }
+        else
+        {
+            camera.Reset();
+        }
+        ViewportControl.RequestNextFrameRendering();
     }
 
     public void AddModel(string modelType)
@@ -111,6 +159,10 @@ public sealed class SceneHost
             }
             ApplyModelVisibility(layer, model);
             ApplyModelRenderMode(layer, model);
+            if (layer == SceneLayer.VisualModels)
+            {
+                model.Mute = _visualModelsMute;
+            }
             if (!Scene.Models.Contains(model))
             {
                 Scene.Models.Add(model);
@@ -157,6 +209,22 @@ public sealed class SceneHost
         foreach (var model in _layers[layer])
         {
             ApplyModelRenderMode(layer, model);
+        }
+        ViewportControl.RequestNextFrameRendering();
+    }
+
+    /// <summary>Draws the stage and its objects grey and dark, from 0 (unchanged) to 1.</summary>
+    public void MuteVisualModels(float mute)
+    {
+        if (_visualModelsMute == mute)
+        {
+            return;
+        }
+
+        _visualModelsMute = mute;
+        foreach (var model in _layers[SceneLayer.VisualModels])
+        {
+            model.Mute = mute;
         }
         ViewportControl.RequestNextFrameRendering();
     }
@@ -285,22 +353,8 @@ public sealed class SceneHost
                 nameof(batches));
         }
 
+        TakePlacements(targets);
         var models = _layers[SceneLayer.VisualModels];
-        for (var index = models.Count - 1; index >= 0; index--)
-        {
-            var model = models[index];
-            if (!_placementByModel.TryGetValue(model, out var placement) || !targets.Contains(placement))
-            {
-                continue;
-            }
-
-            models.RemoveAt(index);
-            Scene.Models.Remove(model);
-            _modelVisibility.Remove(model);
-            _modelRenderModes.Remove(model);
-            _placementByModel.Remove(model);
-        }
-
         foreach (var batch in batches)
         {
             foreach (var model in batch.Models)
@@ -317,6 +371,7 @@ public sealed class SceneHost
                 _placementByModel[model] = batch.Placement!;
                 ApplyModelVisibility(SceneLayer.VisualModels, model);
                 ApplyModelRenderMode(SceneLayer.VisualModels, model);
+                model.Mute = _visualModelsMute;
             }
 
             MdnSceneRenderer.ApplyTextures(ViewportControl, batch.Document, batch.Models, batch.Textures);
@@ -324,6 +379,62 @@ public sealed class SceneHost
 
         ViewportControl.RequestNextFrameRendering();
         LayerChanged?.Invoke(SceneLayer.VisualModels);
+    }
+
+    /// <summary>Takes objects out of the scene. <see cref="RestorePlacements"/> puts them back with their textures.</summary>
+    public IReadOnlyList<RemovedPlacementModel> RemovePlacements(IReadOnlySet<PlacedModelReference> placements)
+    {
+        ArgumentNullException.ThrowIfNull(placements);
+        var removed = TakePlacements(placements);
+        ViewportControl.RequestNextFrameRendering();
+        LayerChanged?.Invoke(SceneLayer.VisualModels);
+        return removed;
+    }
+
+    public void RestorePlacements(IReadOnlyList<RemovedPlacementModel> removed)
+    {
+        ArgumentNullException.ThrowIfNull(removed);
+        var models = _layers[SceneLayer.VisualModels];
+        foreach (var item in removed.OrderBy(item => item.Index))
+        {
+            models.Insert(Math.Min(item.Index, models.Count), item.Model);
+            Scene.Models.Add(item.Model);
+            _modelVisibility[item.Model] = item.IsVisible;
+            _modelRenderModes[item.Model] = item.RenderMode;
+            _placementByModel[item.Model] = item.Placement;
+            ApplyModelVisibility(SceneLayer.VisualModels, item.Model);
+            ApplyModelRenderMode(SceneLayer.VisualModels, item.Model);
+            item.Model.Mute = _visualModelsMute;
+        }
+        ViewportControl.RequestNextFrameRendering();
+        LayerChanged?.Invoke(SceneLayer.VisualModels);
+    }
+
+    private List<RemovedPlacementModel> TakePlacements(IReadOnlySet<PlacedModelReference> placements)
+    {
+        var removed = new List<RemovedPlacementModel>();
+        var models = _layers[SceneLayer.VisualModels];
+        for (var index = models.Count - 1; index >= 0; index--)
+        {
+            var model = models[index];
+            if (!_placementByModel.TryGetValue(model, out var placement) || !placements.Contains(placement))
+            {
+                continue;
+            }
+
+            removed.Add(new(
+                model,
+                placement,
+                index,
+                _modelVisibility.GetValueOrDefault(model, true),
+                _modelRenderModes.GetValueOrDefault(model)));
+            models.RemoveAt(index);
+            Scene.Models.Remove(model);
+            _modelVisibility.Remove(model);
+            _modelRenderModes.Remove(model);
+            _placementByModel.Remove(model);
+        }
+        return removed;
     }
 
     private void ApplyModelVisibility(SceneLayer layer, Model3D model)

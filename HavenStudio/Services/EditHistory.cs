@@ -5,7 +5,7 @@ namespace HavenStudio.Services;
 
 public sealed class EditHistory
 {
-    private sealed record Entry(string Description, Action Undo, Action Redo);
+    private sealed record Entry(string Description, Action Undo, Action Redo, object? Owner = null);
 
     private sealed class PendingEntry
     {
@@ -44,24 +44,24 @@ public sealed class EditHistory
 
     public event Action? Changed;
 
-    public void Execute(string description, Action execute, Action undo)
+    public void Execute(string description, Action execute, Action undo, object? owner = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
         ArgumentNullException.ThrowIfNull(execute);
         ArgumentNullException.ThrowIfNull(undo);
 
         execute();
-        RecordApplied(description, undo, execute);
+        RecordApplied(description, undo, execute, owner);
     }
 
-    public void RecordApplied(string description, Action undo, Action redo)
+    public void RecordApplied(string description, Action undo, Action redo, object? owner = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
         ArgumentNullException.ThrowIfNull(undo);
         ArgumentNullException.ThrowIfNull(redo);
 
         CancelCoalesced();
-        AddUndo(new Entry(description, undo, redo));
+        AddUndo(new Entry(description, undo, redo, owner));
         _redo.Clear();
         Changed?.Invoke();
     }
@@ -154,6 +154,14 @@ public sealed class EditHistory
         AddUndo(entry);
         Changed?.Invoke();
         return true;
+    }
+
+    public void RemoveOwner(object owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        int removed = _undo.RemoveAll(entry => Equals(entry.Owner, owner));
+        removed += _redo.RemoveAll(entry => Equals(entry.Owner, owner));
+        if (removed > 0) Changed?.Invoke();
     }
 
     public void Clear()

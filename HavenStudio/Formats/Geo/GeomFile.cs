@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -81,7 +81,7 @@ namespace HavenStudio.Formats.Geo;
         }
     }
 
-    public class GeomFile
+    public partial class GeomFile
     {
         public readonly Stream Stream;
         public readonly EndianBinaryReader Reader;
@@ -467,8 +467,6 @@ namespace HavenStudio.Formats.Geo;
                 Reader,
                 checked((int)(regionLinkLength / sizeof(uint))));
 
-            List<GeoBlock> ObjectBlocks = new List<GeoBlock>();
-
             for (int i = 0; i < GeomRefs.Count; i++)
             {
                 GeoPrimRef obj = GeomRefs[i];
@@ -486,12 +484,11 @@ namespace HavenStudio.Formats.Geo;
                     }
 
                     GeomBlocks.Add(block);
-                    ObjectBlocks.Add(block);
                     GeomRefBlocks[obj].Add(block);
 
                 }
 
-                foreach (var block in ObjectBlocks)
+                foreach (var block in GeomRefBlocks[obj])
                 {
                     ReadBlockData(block);
                 }
@@ -703,7 +700,8 @@ namespace HavenStudio.Formats.Geo;
         {
             Header.WriteTo(writer);
 
-            writer.Write(0x08000000);
+            // The end marker has the same bytes in both byte orders.
+            writer.Write(new byte[] { 0x08, 0, 0, 0 });
             writer.Write(0);
             writer.Write(UnkHash);
             writer.Write(new byte[0x18]);
@@ -728,25 +726,6 @@ namespace HavenStudio.Formats.Geo;
             geomFile.GeomRefBlockMaterial.ToList().ForEach(x => GeomRefBlockMaterial.Add(x.Key, x.Value));
             geomFile.BlockFaceData.ToList().ForEach(x => BlockFaceData.Add(x.Key, x.Value));
             geomFile.BlockVertexData.ToList().ForEach(x => BlockVertexData.Add(x.Key, x.Value));
-        }
-
-        public void CopySingleRef(GeomFile geomFile, int hash)
-        {
-            var geoRef = geomFile.GeomRefs.Find(r => r.Hash == hash);
-
-            if (geoRef == null)
-                return;
-
-            var geoRefBlock = geomFile.GeomRefBlocks[geoRef];
-
-            GeomRefs.Add(geoRef);
-            GeomRefBlocks[geoRef] = geoRefBlock;
-            foreach (var block in geoRefBlock)
-            {
-                GeomRefBlockMaterial[block] = geomFile.GeomRefBlockMaterial[block];
-                BlockFaceData[block] = geomFile.BlockFaceData[block];
-                BlockVertexData[block] = geomFile.BlockVertexData[block];
-            }
         }
 
         public void MergeExistingProps(GeomFile geomFile)
@@ -881,74 +860,9 @@ namespace HavenStudio.Formats.Geo;
 
             // chunk 1
             chunk = GetRequiredChunk(GeoChunkType.REFS);
-            var oldOffset = chunk.DataOffset;
             chunk.DataOffset = (int)stream.Position;
-            int diff = chunk.DataOffset - oldOffset;
-
-            var blockPos = stream.Position;
-            foreach (var obj in GeomRefs)
-            {
-                obj.BlockOffset += diff;
-                obj.WriteTo(writer);
-            }
-
-            for (int i = 0; i < GeomRefRegionLinks.Offsets.Length; i++)
-            {
-                if (GeomRefRegionLinks.Offsets[i] != 0)
-                {
-                    GeomRefRegionLinks.Offsets[i] += (uint)diff;
-                }
-            }
-            GeomRefRegionLinks.WriteTo(writer);
-
-            var list = new List<GeoBlock>();
-            for (int i = 0; i < GeomRefs.Count; i++)
-            {
-                GeoPrimRef obj = GeomRefs[i];
-                var blocks = GeomRefBlocks[obj];
-
-                var blockDiff = (int)stream.Position - GeomRefs[i].BlockOffset;
-                GeomRefs[i].BlockOffset = (int)stream.Position;
-
-                foreach (var block in blocks)
-                {
-                    if (block.MaterialOffset > 0)
-                    {
-                        block.MaterialOffset += blockDiff;
-                    }
-
-                    WriteBlock(block, writer);
-
-                    var blockData = FindBlockFromOffsets(blocks, block.VertexOffset, block.FaceOffset);
-
-                    if (blockData == null)
-                    {
-                        continue;
-                    }
-
-                    list.Add(blockData);
-                }
-            }
-
-            list.Sort((n1, n2) => n1.FaceOffset.CompareTo(n2.FaceOffset));
-            foreach (var block in list)
-            {
-                WriteBlockData(block, writer);
-            }
-
-            foreach (var block in GeomBlocksUnk)
-            {
-                WriteBlock(block, writer);
-                WriteBlockData(block, writer);
-            }
-
+            WriteReferences(writer);
             chunk.Size = (int)stream.Position - chunk.DataOffset;
-
-            stream.Seek(blockPos, SeekOrigin.Begin);
-            foreach (var obj in GeomRefs)
-            {
-                obj.WriteTo(writer);
-            }
 
             // chunk 5
             stream.Seek(0, SeekOrigin.End);

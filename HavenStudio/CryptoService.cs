@@ -6,6 +6,8 @@ namespace HavenStudio;
 
 public sealed class CryptoService
 {
+    private const int TrailerSize = 0x18;
+
     public void Encrypt(string filePath, string keyText)
     {
         var input = File.ReadAllBytes(filePath);
@@ -25,7 +27,7 @@ public sealed class CryptoService
 
         var crypto = new PtsysCrypto(keyText);
         int size = input.Length;
-        var buffer = new byte[size + 0x18];
+        var buffer = new byte[size + TrailerSize];
         input.CopyTo(buffer);
 
         var endBytes = WritePad(buffer, ref size, out int rem);
@@ -34,6 +36,15 @@ public sealed class CryptoService
         crypto.AppendChecksum(buffer, ref size);
 
         return buffer.AsSpan(0, size).ToArray();
+    }
+
+    /// <summary>Decrypts data that was encrypted with this key. Returns null for any other data.</summary>
+    public byte[]? TryDecrypt(ReadOnlySpan<byte> input, string keyText)
+    {
+        ValidateKey(keyText);
+        return input.Length >= TrailerSize && new PtsysCrypto(keyText).HasValidChecksum(input)
+            ? Decrypt(input, keyText)
+            : null;
     }
 
     public byte[] Decrypt(ReadOnlySpan<byte> input, string keyText)
@@ -45,7 +56,7 @@ public sealed class CryptoService
         int size = buffer.Length;
 
         crypto.DecryptInPlace(buffer, size);
-        int outSize = Math.Max(0, size - 0x18);
+        int outSize = Math.Max(0, size - TrailerSize);
         return buffer.AsSpan(0, outSize).ToArray();
     }
 

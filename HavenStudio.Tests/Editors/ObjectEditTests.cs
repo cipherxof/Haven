@@ -1,0 +1,358 @@
+using Avalonia3DControl;
+using HavenStudio.Editors;
+using HavenStudio.Editors.GcxEditing;
+using HavenStudio.Extensions;
+using HavenStudio.Formats.Gcx;
+using HavenStudio.Formats.Geo;
+using HavenStudio.Rendering;
+using HavenStudio.Tests.TestSupport;
+using OpenTK.Mathematics;
+using static HavenStudio.Tests.TestSupport.MapFixture;
+
+namespace HavenStudio.Tests.Editors;
+
+/// <summary>Deleting and rotating the objects of a stage, and undoing it.</summary>
+public sealed class ObjectEditTests
+{
+    private const string Loop = "[082bc9] [542b2d] -argc 2 -repeat {0} -data {1} -exec {{\n" +
+        "        chara [07a516] [111111] -model $arg1 -eft $arg2\n    }}\n";
+
+    private static readonly uint Crate = GameFixtures.Hash("crate");
+
+    [Theory]
+    // In an if, a switch and the command of another object, every size around the object changes, too.
+    [InlineData("if ($arg1 == 1) {\n        chara 5\n        #\n    } else {\n        chara 6\n    }\n")]
+    [InlineData("switch ($arg1) {\n        case 1 {\n            chara 5\n            #\n        }\n    }\n")]
+    [InlineData("chara 5 -exec {\n        chara 6\n        #\n    }\n")]
+    [InlineData("chara 5\n    #\n    chara 6\n")]
+    public void Deleting_an_object_gives_the_script_without_its_command(string surroundings)
+    {
+        // Large enough that the sizes need fewer bytes afterwards.
+        var command = $"chara [07a516] [222222] -model crate -pos 1 2 3 -name \"{new string('x', 200)}\"";
+        var with = Script(surroundings.Replace("#", command));
+        var without = Script(surroundings.Replace("#\n", "\n"));
+        var site = Assert.Single(FindSites(with), site => site.ModelHash == Crate);
+
+        var result = GcxPlacementWriter.DeletePlacement(with, site).Bytes;
+
+        Assert.Equal(Text(without), Text(result));
+        Assert.Empty(FindSites(result));
+    }
+
+    [Fact]
+    public void Deleting_a_row_leaves_the_loop_and_deleting_the_last_one_removes_it()
+    {
+        var script = Script("chara 5\n    " + string.Format(Loop, 3, "crate [aaaaaa] crate [bbbbbb] crate [cccccc]"));
+
+        var two = GcxPlacementWriter.DeletePlacement(script, FindSites(script).Single(), 1).Bytes;
+        Assert.Equal(Text(Script("chara 5\n    " + string.Format(Loop, 2, "crate [aaaaaa] crate [cccccc]"))), Text(two));
+        var one = GcxPlacementWriter.DeletePlacement(two, FindSites(two).Single(), 0).Bytes;
+        var none = GcxPlacementWriter.DeletePlacement(one, FindSites(one).Single(), 0).Bytes;
+        Assert.Equal(Text(Script("chara 5\n")), Text(none));
+    }
+
+    [Fact]
+    public void Rows_that_place_nothing_are_not_mixed_up_with_those_of_another_loop()
+    {
+        var script = Script(
+            string.Format(Loop, 2, "crate [aaaaaa] crate [000000]") + "    " +
+            string.Format(Loop, 1, "crate [bbbbbb]"));
+
+        var placements = new GcxModelReferenceScanner()
+            .Scan(new Gcx { MainScript = new GcxScript(script) }, geometry: null, isMgs3: false).PlacedModels;
+
+        var second = Assert.Single(placements, placement => placement.EffectHash == 0xBBBBBB);
+        Assert.Equal(0, second.Binding!.ForeachRowIndex);
+        Assert.Single(second.Binding.Site.Foreach!.Rows);
+    }
+
+    [Fact]
+    public void A_missing_rotation_is_added_and_removing_it_gives_the_old_bytes()
+    {
+        var script = Script("if ($arg1 == 1) {\n        chara [07a516] [222222] -model crate -pos 1 2 3 -flag 4\n    }\n");
+
+        var turned = GcxPlacementWriter.WriteDirection(script, FindSites(script).Single(), new Vector3(0, MathF.PI / 2, 0)).Bytes;
+
+        Assert.Equal(
+            Text(Script("if ($arg1 == 1) {\n        chara [07a516] [222222] -model crate -pos 1 2 3 -dir 0 16384 0 -flag 4\n    }\n")),
+            Text(turned));
+        Assert.Equal(script, GcxPlacementWriter.WriteDirection(turned, FindSites(turned).Single(), null).Bytes);
+    }
+
+    [Fact]
+    public void A_deleted_object_comes_back_with_its_earlier_edits() => Run(TwoCrates, NoMarkers(), (map, gcx, _) =>
+    {
+        var before = gcx.CopyDocument();
+        var (first, second) = (Object(map, 1), Object(map, 4));
+        second.PositionX = 5000;
+        first.RotationY = 90;
+        var edited = gcx.CopyDocument();
+
+        Select(map, first.Placement);
+        map.DeleteSelected();
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Null(map.SelectedEntity);
+        Assert.Equal("Undo delete crate (Ctrl+Z)", map.UndoToolTip);
+        Assert.Same(second.Placement, Assert.Single(Objects(map)).Placement);
+
+        // The command of the other object has moved.
+        Object(map, 5000).PositionX = 6000;
+        var last = gcx.CopyDocument();
+        map.Undo();
+        map.Undo();
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Equal(edited, gcx.CopyDocument());
+        Assert.Same(first.Placement, Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement);
+        Assert.Equal(90, Assert.IsType<PlacementEntity>(map.SelectedEntity).RotationY);
+        Assert.Equal(2, Objects(map).Count);
+        map.Undo();
+        map.Undo();
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.False(map.CanUndo);
+
+        for (var step = 0; step < 4; step++)
+        {
+            map.Redo();
+        }
+        Assert.Equal(last, gcx.CopyDocument());
+        Assert.Equal(6000, Assert.Single(Objects(map)).PositionX);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Rotation_is_shown_in_degrees_and_turns_the_model() => Run(TwoCrates, NoMarkers(), (map, gcx, _) =>
+    {
+        var crate = Object(map, 1);
+        var before = gcx.CopyDocument();
+        Assert.True(crate.CanEditRotation);
+        Assert.Equal(0, crate.RotationX);
+
+        // Leaving a field without a change writes its text back.
+        crate.RotationX = 0;
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.False(map.CanUndo);
+
+        crate.RotationX = 30;
+        crate.RotationY = 180;
+        Assert.Equal((30, 180, 0), (crate.RotationX, crate.RotationY, crate.RotationZ));
+        Assert.All(crate.Models, model => Assert.Equal(MathF.PI / 6, model.Rotation.X, 0.0001f));
+        Assert.Contains("-dir 5461 -32768 0", Text(crate.Placement.Binding!.Script.Bytes));
+
+        map.Undo();
+        map.Undo();
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.Null(crate.Placement.Rotation);
+        Assert.All(crate.Models, model => Assert.Equal(Vector3.Zero, model.Rotation));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Dragging_a_ring_turns_the_object_in_one_step() => Run(TwoCrates, NoMarkers(), (map, gcx, _) =>
+    {
+        var before = gcx.CopyDocument();
+        var crate = Object(map, 1);
+        Select(map, crate.Placement);
+        var control = CreateViewport(new Vector3(1, 2, 3));
+        var ring = map.GetGizmo(control)!.Rings.Single(ring => ring.Axis == MapDragAxis.TurnY);
+        var start = ring.GetAngle(ring.Front[10]);
+
+        Drag(50, isShiftHeld: false);
+        Assert.Equal(50, map.TurnedDegrees);
+        Assert.All(crate.Models, model => Assert.Equal(50, model.Rotation.Y * 180 / MathF.PI, 0.1f));
+        map.CancelManipulation();
+        Assert.All(crate.Models, model => Assert.Equal(Vector3.Zero, model.Rotation));
+        Assert.Equal(before, gcx.CopyDocument());
+
+        Drag(50, isShiftHeld: true);
+        map.PointerReleased(At(50), control, isShiftHeld: true);
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Equal((0, 45, 0), (crate.RotationX, crate.RotationY, crate.RotationZ));
+        Assert.Equal((1, 2, 3), (crate.PositionX, crate.PositionY, crate.PositionZ));
+        Assert.Equal("Undo rotate placement (Ctrl+Z)", map.UndoToolTip);
+        map.Undo();
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.False(map.CanUndo);
+        return Task.CompletedTask;
+
+        void Drag(double degrees, bool isShiftHeld)
+        {
+            map.PointerPressed(At(0), control);
+            Assert.Equal(MapDragAxis.TurnY, map.ActiveHandle);
+            map.PointerMoved(At(degrees / 2), control, isShiftHeld);
+            map.PointerMoved(At(degrees), control, isShiftHeld);
+        }
+
+        Avalonia.Point At(double degrees) => ring.GetArc(start, degrees * Math.PI / 180)[^1];
+    });
+
+    [Fact]
+    public void Objects_follow_the_marker_that_they_stand_on() => Run(
+        "main {\n    chara [07a516] [111111] -model crate -eft [aaaaaa]\n}\n",
+        Markers(GeomFixtures.Marker(0xAAAAAA, 4098, new Vector3(10, 20, 30))),
+        (map, _, collision) =>
+        {
+            var crate = Assert.Single(Objects(map));
+            var marker = Assert.Single(collision.Effects);
+            marker.X = 500;
+            marker.DegreesY = 90;
+            Assert.Equal((500, 90), (crate.PositionX, crate.RotationY));
+            Assert.All(crate.Models, model => Assert.Equal(new Vector3(500, 20, 30), model.Position));
+            Assert.All(crate.Models, model => Assert.Equal(MathF.PI / 2, model.Rotation.Y, 0.0001f));
+
+            collision.SelectedEffect = marker;
+            map.EffectsVisible = true;
+            var control = CreateViewport(new Vector3(500, 20, 30));
+            var ring = map.GetGizmo(control)!.Rings.Single(ring => ring.Axis == MapDragAxis.TurnY);
+            var end = ring.GetArc(ring.GetAngle(ring.Front[10]), -Math.PI / 6)[^1];
+            map.PointerPressed(ring.Front[10], control);
+            map.PointerReleased(end, control, isShiftHeld: false);
+            Assert.Equal((60, 60), (marker.DegreesY, crate.RotationY));
+            Assert.Equal("Undo rotate effect (Ctrl+Z)", map.UndoToolTip);
+            map.Undo();
+            Assert.Equal((90, 90), (marker.DegreesY, crate.RotationY));
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public void A_marker_without_a_rotation_gets_one_that_is_saved() => Run(
+        "main {\n    chara [07a516] [111111] -model crate -eft [aaaaaa]\n}\n",
+        Markers(GeomFixtures.Marker(0xAAAAAA, 2, new Vector3(10, 20, 30))),
+        (map, _, collision) =>
+        {
+            var crate = Assert.Single(Objects(map));
+            var before = collision.GeomFile!.GeomChunk6;
+            crate.RotationY = 45;
+            Assert.False(map.HasNotice, map.Notice);
+            Assert.Equal(45, crate.RotationY);
+
+            var saved = GeomFixtures.Load(
+                GeomFixtures.Save(collision.GeomFile, EndianBinaryReader.DefaultEndianness), EndianBinaryReader.DefaultEndianness);
+            var marker = Assert.Single(saved.GeoEffects);
+            Assert.Equal(4098, marker.Index);
+            Assert.Equal(MathF.PI / 4, marker.RotationY, 0.0001f);
+            Assert.Equal((10, 20, 30), (marker.X, marker.Y, marker.Z));
+
+            map.Undo();
+            Assert.Equal(0, crate.RotationY);
+            Assert.Equal(before, collision.GeomFile.GeomChunk6);
+            return Task.CompletedTask;
+        });
+
+    [Theory]
+    [InlineData(2, 4098)]
+    [InlineData(4194306, 4200450)]
+    [InlineData(4098, 4098)]
+    [InlineData(0, 0)]
+    public void New_rotations_are_where_the_markers_of_the_game_have_them(int index, int expected) =>
+        Assert.Equal(expected, GeoEffectLayout.WithRotationSlot(index));
+
+    [Fact]
+    public void One_of_several_objects_of_a_command_goes_with_its_marker_and_the_last_with_the_command() => Run(
+        "main {\n    chara 5\n    chara [656b68] [111111] -model crate -prop_pos [aaaaaa]\n}\n",
+        Markers(GeomFixtures.Marker(0xAAAAAA, 0, Vector3.Zero,
+            GeomFixtures.Marker(0xBBBBB1, 2, new Vector3(1, 0, 0)),
+            GeomFixtures.Marker(0xBBBBB2, 2, new Vector3(2, 0, 0)))),
+        (map, gcx, collision) =>
+        {
+            var script = gcx.CopyDocument();
+            Assert.Equal(2, Objects(map).Count);
+
+            Select(map, Object(map, 1).Placement);
+            map.DeleteSelected();
+            Assert.False(map.HasNotice, map.Notice);
+            Assert.Equal(script, gcx.CopyDocument());
+            Assert.Single(collision.Effects.Single().Children);
+
+            Select(map, Assert.Single(Objects(map)).Placement);
+            map.DeleteSelected();
+            Assert.Empty(Objects(map));
+            Assert.NotEqual(script, gcx.CopyDocument());
+            Assert.Single(collision.Effects.Single().Children);
+
+            map.Undo();
+            map.Undo();
+            Assert.False(map.HasNotice, map.Notice);
+            Assert.Equal(script, gcx.CopyDocument());
+            Assert.Equal(2, collision.Effects.Single().Children.Count);
+            Assert.Equal([1f, 2f], Objects(map).Select(entity => entity.PositionX).Order());
+            Assert.Equal(1, Assert.IsType<PlacementEntity>(map.SelectedEntity).PositionX);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public void Deleting_a_marker_warns_about_an_object_that_still_uses_it() => Run(
+        "main {\n    chara [07a516] [111111] -model crate -eft [aaaaaa]\n}\n",
+        Markers(GeomFixtures.Marker(0xAAAAAA, 2, Vector3.One)),
+        (map, _, collision) =>
+        {
+            collision.SelectedEffect = collision.Effects.Single();
+            Assert.True(map.CanDeleteSelection);
+            map.DeleteSelected();
+            Assert.Empty(collision.Effects);
+            Assert.Contains("1 object in the script still used", map.Notice);
+            map.Undo();
+            Assert.Single(collision.Effects);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public void Changing_the_collision_mesh_can_be_undone() => Run(TwoCrates, NoMarkers(), (map, gcx, _) =>
+    {
+        var before = gcx.CopyDocument();
+        var crate = Object(map, 1);
+        crate.SelectedGeoReference = crate.GeoReferences.Single(option => option.Hash == 0x111111);
+        Object(map, 4).PositionX = 9;
+        Assert.Contains("-pos 9 6 5", Text(crate.Placement.Binding!.Script.Bytes));
+
+        map.Undo();
+        map.Undo();
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.Null(crate.Placement.CollisionReferenceHash);
+        Assert.Equal(0u, crate.SelectedGeoReference?.Hash);
+        return Task.CompletedTask;
+    });
+
+    private const string TwoCrates =
+        "main {\n    chara [07a516] [111111] -model crate -pos 1 3 2\n" +
+        "    chara [07a516] [111111] -model crate -pos 4 6 5\n}\n";
+
+    private static byte[] NoMarkers() => GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111);
+
+    private static byte[] Markers(params GeoEffect[] markers) =>
+        GeomFixtures.BuildWithMarkers(EndianBinaryReader.DefaultEndianness, markers);
+
+    private static IReadOnlyList<PlacementEntity> Objects(MapEditorViewModel map) =>
+        map.Outline.Single(group => group.Layer == OutlineLayer.Placements).Children.Cast<PlacementEntity>().ToArray();
+
+    private static PlacementEntity Object(MapEditorViewModel map, float x) =>
+        Objects(map).Single(entity => entity.PositionX == x);
+
+    private static void Select(MapEditorViewModel map, PlacedModelReference placement)
+    {
+        map.SelectedOutlineItem = Objects(map).Single(entity => ReferenceEquals(entity.Placement, placement));
+        Assert.True(map.CanDeleteSelection);
+    }
+
+    /// <summary>A viewport that looks at a point from above.</summary>
+    private static OpenGL3DControl CreateViewport(Vector3 target)
+    {
+        var control = new OpenGL3DControl();
+        control.Measure(new Avalonia.Size(1200, 800));
+        control.Arrange(new Avalonia.Rect(0, 0, 1200, 800));
+        control.Scene.Camera.Position = target + new Vector3(3000, 4000, 6000);
+        control.Scene.Camera.Target = target;
+        return control;
+    }
+
+    private static byte[] Script(string statements) => GcxFile
+        .Read(new MemoryStream(Compile($"main {{\n    {statements}}}\n"))).MainScript!.Bytes;
+
+    private static string Text(byte[] script) => GcxDecompiler.Decompile(script, "main");
+
+    private static List<GcxPlacementSite> FindSites(byte[] script)
+    {
+        var sites = new List<GcxPlacementSite>();
+        GcxDecompiler.Decompile(script, "main", isMgs3: false, sites);
+        return sites.Where(site => site.IsModelPlacement).ToList();
+    }
+}

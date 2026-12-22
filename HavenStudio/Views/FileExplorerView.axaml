@@ -3,30 +3,16 @@
         xmlns:local="clr-namespace:HavenStudio"
         x:Class="HavenStudio.Views.FileExplorerView"
         x:DataType="local:MainWindowViewModel">
-        <Border Grid.Row="1" Grid.Column="0"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource PanelBorderBrush}"
-                BorderThickness="0,0,1,0">
-            <DockPanel>
-                <Border DockPanel.Dock="Top"
-                        Background="{DynamicResource AccentSoftBrush}"
-                        BorderBrush="{DynamicResource PanelBorderBrush}"
-                        BorderThickness="0,0,0,1"
-                        Padding="8,6">
-                    <TextBlock Text="File Explorer"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource MutedTextBrush}"/>
-                </Border>
-                <ScrollViewer Margin="0"
-                              HorizontalScrollBarVisibility="Visible"
-                              VerticalScrollBarVisibility="Visible">
+        <Panel>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto">
                     <TreeView ItemsSource="{Binding RootItems}"
+                              Margin="7,0,7,9"
                               DoubleTapped="OnFileTreeDoubleTapped">
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate DataType="local:FileNode"
                                               ItemsSource="{Binding Children}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
                                     <StackPanel.ContextMenu>
                                         <ContextMenu x:Name="FileTreeContextMenu"
                                                      DataContext="{Binding}"
@@ -76,6 +62,9 @@
                                             <MenuItem Header="Import Edited Mesh from glTF..."
                                                       IsVisible="{Binding IsGeom}"
                                                       Click="OnImportGeomGltfTopology"/>
+                                            <MenuItem Header="Replace Collision and Markers from glTF..."
+                                                      IsVisible="{Binding IsGeom}"
+                                                      Click="OnBuildGeomFromGltf"/>
                                             <MenuItem Header="Transport Effects from GEOM..."
                                                       IsVisible="{Binding IsGeom}"
                                                       Click="OnTransportGeomEffects"/>
@@ -85,7 +74,7 @@
                                         </ContextMenu>
                                     </StackPanel.ContextMenu>
                                     <Path Width="{Binding IconWidth}"
-                                          Height="14"
+                                          Height="16"
                                           Data="{Binding IconData}"
                                           Fill="{Binding IconFill}"
                                           Stroke="{Binding IconBrush}"
@@ -98,8 +87,11 @@
                             </TreeDataTemplate>
                         </TreeView.ItemTemplate>
                     </TreeView>
-
                 </ScrollViewer>
-            </DockPanel>
-        </Border>
+                <TextBlock Classes="muted"
+                           Margin="19,9"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding !RootItems.Count}"
+                           Text="Open a stage folder to see its files."/>
+        </Panel>
 </UserControl>

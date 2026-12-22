@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Avalonia3DControl.Materials;
 using HavenStudio.Formats.Dld;
-using HavenStudio.Formats.Dlz;
 using HavenStudio.Formats.Mdn;
 using HavenStudio.Formats.Txn;
+using HavenStudio.Services;
 using HavenStudio.Services.Workspace;
 using Serilog;
 
@@ -18,8 +19,11 @@ public sealed class MdnTextureResolver
     private readonly Dictionary<WorkspacePath, DldFile> _dldCache = new();
     private readonly Dictionary<WorkspacePath, TxnFile> _txnCache = new();
     private readonly Dictionary<uint, ResolvedTexture?> _textureCache = new();
+    private readonly Dictionary<uint, StageTexture?> _stageTextureCache = new();
     private IWorkspaceCatalog? _cachedWorkspace;
     private WorkspaceSnapshot? _cachedSnapshot;
+    private IReadOnlySet<(WorkspacePath Path, long Length, DateTime Changed)> _cachedFiles =
+        new HashSet<(WorkspacePath, long, DateTime)>();
 
     public bool TryResolve(Mdn mdn, IWorkspaceCatalog workspace, out ResolvedTexture texture)
     {
@@ -113,6 +117,35 @@ public sealed class MdnTextureResolver
         return textures.Count > 0;
     }
 
+    /// <summary>Finds a texture with all its sizes, for the look of the game.</summary>
+    public StageTexture? FindStageTexture(IWorkspaceCatalog workspace, uint textureHash)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        if (workspace.Snapshot is not { } snapshot)
+        {
+            return null;
+        }
+        ResetCacheForWorkspace(workspace, snapshot);
+        if (_stageTextureCache.TryGetValue(textureHash, out var known))
+        {
+            return known;
+        }
+
+        var containers = LoadDlds(workspace, snapshot);
+        var found = snapshot.WithExtension(".txn")
+            .Select(file => OpenTxn(workspace, file))
+            .OfType<TxnFile>()
+            .SelectMany(txn => Enumerable.Range(0, txn.ImageInfo.Count)
+                .Where(index => txn.ImageInfo[index].TexId == textureHash)
+                .Select(index => StageTextureBuilder.Build(txn, index, containers)))
+            .FirstOrDefault(texture => texture != null);
+        _stageTextureCache[textureHash] = found;
+        return found;
+    }
+
+    /// <summary>Looks at the next use whether the files of the stage were changed.</summary>
+    public void CheckFiles() => _cachedSnapshot = null;
+
     private void ResetCacheForWorkspace(
         IWorkspaceCatalog workspace,
         WorkspaceSnapshot snapshot)
@@ -123,11 +156,21 @@ public sealed class MdnTextureResolver
             return;
         }
 
-        _dldCache.Clear();
-        _txnCache.Clear();
-        _textureCache.Clear();
+        // Unpacking the textures of a stage takes much longer than looking whether they are still the same.
+        var files = snapshot.Files
+            .Where(file => file.Extension == ".txn" || TextureContainer.IsContainer(file.Extension))
+            .Select(file => (file.Path, file.Length, File.GetLastWriteTimeUtc(file.Path.PhysicalPath)))
+            .ToHashSet();
+        if (!ReferenceEquals(_cachedWorkspace, workspace) || !files.SetEquals(_cachedFiles))
+        {
+            _dldCache.Clear();
+            _txnCache.Clear();
+            _textureCache.Clear();
+            _stageTextureCache.Clear();
+        }
         _cachedWorkspace = workspace;
         _cachedSnapshot = snapshot;
+        _cachedFiles = files;
     }
 
     private static bool TryGetDiffuseTextureHash(Mdn mdn, out uint textureHash)
@@ -162,23 +205,8 @@ public sealed class MdnTextureResolver
         texture = default;
         foreach (var txnFile in txnFiles)
         {
-            TxnFile txn;
-            try
+            if (OpenTxn(workspace, txnFile) is not { } txn)
             {
-                if (_txnCache.TryGetValue(txnFile.Path, out var value))
-                {
-                    txn = value;
-                }
-                else
-                {
-                    using var stream = workspace.OpenRead(txnFile.Path);
-                    txn = new TxnFile(stream, workspace.Endianness);
-                    _txnCache[txnFile.Path] = txn;
-                }
-            }
-            catch (Exception ex)
-            {
-                _log.Error(ex, "[MDN] Failed to read TXN '{VirtualPath}'", txnFile.Path);
                 continue;
             }
 
@@ -232,6 +260,24 @@ public sealed class MdnTextureResolver
         return false;
     }
 
+    private TxnFile? OpenTxn(IWorkspaceCatalog workspace, WorkspaceFile file)
+    {
+        if (_txnCache.TryGetValue(file.Path, out var known))
+        {
+            return known;
+        }
+        try
+        {
+            using var stream = workspace.OpenRead(file.Path);
+            return _txnCache[file.Path] = new TxnFile(stream, workspace.Endianness);
+        }
+        catch (Exception ex)
+        {
+            _log.Error(ex, "[MDN] Failed to read TXN '{VirtualPath}'", file.Path);
+            return null;
+        }
+    }
+
     private static bool TryFindTextureData(List<DldFile> dlds, uint objectId, int index, out byte[] data)
     {
         data = Array.Empty<byte>();
@@ -257,30 +303,12 @@ public sealed class MdnTextureResolver
     
     private List<DldFile> LoadDlds(IWorkspaceCatalog workspace, WorkspaceSnapshot snapshot)
     {
-        foreach (var dldFile in snapshot.WithExtension(".dld"))
+        foreach (var file in snapshot.Files.Where(file => TextureContainer.IsContainer(file.Extension)))
         {
-            if (_dldCache.ContainsKey(dldFile.Path))
+            if (!_dldCache.ContainsKey(file.Path))
             {
-                continue;
+                _dldCache[file.Path] = TextureContainer.Read(workspace, file.Path);
             }
-
-            using var stream = workspace.OpenRead(dldFile.Path);
-            _dldCache[dldFile.Path] = new DldFile(stream, workspace.Endianness);
-        }
-
-        foreach (var dlzFile in snapshot.WithExtension(".dlz"))
-        {
-            if (_dldCache.ContainsKey(dlzFile.Path))
-            {
-                continue;
-            }
-
-            using var input = workspace.OpenRead(dlzFile.Path);
-            var dlz = new DlzFile(input, workspace.Endianness);
-            using var unpacked = new MemoryStream();
-            dlz.Unpack(unpacked);
-            unpacked.Position = 0;
-            _dldCache[dlzFile.Path] = new DldFile(unpacked, workspace.Endianness);
         }
 
         return _dldCache.Values.ToList();

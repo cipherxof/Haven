@@ -74,9 +74,24 @@ public class Compression
 
 public class String
 {
-    public static uint HashString(string str)
+    private const int HashNameLength = 8;
+
+    /// <summary>
+    /// The hash that refers to a file by its name without extension. Some files are named after their hash, as in
+    /// 004290f5.mdn.
+    /// </summary>
+    public static uint HashFileName(string name) => IsHashName(name, out var hash) ? hash : HashString(name);
+
+    public static bool IsHashName(string name, out uint hash)
     {
-        uint id = 0;
+        hash = 0;
+        return name.Length == HashNameLength && name.StartsWith("00") &&
+               uint.TryParse(name, System.Globalization.NumberStyles.AllowHexSpecifier, null, out hash);
+    }
+
+    /// <param name="id">The hash of a text in front of this one.</param>
+    public static uint HashString(string str, uint id = 0)
+    {
         uint mask = 0x00FFFFFF;
 
         for (var i = 0; i < str.Length; i++)

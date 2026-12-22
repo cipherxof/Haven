@@ -36,7 +36,7 @@ public static class LightSceneBuilder
             {
                 case LitPointLight point:
                     AddRangeSphere(models, point.Point.Xyz, point.Range, color, "range");
-                    AddRangeSphere(models, point.Point.Xyz, point.ExtendedRange, color * 0.65f, "extended range");
+                    AddRangeSphere(models, point.Point.Xyz, point.BoxRange, color * 0.65f, "box range");
                     break;
                 case LitSpotLight spot:
                     models.Add(BuildCone(
@@ -51,7 +51,7 @@ public static class LightSceneBuilder
                     models.Add(BuildArrow(
                         line.Point.Xyz,
                         SafeDirection(line.Direction.Xyz),
-                        ResolveLineMarkerLength(line.Range),
+                        line.Length > 1 ? line.Length : ResolveLineMarkerLength(line.Range),
                         color,
                         "line light"));
                     break;
@@ -275,6 +275,10 @@ public static class LightSceneBuilder
 
     private static float ResolveSpotLength(LitSpotLight spot, LitGroup? group)
     {
+        if (float.IsFinite(spot.Range) && spot.Range > 1)
+        {
+            return spot.Range;
+        }
         if (group == null)
         {
             return 500f;

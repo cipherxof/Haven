@@ -1,6 +1,7 @@
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Dld;
+using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Mdn;
@@ -55,43 +56,28 @@ public sealed class GcxEditingTests
     }
 
     [Fact]
-    public async Task Script_editor_adds_procedures_to_the_document_session()
+    public async Task Commands_can_be_inserted_into_a_procedure_with_the_smallest_header()
     {
         using var temp = new TempDirectory();
         var path = temp.GetPath("script.gcx");
-        WriteGcx(path, CreateGcx());
+        await File.WriteAllBytesAsync(
+            path,
+            GclCompiler.Compile(new GclSource("gcx timestamp=0x49d307e4\nmain {\n    @proc1\n}\nproc 1 {}\n", "", []))
+                .Container.Build());
         var session = new GcxDocumentSession();
         await session.LoadAsync(WorkspacePath.Physical(path));
         var editor = new GcxScriptEditor(session);
+        var main = session.Document!.MainScript;
+        Assert.Equal(0x85, main.Bytes[0]);
+        editor.Select(new GcxScriptNode("main", main));
 
-        var added = editor.AddProcedure();
+        // chara 1 2 3 4 5 with no options.
+        byte[] command = [0x6A, 0x0F, 0x4F, 0xA6, 0x05, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0x00];
+        Assert.True(editor.InsertCommandBytes(command));
 
-        Assert.NotNull(added);
-        Assert.Equal("proc2", added.Name);
-        Assert.Equal([0x8E, 0x01, 0x00, 0x00], added.Script!.Bytes);
-        Assert.Equal(2, session.Document!.ScriptDefinitions.Count);
-        Assert.True(session.IsDirty);
-    }
-
-    [Fact]
-    public void Search_service_moves_across_scripts_and_wraps()
-    {
-        var first = new GcxScriptNode("first", new GcxScript([0x01]));
-        var second = new GcxScriptNode("second", new GcxScript([0x02]));
-        var texts = new Dictionary<string, string>
-        {
-            ["first"] = "alpha one",
-            ["second"] = "alpha two"
-        };
-        var search = new GcxSearchService();
-
-        var firstMatch = search.FindNext("alpha", [first, second], node => texts[node.Name]);
-        var secondMatch = search.FindNext("alpha", [first, second], node => texts[node.Name]);
-        var wrappedMatch = search.FindNext("alpha", [first, second], node => texts[node.Name]);
-
-        Assert.Same(first, firstMatch!.Node);
-        Assert.Same(second, secondMatch!.Node);
-        Assert.Same(first, wrappedMatch!.Node);
+        Assert.Equal([0x8D, 16], main.Bytes[..2]);
+        Assert.Equal(command, main.Bytes[6..17]);
+        Assert.Empty(new GcxValidationService().GetProcedureSizeErrors(session.Document));
     }
 
     [Fact]
@@ -111,11 +97,9 @@ public sealed class GcxEditingTests
     }
 
     [Fact]
-    public void Model_reference_scanner_extracts_stage_and_placed_models_from_decompiled_text()
+    public void Model_reference_scanner_extracts_placed_models_from_decompiled_text()
     {
         const string decompiled = """
-            NewPutStageModelSet \
-                -model stage_model
             NewPutObject \
                 -model placed_model
                 -pos 10 30 20
@@ -135,7 +119,6 @@ public sealed class GcxEditingTests
 
         var references = scanner.ScanDecompiledScripts([decompiled]);
 
-        Assert.Contains(StringHash("stage_model"), references.StageModelHashes);
         Assert.Equal(2, references.PlacedModels.Count);
         var placed = references.PlacedModels.Single(model => model.ModelHash == StringHash("placed_model"));
         Assert.Equal(new Vector3(10, 20, 30), placed.Position);
@@ -182,6 +165,27 @@ public sealed class GcxEditingTests
             StringHash("effect_b"),
             references.PlacedModels.Single(placement =>
                 placement.ModelHash == StringHash("door_model")).PropertyPositionHash);
+    }
+
+    [Fact]
+    public void Model_reference_scanner_finds_the_collision_of_a_compiled_car()
+    {
+        // The decompiler writes the parameter by its name, whether or not a name list is loaded.
+        var script = GclCompiler.Compile(new GclSource(
+            """
+            #gcl mgo2
+
+            main {
+                command foreach -argc 1 -data [27086C] [27186C] -exec {
+                    chara [07E1F9] $arg1 -model [58CA20] -pos 1 2 3 -bullet_collision [982F38]
+                }
+            }
+            """, string.Empty, [])).Container.Build();
+        using var stream = new MemoryStream(script);
+
+        var placed = new GcxModelReferenceScanner().Scan(GcxFile.Read(stream), null, false).PlacedModels;
+
+        Assert.Equal([0x982F38u, 0x982F38u], placed.Select(model => model.CollisionReferenceHash ?? 0));
     }
 
     [Fact]
@@ -542,6 +546,111 @@ public sealed class GcxEditingTests
         Assert.Equal(2, workspace.GetOpenReadCount(".mdn"));
         Assert.Equal(1, workspace.GetOpenReadCount(".dld"));
         Assert.Equal(1, workspace.GetOpenReadCount(".txn"));
+    }
+
+    [Fact]
+    public async Task Project_model_loader_reads_textures_again_only_after_they_changed()
+    {
+        using var temp = new TempDirectory();
+        WriteMinimalTexturedMdn(temp.GetPath("crate.mdn"), 0x12345678);
+        var container = temp.GetPath("textures.dld");
+        using (var stream = File.Create(container))
+        {
+            new DldFile().Save(stream, Endianness.Big);
+        }
+        using (var stream = File.Create(temp.GetPath("textures.txn")))
+        {
+            new TxnFile().Save(stream, Endianness.Big);
+        }
+        var innerWorkspace = new WorkspaceCatalog(temp.Path, Endianness.Big);
+        var snapshot = await innerWorkspace.ScanAsync();
+        var workspace = new CountingWorkspaceCatalog(innerWorkspace);
+        using var loader = new ProjectModelLoader();
+        Task Load() => loader.LoadAsync(
+            new GcxModelReferences(new HashSet<uint> { StringHash("crate") }, []), workspace, snapshot, (_, _) => Task.CompletedTask);
+
+        await Load();
+        await Load();
+        Assert.Equal(1, workspace.GetOpenReadCount(".dld"));
+
+        // Written in place, so that the list of files is still the same.
+        File.SetLastWriteTimeUtc(container, DateTime.UtcNow.AddMinutes(1));
+        await Load();
+        Assert.Equal(2, workspace.GetOpenReadCount(".dld"));
+    }
+
+    [Fact]
+    public async Task Project_model_loader_remembers_missing_models_when_it_loads_some_of_the_objects()
+    {
+        using var temp = new TempDirectory();
+        var workspace = new WorkspaceCatalog(temp.Path, Endianness.Big);
+        await workspace.ScanAsync();
+        using var loader = new ProjectModelLoader();
+        Task Load(bool isPartial, params string[] models) => loader.LoadAsync(
+            new GcxModelReferences(
+                new HashSet<uint>(),
+                models.Select(model => new PlacedModelReference { ModelHash = StringHash(model) }).ToArray()),
+            workspace,
+            workspace.Snapshot!,
+            (_, _) => Task.CompletedTask,
+            isPartial: isPartial);
+
+        await Load(false, "crate", "barrel");
+        WriteMinimalMdn(temp.GetPath("crate.mdn"));
+        await workspace.ScanAsync();
+        await Load(true, "crate", "tree");
+        Assert.Equal([StringHash("barrel"), StringHash("tree")], loader.MissingModels);
+
+        await Load(false, "tree");
+        Assert.Equal([StringHash("tree")], loader.MissingModels);
+    }
+
+    [Fact]
+    public async Task Project_model_loader_takes_models_and_textures_from_the_shared_stage()
+    {
+        using var temp = new TempDirectory();
+        const int texture = 0x00123456;
+        Directory.CreateDirectory(temp.GetPath("stage"));
+        Directory.CreateDirectory(temp.GetPath("shared"));
+        WriteMinimalTexturedMdn(temp.GetPath("stage/own.mdn"), texture);
+        WriteMinimalTexturedMdn(temp.GetPath("shared/ammo.mdn"), texture);
+        var info = new TxnInfo(texture, 0x77, 4, 4, 0, 0, 0, 1, 1, 0, 0);
+        var list = new TxnFile();
+        list.Images.Add(new TxnImage(4, 4, 9, 1, 0, 0));
+        list.ImageInfo.Add(info);
+        list.IndexLookup[info] = 0;
+        using (var stream = File.Create(temp.GetPath("shared/textures.txn")))
+        {
+            list.Save(stream, Endianness.Big);
+        }
+        var data = new DldFile();
+        data.Textures.Add(new DldTexture(0x91, DldPriority.Main, 0x77, 8, 8, 1, 0, new byte[8]));
+        using (var stream = File.Create(temp.GetPath("shared/textures.dld")))
+        {
+            data.Save(stream, Endianness.Big);
+        }
+        var workspace = new WorkspaceCatalog(temp.GetPath("stage"), Endianness.Big);
+        var shared = new WorkspaceCatalog(temp.GetPath("shared"), Endianness.Big);
+        await shared.ScanAsync();
+        var references = new GcxModelReferences(
+            new HashSet<uint> { StringHash("own"), StringHash("ammo"), StringHash("nowhere") },
+            Array.Empty<PlacedModelReference>());
+        using var loader = new ProjectModelLoader { OpenShared = _ => Task.FromResult<IWorkspaceCatalog?>(shared) };
+        IReadOnlyList<HavenStudio.Rendering.MdnSceneBatch>? published = null;
+
+        await loader.LoadAsync(
+            references,
+            workspace,
+            await workspace.ScanAsync(),
+            (batches, _) =>
+            {
+                published = batches;
+                return Task.CompletedTask;
+            });
+
+        Assert.Equal(2, published!.Count);
+        Assert.All(published, batch => Assert.Equal((uint)texture, Assert.Single(batch.Textures).Key));
+        Assert.Equal([StringHash("nowhere")], loader.MissingModels);
     }
 
     private static Gcx CreateGcx()

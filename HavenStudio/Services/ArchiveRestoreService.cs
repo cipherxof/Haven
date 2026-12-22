@@ -63,7 +63,7 @@ public static class ArchiveRestoreService
         var qar = new Qar();
         foreach (var (name, data) in entries)
         {
-            qar.Entries.Add(new QarEntry { Info = 0, Filename = name, Data = data });
+            qar.Add(name, data);
         }
 
         using var stream = new MemoryStream();

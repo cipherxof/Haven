@@ -8,12 +8,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.3.11" />
+    <PackageReference Include="Avalonia" Version="11.3.24" />
     <PackageReference Include="OpenTK" Version="4.9.4" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Shaders\**\*.glsl" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HavenStudio.Tests" />
   </ItemGroup>
 
 </Project>

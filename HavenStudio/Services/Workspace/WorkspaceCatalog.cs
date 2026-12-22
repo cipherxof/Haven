@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Extensions;
+using HavenStudio.Formats;
 using HavenStudio.Formats.Dar;
 using HavenStudio.Formats.Qar;
 using HavenStudio.Services;
@@ -19,12 +21,18 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
 {
     private static readonly ILogger Log = Serilog.Log.ForContext<WorkspaceCatalog>();
 
+    private static readonly ConcurrentDictionary<string, object> WriteLocks = new(StringComparer.Ordinal);
+    private static object WriteLock(WorkspacePath path) => WriteLocks.GetOrAdd(path.PhysicalPath, _ => new object());
+
+    private readonly StageFiles _files = new();
     private readonly object _cacheLock = new();
     private readonly Dictionary<string, CachedArchive> _archiveCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _snapshotLock = new();
     private WorkspaceSnapshot? _snapshot;
+    private readonly Func<OriginalFileStore?>? _originals;
 
-    public WorkspaceCatalog(string rootPath, Endianness endianness)
+    /// <param name="originals">Keeps the files of a game before their first change. The game can be chosen while a stage is open.</param>
+    public WorkspaceCatalog(string rootPath, Endianness endianness, Func<OriginalFileStore?>? originals = null)
     {
         if (string.IsNullOrWhiteSpace(rootPath))
         {
@@ -33,6 +41,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
 
         RootPath = Path.GetFullPath(rootPath);
         Endianness = endianness;
+        _originals = originals;
     }
 
     public string RootPath { get; }
@@ -61,7 +70,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
         EnsureBelongsToWorkspace(path);
         if (!path.IsArchiveEntry)
         {
-            return new FileStream(path.PhysicalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return _files.OpenRead(path.PhysicalPath);
         }
 
         var archive = GetArchive(path.PhysicalPath);
@@ -87,44 +96,113 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
 
     public void Replace(WorkspacePath path, ReadOnlySpan<byte> data)
     {
-        EnsureBelongsToWorkspace(path);
-        var replacement = data.ToArray();
-        if (!path.IsArchiveEntry)
+        lock (WriteLock(path)) ReplaceCore(path, data);
+    }
+
+    public void ReplaceChecked(WorkspacePath path, ReadOnlySpan<byte> data, ReadOnlySpan<byte> expected)
+    {
+        lock (WriteLock(path))
         {
-            File.WriteAllBytes(path.PhysicalPath, replacement);
+            // Do not trust timestamp/length caching for optimistic concurrency checks.
             InvalidateArchive(path.PhysicalPath);
-            if (path.Extension is ".qar" or ".dar")
+            if (!ReadAllBytes(path).AsSpan().SequenceEqual(expected))
+                throw new IOException($"'{path}' changed externally. Save As or reload before overwriting.");
+            if (!data.SequenceEqual(expected)) ReplaceCore(path, data);
+        }
+    }
+
+    public void Create(WorkspacePath path, ReadOnlySpan<byte> data)
+    {
+        EnsureBelongsToWorkspace(path);
+        if (path.IsArchiveEntry) throw new NotSupportedException("Save As to a new archive entry is not yet supported. Choose a loose workspace file.");
+        lock (WriteLock(path))
+        {
+            Write([(path.PhysicalPath, _files.Encode(path.PhysicalPath, data))], overwrite: false);
+            RefreshPhysicalFileInSnapshot(path, data.Length);
+        }
+    }
+
+    private void ReplaceCore(WorkspacePath path, ReadOnlySpan<byte> data)
+    {
+        EnsureBelongsToWorkspace(path);
+        if (path.IsArchiveEntry && !GetArchive(path.PhysicalPath).Entries.Any(entry => entry.Name == path.ArchiveEntryName))
+        {
+            throw new FileNotFoundException(
+                $"Entry '{path.ArchiveEntryName}' was not found in '{path.PhysicalPath}'.");
+        }
+        Store([new WorkspaceChange(path, data.ToArray())]);
+    }
+
+    /// <summary>
+    /// Writes several files at once, adding those that do not exist. Either all of them are changed or none.
+    /// </summary>
+    public void Apply(IReadOnlyList<WorkspaceChange> changes)
+    {
+        var physicalPaths = changes.Select(change => change.Path.PhysicalPath)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        ApplyLocked(0);
+
+        void ApplyLocked(int index)
+        {
+            if (index == physicalPaths.Length)
             {
-                RefreshArchiveInSnapshot(path.PhysicalPath);
+                Store(changes);
+                return;
+            }
+            // Everybody takes the locks in the same order.
+            lock (WriteLocks.GetOrAdd(physicalPaths[index], _ => new object()))
+            {
+                ApplyLocked(index + 1);
+            }
+        }
+    }
+
+    private void Store(IReadOnlyList<WorkspaceChange> changes)
+    {
+        var outputs = new List<(string Path, byte[] Data)>();
+        foreach (var group in changes.GroupBy(change => change.Path.PhysicalPath, StringComparer.Ordinal))
+        {
+            foreach (var change in group)
+            {
+                EnsureBelongsToWorkspace(change.Path);
+            }
+            var contents = group.Last().Path.IsArchiveEntry
+                ? BuildArchive(group.Key, group.ToArray())
+                : group.Last().Data;
+            outputs.Add((group.Key, _files.Encode(group.Key, contents)));
+        }
+
+        Write(outputs, overwrite: true);
+        foreach (var group in changes.GroupBy(change => change.Path.PhysicalPath, StringComparer.Ordinal))
+        {
+            InvalidateArchive(group.Key);
+            if (ArchiveDirectory.IsArchive(Path.GetExtension(group.Key)))
+            {
+                RefreshArchiveInSnapshot(group.Key);
             }
             else
             {
-                RefreshPhysicalFileInSnapshot(path, replacement.LongLength);
+                RefreshPhysicalFileInSnapshot(group.Last().Path, group.Last().Data.LongLength);
             }
-            return;
         }
+    }
 
-        var extension = Path.GetExtension(path.PhysicalPath).ToLowerInvariant();
-        switch (extension)
-        {
-            case ".qar":
-                ReplaceQarEntry(path, replacement);
-                break;
-            case ".dar":
-                ReplaceDarEntry(path, replacement);
-                break;
-            default:
-                throw new NotSupportedException($"Archive type '{extension}' is not supported.");
-        }
-
-        InvalidateArchive(path.PhysicalPath);
-        RefreshArchiveInSnapshot(path.PhysicalPath);
+    public Endianness GetArchiveByteOrder(WorkspacePath archivePath)
+    {
+        EnsureBelongsToWorkspace(archivePath);
+        using var stream = _files.OpenRead(archivePath.PhysicalPath);
+        return ArchiveByteOrder.Detect(stream, archivePath.Extension, Endianness);
     }
 
     public ArchiveDumpService.ExtractSummary ExtractArchive(WorkspacePath archivePath, string outputFolder)
     {
         EnsureBelongsToWorkspace(archivePath);
-        return ArchiveDumpService.ExtractFiles(archivePath.PhysicalPath, outputFolder, Endianness);
+        return ArchiveDumpService.ExtractEntries(
+            archivePath.FileName,
+            GetArchive(archivePath.PhysicalPath).Entries.Select(entry => (entry.Name, entry.Data)),
+            outputFolder);
     }
 
     public void InvalidateArchive(string archivePath)
@@ -246,15 +324,16 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
 
     private CachedArchive LoadArchive(string archivePath, DateTime lastWriteTimeUtc, long length)
     {
-        using var stream = File.OpenRead(archivePath);
+        using var stream = _files.OpenRead(archivePath);
         var extension = Path.GetExtension(archivePath).ToLowerInvariant();
+        var endianness = ArchiveByteOrder.Detect(stream, extension, Endianness);
         IReadOnlyList<CachedArchiveEntry> entries = extension switch
         {
-            ".qar" => QarFile.Read(stream, Endianness).Entries
+            ".qar" => QarFile.Read(stream, endianness).Entries
                 .Where(entry => !string.IsNullOrWhiteSpace(entry.Filename))
                 .Select(entry => new CachedArchiveEntry(entry.Filename!, entry.Data ?? []))
                 .ToList(),
-            ".dar" => DarFile.Read(stream, Endianness).Entries
+            ".dar" => DarFile.Read(stream, endianness).Entries
                 .Where(entry => !string.IsNullOrWhiteSpace(entry.Filename))
                 .Select(entry => new CachedArchiveEntry(entry.Filename, entry.Bytes ?? []))
                 .ToList(),
@@ -264,40 +343,102 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
         return new CachedArchive(lastWriteTimeUtc, length, entries);
     }
 
-    private void ReplaceQarEntry(WorkspacePath path, byte[] replacement)
+    private byte[] BuildArchive(string archivePath, IReadOnlyList<WorkspaceChange> changes)
     {
-        Qar archive;
-        using (var input = File.OpenRead(path.PhysicalPath))
+        using var input = _files.OpenRead(archivePath);
+        var extension = Path.GetExtension(archivePath).ToLowerInvariant();
+        var endianness = ArchiveByteOrder.Detect(input, extension, Endianness);
+        using var output = new MemoryStream();
+        switch (extension)
         {
-            archive = QarFile.Read(input, Endianness);
+            case ".qar":
+                var qar = QarFile.Read(input, endianness);
+                foreach (var change in changes)
+                {
+                    if (qar.Entries.FirstOrDefault(entry => entry.Filename == change.Path.ArchiveEntryName) is { } entry)
+                    {
+                        entry.Data = change.Data;
+                    }
+                    else
+                    {
+                        qar.Add(change.Path.ArchiveEntryName!, change.Data);
+                    }
+                }
+                QarFile.Write(output, qar, endianness);
+                break;
+            case ".dar":
+                var dar = DarFile.Read(input, endianness);
+                foreach (var change in changes)
+                {
+                    if (dar.Entries.FirstOrDefault(entry => entry.Filename == change.Path.ArchiveEntryName) is { } entry)
+                    {
+                        entry.Bytes = change.Data;
+                    }
+                    else
+                    {
+                        dar.Entries.Add(new DarEntry(change.Path.ArchiveEntryName!, change.Data));
+                    }
+                }
+                DarFile.Write(output, dar, endianness);
+                break;
+            default:
+                throw new NotSupportedException($"Archive type '{extension}' is not supported.");
         }
-
-        var entry = archive.Entries.FirstOrDefault(candidate =>
-            candidate.Filename == path.ArchiveEntryName)
-            ?? throw new FileNotFoundException(
-                $"Entry '{path.ArchiveEntryName}' was not found in '{path.PhysicalPath}'.");
-        entry.Data = replacement;
-
-        using var output = new FileStream(path.PhysicalPath, FileMode.Create, FileAccess.Write, FileShare.None);
-        QarFile.Write(output, archive, Endianness);
+        return output.ToArray();
     }
 
-    private void ReplaceDarEntry(WorkspacePath path, byte[] replacement)
+    /// <summary>Writes everything next to its destination first, so a full disk changes nothing.</summary>
+    private void Write(IReadOnlyList<(string Path, byte[] Data)> outputs, bool overwrite)
     {
-        Dar archive;
-        using (var input = File.OpenRead(path.PhysicalPath))
+        var id = Guid.NewGuid().ToString("N");
+        var written = new List<string>();
+        try
         {
-            archive = DarFile.Read(input, Endianness);
+            foreach (var (path, data) in outputs)
+            {
+                _originals?.Invoke()?.Keep(path);
+                using var stream = new FileStream(Temporary(path, "tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                stream.Write(data);
+                stream.Flush(flushToDisk: true);
+            }
+            if (outputs is [var single])
+            {
+                File.Move(Temporary(single.Path, "tmp"), single.Path, overwrite);
+                return;
+            }
+            foreach (var (path, _) in outputs)
+            {
+                if (File.Exists(path))
+                {
+                    File.Move(path, Temporary(path, "old"));
+                }
+                File.Move(Temporary(path, "tmp"), path);
+                written.Add(path);
+            }
+            foreach (var (path, _) in outputs)
+            {
+                File.Delete(Temporary(path, "old"));
+            }
+        }
+        catch
+        {
+            written.ForEach(File.Delete);
+            foreach (var (path, _) in outputs.Where(output => File.Exists(Temporary(output.Path, "old"))))
+            {
+                File.Move(Temporary(path, "old"), path);
+            }
+            throw;
+        }
+        finally
+        {
+            foreach (var (path, _) in outputs)
+            {
+                File.Delete(Temporary(path, "tmp"));
+            }
         }
 
-        var entry = archive.Entries.FirstOrDefault(candidate =>
-            candidate.Filename == path.ArchiveEntryName)
-            ?? throw new FileNotFoundException(
-                $"Entry '{path.ArchiveEntryName}' was not found in '{path.PhysicalPath}'.");
-        entry.Bytes = replacement;
-
-        using var output = new FileStream(path.PhysicalPath, FileMode.Create, FileAccess.Write, FileShare.None);
-        DarFile.Write(output, archive, Endianness);
+        string Temporary(string path, string kind) =>
+            Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{id}.{kind}");
     }
 
     private void RefreshPhysicalFileInSnapshot(WorkspacePath path, long length)

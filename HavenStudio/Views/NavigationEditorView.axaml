@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:nav="clr-namespace:HavenStudio.Editors.Navigation"
+             xmlns:workspace="clr-namespace:HavenStudio.Services.Workspace"
+             x:Class="HavenStudio.Views.NavigationEditorView"
+             x:DataType="nav:NavigationEditorViewModel">
+    <StackPanel Width="336" Spacing="9">
+        <TextBlock Classes="heading" Text="Navigation files"/>
+        <TextBlock Classes="muted" Text="{Binding Summary, TargetNullValue=None open}" TextWrapping="Wrap"/>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
+            <ComboBox ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}"
+                      ToolTip.Tip="Navigation documents in the active directory. Ambiguous companions require explicit selection.">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="workspace:WorkspacePath">
+                        <TextBlock Text="{Binding FileName}" ToolTip.Tip="{Binding PhysicalPath}" TextTrimming="CharacterEllipsis"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="1" Content="Open" Click="OnOpen"/>
+        </Grid>
+        <WrapPanel ItemSpacing="6" LineSpacing="6">
+            <Button Content="Save" Click="OnSave" ToolTip.Tip="Save only the navigation files"/>
+            <Button Content="Save as…" Click="OnSaveAs"/>
+            <Button Content="Export LE…" Click="OnExportLittle" ToolTip.Tip="Export a little-endian copy, preserving format version."/>
+            <Button Content="Export BE…" Click="OnExportBig" ToolTip.Tip="Export a big-endian copy, preserving format version."/>
+            <Button Content="Discard and close" Click="OnDiscard" ToolTip.Tip="Close the navigation files and lose their unsaved edits"/>
+        </WrapPanel>
+        <TextBlock Classes="heading" Margin="0,9,0,0" Text="Show by height"/>
+        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="7">
+            <TextBox Text="{Binding MinimumY}" Watermark="Lowest Y" ToolTip.Tip="Hide nodes and portal bases below this height"/>
+            <TextBox Grid.Column="1" Text="{Binding MaximumY}" Watermark="Highest Y" ToolTip.Tip="Hide nodes and portal bases above this height"/>
+            <Button Grid.Column="2" Content="Apply" Click="OnFilter"/>
+            <Button Grid.Column="3" Content="Clear" Click="OnAll" ToolTip.Tip="Show all navigation again"/>
+        </Grid>
+    </StackPanel>
+</UserControl>

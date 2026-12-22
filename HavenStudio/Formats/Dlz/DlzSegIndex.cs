@@ -9,6 +9,9 @@ public class DlzSegIndex
     public ushort SizeDecompressed;
     public uint ChunkOffset;
 
+    /// <summary>The largest size does not fit in the field, which is 0 then.</summary>
+    internal int UnpackedSize => SizeDecompressed == 0 && SizeCompressed > 0 ? ushort.MaxValue + 1 : SizeDecompressed;
+
     public DlzSegIndex(EndianBinaryReader reader)
     {
         SizeCompressed = reader.ReadUInt16();

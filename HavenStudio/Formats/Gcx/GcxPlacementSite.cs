@@ -108,6 +108,8 @@ public static class GcxPlacementCommandCatalog
         new(0x07E1F9, "[07E1F9]", IsModelPlacement: true),
         new(0x2808D7, "[2808D7]", IsModelPlacement: true),
         new(0x192604, "[192604]", IsModelPlacement: true),
+        new(0xE9D9A0, "[E9D9A0]", IsModelPlacement: true),
+        new(0x337BDD, "[337BDD]", IsModelPlacement: true),
         new(0x9EF3C9, "[9EF3C9]", IsModelPlacement: true),
         new(0x3EF709, "[3EF709]", IsModelPlacement: true),
         new(0x4D1F6D, "[4D1F6D]", IsModelPlacement: true),

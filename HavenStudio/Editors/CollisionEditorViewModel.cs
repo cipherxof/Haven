@@ -81,6 +81,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     public string BlockSummary => $"Blocks: {Blocks.Count} | Effects: {CountEffects(Effects)}";
     public bool HasGeomLoaded => _documentSession.HasDocument;
     public GeomFile? GeomFile => _documentSession.Document;
+    public WorkspacePath? GeomWorkspacePath => _documentSession.CurrentPath;
+    public IWorkspaceCatalog? GeomWorkspace => _documentSession.Workspace;
     public bool IsDirty => _documentSession.IsDirty;
     public bool HasSelectedBlock => _selectedBlock != null;
     public bool HasSelectedPrim => _selectedPrim != null;
@@ -235,6 +237,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     }
 
     public event Action? SelectionChanged;
+    /// <summary>Raised when a marker was moved, turned, shown or hidden.</summary>
+    public event Action<GeoEffect>? EffectChanged;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public void SetWorkspace(IWorkspaceCatalog workspace)
@@ -342,6 +346,9 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _sceneController.UpdateEffectVisibility();
     }
 
+    /// <summary>False for blocks that hold only records without vertices, which are not drawn.</summary>
+    public bool HasBlockMesh(CollisionBlockViewModel block) => _sceneController.HasBlockModel(block);
+
     public void FocusOnBlock(CollisionBlockViewModel block) => _sceneController.FocusOnBlock(block);
 
     public void FocusOnPrim(CollisionPrimViewModel prim)
@@ -364,7 +371,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _selectedEffect.SetPosition(position.X, position.Y, position.Z);
     }
 
-    public CollisionEffectStructureChange? AddEffectAtCamera()
+    public CollisionEffectStructureChange? AddEffect(Vector3 position)
     {
         var geometry = _documentSession.Document;
         if (geometry == null || _effectLayout == null)
@@ -372,7 +379,6 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             return null;
         }
 
-        var position = _sceneHost.Scene.Camera.Position;
         var effect = new GeoEffect
         {
             Name = 0,
@@ -392,24 +398,24 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         return change;
     }
 
-    public CollisionEffectStructureChange? DeleteSelectedEffect()
+    /// <summary>Deletes an effect with its children. Returns null when the GEOM has no effects that can be changed.</summary>
+    public CollisionEffectStructureChange? DeleteEffect(CollisionEffectViewModel effect)
     {
-        var selected = _selectedEffect;
-        var geometry = _documentSession.Document;
-        if (selected == null || geometry == null || _effectLayout == null)
+        ArgumentNullException.ThrowIfNull(effect);
+        if (_documentSession.Document == null || _effectLayout == null)
         {
             return null;
         }
 
-        var index = selected.Parent == null
-            ? Effects.IndexOf(selected)
-            : selected.Parent.Children.IndexOf(selected);
+        var index = effect.Parent == null
+            ? Effects.IndexOf(effect)
+            : effect.Parent.Children.IndexOf(effect);
         if (index < 0)
         {
             throw new InvalidOperationException("The selected effect is no longer in the GEOM hierarchy.");
         }
 
-        var change = new CollisionEffectStructureChange(selected, selected.Parent, index, selected);
+        var change = new CollisionEffectStructureChange(effect, effect.Parent, index, _selectedEffect);
         RemoveEffect(change, null);
         return change;
     }
@@ -539,18 +545,71 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         SelectedEffect = selectionAfter;
     }
 
+    /// <summary>Adds a mesh that objects can use for their collision.</summary>
+    public void AddReferenceMesh(GeoReferenceMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var geometry = _documentSession.Document ??
+            throw new InvalidOperationException("No GEOM document is loaded.");
+        geometry.AddReferenceMesh(mesh);
+        var index = geometry.GeomBlocks.IndexOf(mesh.Blocks[0]);
+        var added = mesh.Blocks
+            .Select((block, offset) => BuildBlockViewModel(geometry, block, index + offset))
+            .ToArray();
+        foreach (var block in added)
+        {
+            Blocks.Insert(block.Index, block);
+        }
+        _sceneController.AddBlocks(geometry, added);
+        CommitBlockStructure();
+    }
+
+    public void RemoveReferenceMesh(GeoReferenceMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var geometry = _documentSession.Document ??
+            throw new InvalidOperationException("No GEOM document is loaded.");
+        var removed = Blocks.Where(block => mesh.Blocks.Contains(block.Block)).ToArray();
+        if (_selectedBlock != null && removed.Contains(_selectedBlock))
+        {
+            ClearSelection();
+        }
+        geometry.RemoveReferenceMesh(mesh);
+        foreach (var block in removed)
+        {
+            Blocks.Remove(block);
+        }
+        _sceneController.RemoveBlocks(removed);
+        CommitBlockStructure();
+    }
+
+    private void CommitBlockStructure()
+    {
+        for (var index = 0; index < Blocks.Count; index++)
+        {
+            Blocks[index].SetIndex(index);
+        }
+        ApplyBlockFilter();
+        MarkDirty();
+        OnPropertyChanged(nameof(BlockSummary));
+    }
+
     public bool TrySetEffectPosition(GeoEffect effect, Vector3 position)
     {
-        ArgumentNullException.ThrowIfNull(effect);
-        var viewModel = TreeTraversal.Flatten(Effects, effect => effect.Children)
-            .FirstOrDefault(candidate => ReferenceEquals(candidate.Effect, effect));
-        if (viewModel == null)
+        if (FindEffect(effect) is not { } viewModel)
         {
             return false;
         }
 
         viewModel.SetPosition(position.X, position.Y, position.Z);
         return true;
+    }
+
+    public CollisionEffectViewModel? FindEffect(GeoEffect effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        return TreeTraversal.Flatten(Effects, candidate => candidate.Children)
+            .FirstOrDefault(candidate => ReferenceEquals(candidate.Effect, effect));
     }
 
     public bool TryGetEffectModel(CollisionEffectViewModel effect, out Avalonia3DControl.Core.Models.Model3D model)
@@ -600,16 +659,9 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             return;
         }
 
-        var index = 0;
         foreach (var block in geometry.GeomBlocks)
         {
-            var prims = BuildPrimViewModels(geometry, block);
-            var viewModel = new CollisionBlockViewModel(block, index++, prims, MarkDirty, OnBlockVisibilityChanged);
-            foreach (var prim in prims)
-            {
-                prim.ParentBlock = viewModel;
-            }
-            Blocks.Add(viewModel);
+            Blocks.Add(BuildBlockViewModel(geometry, block, Blocks.Count));
         }
 
         foreach (var effect in geometry.GeoEffects)
@@ -618,6 +670,17 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         }
         ApplyBlockFilter();
         ApplyEffectFilter();
+    }
+
+    private CollisionBlockViewModel BuildBlockViewModel(GeomFile geometry, GeoBlock block, int index)
+    {
+        var prims = BuildPrimViewModels(geometry, block);
+        var viewModel = new CollisionBlockViewModel(block, index, prims, MarkDirty, OnBlockVisibilityChanged);
+        foreach (var prim in prims)
+        {
+            prim.ParentBlock = viewModel;
+        }
+        return viewModel;
     }
 
     private List<CollisionPrimViewModel> BuildPrimViewModels(GeomFile geometry, GeoBlock block)
@@ -806,7 +869,24 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
 
     private void OnEffectChanged(CollisionEffectViewModel effect)
     {
+        if (effect.NeedsRotationSlot)
+        {
+            SetEffectIndex(effect, GeoEffectLayout.WithRotationSlot(effect.Effect.Index));
+        }
         _sceneController.UpdateEffect(effect);
+        EffectChanged?.Invoke(effect.Effect);
+    }
+
+    /// <summary>Changes which values the record of a marker has room for.</summary>
+    public void SetEffectIndex(CollisionEffectViewModel effect, int index)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        if (effect.Effect.Index != index)
+        {
+            effect.SetIndex(index);
+            RebuildEffectChunk();
+            MarkDirty();
+        }
     }
 
     private void CommitEffectStructure()

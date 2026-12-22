@@ -5,11 +5,31 @@ using System.Text.Json.Nodes;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
+using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Formats;
 
 public sealed class GeomMeshExchangeTests
 {
+    [Fact]
+    public void Little_endian_geometry_keeps_its_polygons_and_end_marker()
+    {
+        var original = new GeomFile(new MemoryStream(BuildGeomFixture(), writable: false), Endianness.Big);
+        using var output = new MemoryStream();
+        original.Save(output, Endianness.Little);
+        var saved = output.ToArray();
+
+        var restored = new GeomFile(new MemoryStream(saved, writable: false), Endianness.Little);
+
+        Assert.Equal([0x08, 0, 0, 0], saved[0x5C..0x60]);
+        Assert.Equal(
+            Assert.Single(Assert.Single(original.BlockFaceData).Value).Poly!.Select(polygon => polygon.Data),
+            Assert.Single(Assert.Single(restored.BlockFaceData).Value).Poly!.Select(polygon => polygon.Data));
+        using var second = new MemoryStream();
+        restored.Save(second, Endianness.Little);
+        Assert.Equal(saved, second.ToArray());
+    }
+
     [Fact]
     public void Shared_decoder_and_gltf_export_work_after_the_source_stream_is_closed()
     {
@@ -135,15 +155,16 @@ public sealed class GeomMeshExchangeTests
             Assert.Equal(1, result.UpdatedBlocks);
             Assert.Equal(5, result.Vertices);
             Assert.Equal(3, result.Triangles);
-            Assert.Contains(result.Warnings, warning => warning.Contains("degenerate", StringComparison.Ordinal));
+            Assert.Empty(result.Warnings);
         }
 
         var block = Assert.Single(geometry.GeomBlocks);
         var face = Assert.Single(geometry.BlockFaceData[block]);
         Assert.Equal(3, face.Length);
         Assert.Equal(3, face.Poly!.Length);
-        Assert.Equal(0xC0, block.Size);
-        Assert.Equal(7, geometry.BlockVertexData[block].Length);
+        // One of the triangles faces down, so there are two normals.
+        Assert.Equal(0xD0, block.Size);
+        Assert.Equal(8, geometry.BlockVertexData[block].Length);
 
         using var rebuiltBytes = new MemoryStream();
         geometry.Save(rebuiltBytes, Endianness.Big);
@@ -173,14 +194,14 @@ public sealed class GeomMeshExchangeTests
         var summary = GeomMeshExchange.ImportAsNew(
             authoredStream,
             output,
-            cellSize: 50f,
+            cellSize: new Vector3(50f),
             endianness: endianness);
 
         Assert.Equal(1, summary.Blocks);
         Assert.Equal(4, summary.Vertices);
         Assert.Equal(2, summary.Triangles);
         Assert.Equal(1, summary.Materials);
-        Assert.Equal(50f, summary.CellSize);
+        Assert.Equal(new Vector3(50f), summary.CellSize);
 
         using var rebuiltStream = new MemoryStream(output.ToArray(), writable: false);
         var rebuilt = new GeomFile(rebuiltStream, endianness);
@@ -206,7 +227,7 @@ public sealed class GeomMeshExchangeTests
         GeomMeshExchange.ImportAsNew(
             reexportedStream,
             secondOutput,
-            cellSize: 50f,
+            cellSize: new Vector3(50f),
             endianness: endianness);
         Assert.Equal(output.ToArray(), secondOutput.ToArray());
     }

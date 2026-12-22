@@ -63,7 +63,8 @@ public static class GeomSceneBuilder
         out Dictionary<Model3D, GeoBlock> modelToBlock,
         out Dictionary<GeoBlock, Model3D> blockToModel,
         out Dictionary<Model3D, int[]> trianglePrimIndex,
-        out Dictionary<Model3D, int[]> trianglePolyIndex)
+        out Dictionary<Model3D, int[]> trianglePolyIndex,
+        IReadOnlyList<GeoBlock>? blocks = null)
     {
         var models = new List<Model3D>();
         modelToBlock = new Dictionary<Model3D, GeoBlock>();
@@ -72,7 +73,7 @@ public static class GeomSceneBuilder
         trianglePolyIndex = new Dictionary<Model3D, int[]>();
 
         int blockIndex = 0;
-        foreach (var block in geomFile.GeomBlocks)
+        foreach (var block in blocks ?? geomFile.GeomBlocks)
         {
             if (!geomFile.BlockVertexData.TryGetValue(block, out var vertexData))
             {

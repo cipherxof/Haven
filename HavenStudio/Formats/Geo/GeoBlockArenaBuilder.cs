@@ -78,6 +78,11 @@ public sealed class GeoBlockArenaLayout
         foreach (var record in _records)
         {
             var links = _links[record];
+            if (_vertexHeader != null && record.GetPrimType() == Geom.Primitive.GEO_POLY)
+            {
+                // The game finds the vertices of a polygon record through this distance.
+                record.Field014 = byteOffset / OffsetUnit - units[record];
+            }
             record.Next = Relative(record, links.Next);
             record.Prev = Relative(record, links.Previous);
             record.Child = Relative(record, links.Child);

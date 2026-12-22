@@ -7,6 +7,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using HavenStudio.Formats;
 using HavenStudio.Formats.Dlz;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
@@ -14,6 +15,7 @@ using HavenStudio.Services.FileOpening;
 using HavenStudio.Services.Persistence;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Utils;
+using OpenTK.Mathematics;
 using Serilog;
 
 namespace HavenStudio.Services.FileExplorer;
@@ -77,6 +79,9 @@ public sealed class FileExplorerOperations
 
     public Task ImportGeomGltfTopologyAsync(FileNode fileNode) =>
         ExecuteAsync("Import GEOM glTF Mesh", () => ImportGeomGltfTopologyCoreAsync(fileNode));
+
+    public Task BuildGeomFromGltfAsync(FileNode fileNode) =>
+        ExecuteAsync("Build GEOM from glTF", () => BuildGeomFromGltfCoreAsync(fileNode));
 
     public Task CreateGeomFromGltfAsync() =>
         ExecuteAsync("Create GEOM from glTF", CreateGeomFromGltfCoreAsync);
@@ -560,6 +565,70 @@ public sealed class FileExplorerOperations
         }
     }
 
+    private async Task BuildGeomFromGltfCoreAsync(FileNode fileNode)
+    {
+        var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select Blender glTF With All Collision and Markers of the Stage",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("glTF 2.0") { Patterns = ["*.gltf"] }
+            ]
+        });
+        var file = files.FirstOrDefault();
+        if (_cancellationToken.IsCancellationRequested || file == null)
+        {
+            return;
+        }
+
+        GeomFile? geometry = null;
+        try
+        {
+            var workspace = RequireWorkspace();
+            geometry = new GeomFile(workspace.OpenRead(fileNode.WorkspacePath), workspace.Endianness);
+            var oldGroups = geometry.GeomGroups.Count;
+            var (summary, markers, compiled) = GeomMeshExchange.BuildMap(
+                geometry, file.Path.LocalPath, workspace.Endianness);
+            _cancellationToken.ThrowIfCancellationRequested();
+            workspace.Replace(fileNode.WorkspacePath, compiled);
+            geometry.CloseStream();
+            geometry = null;
+
+            await _viewModel.LoadGeomFromWorkspacePathAsync(fileNode.WorkspacePath);
+            var volumeText = oldGroups > 1
+                ? $"\n\nThe stage had {oldGroups} collision groups and now has one. Also replace its .vlm in cache.dar " +
+                  "with the empty one of a stage with one group, or players fall through the floor."
+                : string.Empty;
+            var warningText = summary.Warnings.Count == 0
+                ? string.Empty
+                : $"\n\nWarnings:\n{string.Join("\n", summary.Warnings.Take(5))}";
+            Log.Information(
+                "[GEOM] Built '{TargetPath}' from '{SourcePath}': {BlockCount} blocks, {TriangleCount} triangles, {MarkerCount} markers, {WarningCount} warnings.",
+                fileNode.FullPath,
+                file.Path.LocalPath,
+                summary.Blocks,
+                summary.Triangles,
+                markers,
+                summary.Warnings.Count);
+            MessageDialog.Info(
+                "Build GEOM from glTF",
+                $"Replaced all collision with {summary.Triangles} triangles in {summary.Blocks} blocks and placed " +
+                $"{markers} markers. Other markers are where they were.{volumeText}{warningText}");
+        }
+        catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            PresentFailure("Build GEOM from glTF", exception);
+        }
+        finally
+        {
+            geometry?.CloseStream();
+        }
+    }
+
     private async Task CreateGeomFromGltfCoreAsync()
     {
         var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -625,7 +694,7 @@ public sealed class FileExplorerOperations
             MessageDialog.Info(
                 "Create GEOM from glTF",
                 $"Created {summary.Blocks} GEOM blocks from {summary.Triangles} triangles " +
-                $"using a {summary.CellSize:0.##}-unit grid.{warningText}");
+                $"in cells of {summary.CellSize.X:0.##} by {summary.CellSize.Y:0.##} by {summary.CellSize.Z:0.##} units.{warningText}");
         }
         catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
         {
@@ -709,7 +778,7 @@ public sealed class FileExplorerOperations
             var result = ArchiveRestoreService.BuildFromFolder(
                 fileNode.WorkspacePath.FileName,
                 inputFolder,
-                workspace.Endianness);
+                workspace.GetArchiveByteOrder(fileNode.WorkspacePath));
             _cancellationToken.ThrowIfCancellationRequested();
             workspace.Replace(fileNode.WorkspacePath, result.Bytes);
             _viewModel.RefreshWorkspaceTree();
@@ -771,17 +840,10 @@ public sealed class FileExplorerOperations
         }
     }
 
-    private async Task<float?> PickNewGeomCellSizeAsync()
+    private async Task<Vector3?> PickNewGeomCellSizeAsync()
     {
-        var input = new NumericUpDown
-        {
-            Minimum = 1,
-            Maximum = 100_000,
-            Increment = 10,
-            Value = 100,
-            FormatString = "0.##",
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
+        var width = CreateInput(GeomMeshExchange.DefaultCellSize.X);
+        var height = CreateInput(GeomMeshExchange.DefaultCellSize.Y);
         var create = new Button { Content = "Create", Width = 90 };
         var cancel = new Button { Content = "Cancel", Width = 90 };
         var buttons = new StackPanel
@@ -795,15 +857,19 @@ public sealed class FileExplorerOperations
         var panel = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
         panel.Children.Add(new TextBlock
         {
-            Text = "Radix cell size",
+            Text = "Collision cell size",
             FontWeight = Avalonia.Media.FontWeight.SemiBold
         });
         panel.Children.Add(new TextBlock
         {
-            Text = "100 units matches the common MGO2 grid. Increase it if a very large mesh would create too many cells.",
+            Text = "The game looks up collision in cells. Most stages have cells of 7,000 by 7,000 units with a " +
+                   "height of 10,000, and large open ones have cells of 14,000.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         });
-        panel.Children.Add(input);
+        panel.Children.Add(new TextBlock { Text = "Width and depth" });
+        panel.Children.Add(width);
+        panel.Children.Add(new TextBlock { Text = "Height" });
+        panel.Children.Add(height);
         panel.Children.Add(buttons);
         var dialog = new Window
         {
@@ -814,18 +880,28 @@ public sealed class FileExplorerOperations
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = panel
         };
-        float? result = null;
+        Vector3? result = null;
         create.Click += (_, _) =>
         {
-            if (input.Value is { } value)
+            if (width.Value is { } horizontal && height.Value is { } vertical)
             {
-                result = (float)value;
+                result = new Vector3((float)horizontal, (float)vertical, (float)horizontal);
                 dialog.Close();
             }
         };
         cancel.Click += (_, _) => dialog.Close();
         await dialog.ShowDialog(_owner);
         return result;
+
+        static NumericUpDown CreateInput(float value) => new()
+        {
+            Minimum = 100,
+            Maximum = 100_000,
+            Increment = 1000,
+            Value = (decimal)value,
+            FormatString = "0.##",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
     }
 
     private WorkspacePath FindPairedGeomPath(IWorkspaceCatalog workspace, WorkspacePath gcxPath)

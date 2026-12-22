@@ -51,6 +51,16 @@ public sealed class MdnSceneBuilderTests
         Assert.Equal(0.5f, cutout.AlphaTestRef);
     }
 
+    [Theory]
+    [InlineData(0x8000, false)]
+    [InlineData(0x8020, true)]
+    public void BuildModels_FindsFacesWithTwoSides(int flag, bool expected)
+    {
+        var mdn = BuildMesh(4, new[] { (Flag: flag, Group: 0) });
+
+        Assert.Equal(expected, Assert.Single(MdnSceneBuilder.BuildModels(mdn)).HasTwoSides);
+    }
+
     [Fact]
     public void BuildModels_DecodesAdditiveBlendMode()
     {
@@ -75,6 +85,54 @@ public sealed class MdnSceneBuilderTests
         Assert.Equal(1.0f, model.Colors[1], 3);   // G 0x80 / 128
         Assert.Equal(0.0f, model.Colors[2], 3);   // B
         Assert.Equal(1.0f, model.Colors[3], 3);   // A 0xFF / 255 (kept on 0-255 scale)
+    }
+
+    [Fact]
+    public void BuildModels_ReadsPackedNormalsOfThePlayStation3()
+    {
+        // 11, 11 and 10 bits: first (0.6, -0.8, 0), then straight down the Z axis.
+        var mdn = BuildMesh(4, new[] { (Flag: 0x8000, Group: 0) });
+        var buffer = mdn.VertexBuffers[0];
+        var normals = buffer.GetElementByType(MdnVertexBuffer.TypeNormals);
+        normals.Format = MdnVertexBuffer.FormatDecTri;
+        buffer.Elements.Add(normals);
+        normals.GetIntData().Add(614 | (-818 & 0x7FF) << 11);
+        normals.GetIntData().AddRange(Enumerable.Repeat(-511 << 22, 3));
+
+        var mesh = Assert.Single(MdnSceneBuilder.BuildModels(mdn)).StageMesh!;
+
+        Assert.Equal(0.6f, mesh.Normals[0], 2);
+        Assert.Equal(-0.8f, mesh.Normals[1], 2);
+        Assert.Equal(0f, mesh.Normals[2], 2);
+        Assert.Equal(-1f, mesh.Normals[5], 2);
+    }
+
+    [Fact]
+    public void BuildModels_SharesOneStageMeshBetweenTheModelsOfAMesh()
+    {
+        var mdn = BuildMesh(4, new[] { (Flag: 0x8000, Group: 0), (Flag: 0x8210, Group: 1) }, new byte[] { 1, 2, 3, 4 });
+
+        var models = MdnSceneBuilder.BuildModels(mdn);
+
+        Assert.Equal(2, models.Count);
+        Assert.Same(models[0].StageMesh, models[1].StageMesh);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, models[0].StageMesh!.Colors[..4]);
+        Assert.False(models[0].StageMesh!.CanTakeStageLights);
+    }
+
+    [Theory]
+    [InlineData(0x10000000, true, false)]
+    [InlineData(0x10001000, false, false)]
+    [InlineData(0x10002000, true, true)]
+    public void BuildModels_ReadsWhatAMeshDoesWithShadows(int flags, bool throwsShadow, bool isOnlyShadow)
+    {
+        var mdn = BuildMesh(4, new[] { (Flag: 0x8000, Group: 0) });
+        mdn.VertexIndices[0].Unk2 = flags;
+
+        var mesh = Assert.Single(MdnSceneBuilder.BuildModels(mdn)).StageMesh!;
+
+        Assert.Equal(throwsShadow, mesh.ThrowsShadow);
+        Assert.Equal(isOnlyShadow, mesh.IsOnlyShadow);
     }
 
     private static Mdn BuildMesh(

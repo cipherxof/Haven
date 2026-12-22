@@ -52,12 +52,15 @@ public sealed class Mdn
         BigEndian = DetectBigEndian(stream, start, (int)fileSize);
         var r = new EndianBinaryReader(stream, BigEndian ? Endianness.Big : Endianness.Little);
 
-        // Magic
-        int magic = r.ReadInt32();
-        if (magic != MdnFile.Magic)
+        // The magic and TXN hash are big-endian even in the little-endian (Arcade) files.
+        Span<byte> identity = stackalloc byte[8];
+        ReadExactly(stream, identity);
+        if (BinaryPrimitives.ReadInt32BigEndian(identity) == MdnFile.Magic)
+            TxnFilenameHash = BinaryPrimitives.ReadInt32BigEndian(identity[4..]);
+        else if (!BigEndian && BinaryPrimitives.ReadInt32LittleEndian(identity) == MdnFile.Magic)
+            TxnFilenameHash = BinaryPrimitives.ReadInt32LittleEndian(identity[4..]);
+        else
             throw new InvalidDataException("This is not an MDN file.");
-
-        TxnFilenameHash = r.ReadInt32();
 
         // Counts + offsets + buffer info + file size are part of header
         Header = MdnHeader.ReadFrom(r);
@@ -137,9 +140,11 @@ public sealed class Mdn
         using var w = new EndianBinaryWriter(stream, endianness, leaveOpen: true);
         BigEndian = endianness == Endianness.Big;
 
-        // Magic + hash
-        w.WriteInt32(MdnFile.Magic);
-        w.WriteInt32(TxnFilenameHash);
+        // Magic + hash, big-endian in every version of the format
+        Span<byte> identity = stackalloc byte[8];
+        BinaryPrimitives.WriteInt32BigEndian(identity, MdnFile.Magic);
+        BinaryPrimitives.WriteInt32BigEndian(identity[4..], TxnFilenameHash);
+        stream.Write(identity);
 
         // Counts (derived from lists)
         var header = new MdnHeader

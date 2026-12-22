@@ -3,14 +3,14 @@
         x:Class="HavenStudio.Windows.TxnEditorWindow"
         x:CompileBindings="False"
         Title="TXN Editor"
-        Width="1080"
-        Height="680"
-        MinWidth="920"
-        MinHeight="520"
+        Width="1253"
+        Height="789"
+        MinWidth="1067"
+        MinHeight="603"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}"
         WindowStartupLocation="CenterOwner">
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="12">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="14">
         <TextBlock Grid.Row="0"
                    Name="TxnPathTextBlock"
                    FontWeight="SemiBold"
@@ -18,17 +18,17 @@
 
         <StackPanel Grid.Row="1"
                     Orientation="Horizontal"
-                    Spacing="8"
-                    Margin="0,8,0,8">
+                    Spacing="9"
+                    Margin="0,9,0,9">
             <Button Content="Add..." Click="OnAdd"/>
             <Button Content="Refresh" Click="OnRefresh"/>
             <Button Content="Save" Click="OnSave"/>
         </StackPanel>
 
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,220,Auto,180,Auto,120,*" Margin="0,0,0,8">
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,255,Auto,209,Auto,139,*" Margin="0,0,0,9">
             <TextBlock Grid.Column="0"
                        VerticalAlignment="Center"
-                       Margin="0,0,8,0"
+                       Margin="0,0,9,0"
                        Text="Filter"/>
             <TextBox Grid.Column="1"
                      Name="FilterTextBox"
@@ -36,14 +36,14 @@
                      TextChanged="OnFilterChanged"/>
             <TextBlock Grid.Column="2"
                        VerticalAlignment="Center"
-                       Margin="12,0,8,0"
+                       Margin="14,0,9,0"
                        Text="Sort"/>
             <ComboBox Grid.Column="3"
                       Name="SortComboBox"
                       SelectionChanged="OnSortChanged"/>
             <TextBlock Grid.Column="4"
                        VerticalAlignment="Center"
-                       Margin="12,0,8,0"
+                       Margin="14,0,9,0"
                        Text="Order"/>
             <ComboBox Grid.Column="5"
                       Name="SortDirectionComboBox"
@@ -54,7 +54,7 @@
                 Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource PanelBorderBrush}"
                 BorderThickness="1"
-                Padding="6">
+                Padding="7">
             <ListBox Name="TextureList"
                      SelectionMode="Single"
                      DoubleTapped="OnTextureListDoubleTapped">
@@ -67,7 +67,7 @@
                 </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Grid ColumnDefinitions="70,220,190,90,80,150,150" Margin="0,3">
+                        <Grid ColumnDefinitions="81,255,220,104,93,174,174" Margin="0,3">
                             <TextBlock Grid.Column="0" Text="{Binding IndexText}"/>
                             <TextBlock Grid.Column="1" Text="{Binding Name}"/>
                             <TextBlock Grid.Column="2" Text="{Binding HashText}"/>
@@ -83,7 +83,7 @@
 
         <Grid Grid.Row="4"
               ColumnDefinitions="*,Auto"
-              Margin="0,8,0,0">
+              Margin="0,9,0,0">
             <TextBlock Grid.Column="0"
                        Name="StatusTextBlock"
                        Text="Ready"/>

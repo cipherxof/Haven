@@ -3,220 +3,224 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:HavenStudio"
-        xmlns:ogl="clr-namespace:Avalonia3DControl;assembly=Avalonia3DControl"
-        xmlns:avaloniaHex="clr-namespace:AvaloniaHex;assembly=AvaloniaHex"
-        xmlns:rendering="clr-namespace:AvaloniaHex.Rendering;assembly=AvaloniaHex"
-        xmlns:avaloniaEdit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
-        xmlns:editors="clr-namespace:HavenStudio.Editors"
         xmlns:views="clr-namespace:HavenStudio.Views"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        mc:Ignorable="d" d:DesignWidth="1440" d:DesignHeight="900"
         x:Class="HavenStudio.Windows.MainWindow"
         x:DataType="local:MainWindowViewModel"
         Title="HavenStudio"
         Icon="avares://HavenStudio/Assets/icon.png"
+        Width="1600" Height="960"
+        MinWidth="1260" MinHeight="680"
         KeyDown="OnWindowKeyDown"
         KeyUp="OnWindowKeyUp"
-        PositionChanged="OnWindowPositionChanged"
-        WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource AppBackgroundBrush}"
-        FontFamily="Fira Sans"
-        Foreground="{DynamicResource AppTextBrush}">
-    <Window.Resources>
-        <Color x:Key="AppBg1">#1E1E1E</Color>
-        <Color x:Key="AppBg2">#1B1B1B</Color>
-        <Color x:Key="PanelBg">#252526</Color>
-        <Color x:Key="PanelBorder">#2D2D30</Color>
-        <Color x:Key="Accent">#3E3E42</Color>
-        <Color x:Key="AccentSoft">#2A2A2A</Color>
-        <Color x:Key="Text">#D4D4D4</Color>
-        <Color x:Key="TextMuted">#9DA0A6</Color>
-
-        <LinearGradientBrush x:Key="AppBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="{DynamicResource AppBg1}" Offset="0"/>
-            <GradientStop Color="{DynamicResource AppBg2}" Offset="1"/>
-        </LinearGradientBrush>
-        <SolidColorBrush x:Key="AppTextBrush" Color="{DynamicResource Text}"/>
-        <SolidColorBrush x:Key="MutedTextBrush" Color="{DynamicResource TextMuted}"/>
-        <SolidColorBrush x:Key="PanelBackgroundBrush" Color="{DynamicResource PanelBg}"/>
-        <SolidColorBrush x:Key="PanelBorderBrush" Color="{DynamicResource PanelBorder}"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="{DynamicResource Accent}"/>
-        <SolidColorBrush x:Key="AccentSoftBrush" Color="{DynamicResource AccentSoft}"/>
-        <Geometry x:Key="FileIconGeometry">M3,2 H9 L13,6 V18 H3 Z M9,2 V6 H13</Geometry>
-        <Geometry x:Key="FolderIconGeometry">M2,6 H7 L9,8 H18 V18 H2 Z</Geometry>
-    </Window.Resources>
-
+        PositionChanged="OnWindowPositionChanged">
     <Window.Styles>
-        <Style Selector="Menu">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
+        <Style Selector="StackPanel.mode">
+            <Setter Property="Orientation" Value="Horizontal"/>
+            <Setter Property="Spacing" Value="8"/>
         </Style>
-
-        <Style Selector="MenuItem">
-            <Setter Property="Padding" Value="12,7"/>
-            <Setter Property="FontSize" Value="13"/>
+        <Style Selector="Window.narrow TextBlock.wide">
+            <Setter Property="IsVisible" Value="False"/>
         </Style>
-
-        <Style Selector="MenuItem:pointerover">
-            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+        <Style Selector="Window.narrow StackPanel.mode > TextBlock">
+            <Setter Property="IsVisible" Value="False"/>
         </Style>
-
-        <Style Selector="MenuItem:pressed">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        </Style>
-
-        <Style Selector="ContextMenu">
-            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="4"/>
-        </Style>
-
-        <Style Selector="Button">
-            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-
-        <Style Selector="Button:pointerover">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        </Style>
-
-        <Style Selector="Button:pressed">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        </Style>
-
-        <Style Selector="Button.primary">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
-        </Style>
-
-        <Style Selector="Button.primary:pointerover">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        </Style>
-
-        <Style Selector="TabControl">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="0"/>
-        </Style>
-
-        <Style Selector="TabItem">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="14,8"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
-            <Setter Property="BorderThickness" Value="0,0,0,1"/>
-            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-        </Style>
-
-        <Style Selector="TabItem:pointerover">
-            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-        </Style>
-
-        <Style Selector="TabItem:selected">
-            <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="BorderThickness" Value="0,0,0,2"/>
-        </Style>
-
-        <Style Selector="TreeViewItem">
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Margin" Value="0"/>
-            <Setter Property="Padding" Value="6,4"/>
-        </Style>
-
-        <Style Selector="TreeViewItem:pointerover">
-            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-        </Style>
-
-        <Style Selector="TreeViewItem:selected">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        </Style>
-
-        <Style Selector="TreeView">
-            <Setter Property="FontSize" Value="14"/>
-        </Style>
-
     </Window.Styles>
 
-    <Grid RowDefinitions="48,*,32">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="260" MinWidth="200"/>
-            <ColumnDefinition Width="4"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-        <Border Grid.Row="0" Grid.ColumnSpan="3"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource PanelBorderBrush}"
-                BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,0">
-                <Image Grid.Column="0"
-                       Width="18"
-                       Height="18"
-                       Margin="0,0,10,0"
-                       Source="avares://HavenStudio/Assets/icon.png"
-                       VerticalAlignment="Center"/>
-                <Menu Grid.Column="1" VerticalAlignment="Center">
-                    <MenuItem Header="File">
-                        <MenuItem Header="Open File" Click="OnOpenFile"/>
-                        <MenuItem Header="Open Folder" Click="OnOpenFolder"/>
-                        <MenuItem Header="Preferences" Click="OnOpenPreferences"/>
-                    </MenuItem>
-                    <MenuItem Header="Utility">
-                        <MenuItem Header="Encrypt / Decrypt File" Click="OnEncryptDecryptFile"/>
-                        <MenuItem Header="Encrypt / Decrypt Folder" Click="OnEncryptDecryptFolder"/>
-                        <MenuItem Header="String Hashing" Click="OnStringHashing"/>
-                    </MenuItem>
-                </Menu>
-                <TextBlock Grid.Column="3"
-                           VerticalAlignment="Center"
-                           Foreground="{DynamicResource MutedTextBrush}"
-                           Text="{Binding RootFolderName}"/>
-            </Grid>
-        </Border>
+    <Panel>
+        <Grid x:Name="Shell" RowDefinitions="53,*,31">
+            <!-- Title bar -->
+            <Border x:Name="TitleBar" Background="{DynamicResource AppBackgroundBrush}" PointerPressed="OnTitleBarPressed">
+                <Grid ColumnDefinitions="*,Auto,*">
+                    <StackPanel x:Name="TitleLeft" Orientation="Horizontal" HorizontalAlignment="Left" Margin="14,0,0,0">
+                        <Border Width="26" Height="26" CornerRadius="5" ClipToBounds="True" Margin="0,0,7,0" VerticalAlignment="Center">
+                            <Image Source="avares://HavenStudio/Assets/icon.png" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                        </Border>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,6" MaxWidth="197" VerticalAlignment="Center"
+                                Foreground="{DynamicResource AppTextBrush}" ToolTip.Tip="{Binding RootFolderPath}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <TextBlock Text="{Binding StageName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <LucideIcon Grid.Column="1" Kind="ChevronDown" Size="15"/>
+                            </Grid>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnStageMenuOpening"/>
+                            </Button.Flyout>
+                        </Button>
+                        <Menu VerticalAlignment="Center">
+                            <MenuItem Header="File">
+                                <MenuItem Header="Open stage folder…" InputGesture="Ctrl+O" Click="OnOpenFolder"/>
+                                <MenuItem Header="Open file…" InputGesture="Ctrl+Shift+O" Click="OnOpenFile"/>
+                                <MenuItem Header="-"/>
+                                <MenuItem Header="Save map" InputGesture="Ctrl+S" Click="OnSaveMap"/>
+                                <MenuItem Header="Restore original files…" IsEnabled="{Binding HasStage}" Click="OnRestoreOriginals"/>
+                                <MenuItem Header="-"/>
+                                <MenuItem Header="Choose game folder…" Click="OnChooseGameFolder"/>
+                                <MenuItem Header="-"/>
+                                <MenuItem Header="Preferences" Click="OnOpenPreferences"/>
+                                <MenuItem Header="Quit" Click="OnQuit"/>
+                            </MenuItem>
+                            <MenuItem Header="Edit">
+                                <MenuItem Header="Undo" InputGesture="Ctrl+Z" IsEnabled="{Binding MapEditor.CanUndo}" Click="OnUndo"/>
+                                <MenuItem Header="Redo" InputGesture="Ctrl+Shift+Z" IsEnabled="{Binding MapEditor.CanRedo}" Click="OnRedo"/>
+                                <MenuItem Header="Delete selection" InputGesture="Delete" IsEnabled="{Binding MapEditor.CanDeleteSelection}" Click="OnDeleteSelection"/>
+                                <MenuItem Header="-"/>
+                                <MenuItem Header="Filter the scene list" InputGesture="Ctrl+F" Click="OnFilterScene"/>
+                                <MenuItem Header="Search or run a command" InputGesture="Ctrl+K" Click="OnOpenPalette"/>
+                            </MenuItem>
+                            <MenuItem Header="View">
+                            <MenuItem Header="Scene" ToggleType="Radio" InputGesture="Ctrl+D1" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scene}}"/>
+                            <MenuItem Header="Collision" ToggleType="Radio" InputGesture="Ctrl+D2" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Collision}}"/>
+                            <MenuItem Header="Lighting" ToggleType="Radio" InputGesture="Ctrl+D3" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Lighting}}"/>
+                            <MenuItem Header="Navigation" ToggleType="Radio" InputGesture="Ctrl+D4" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Navigation}}"/>
+                            <MenuItem Header="Scripting" ToggleType="Radio" InputGesture="Ctrl+D5" IsChecked="{Binding Mode, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scripting}}"/>
+                                <MenuItem Header="-"/>
+                                <MenuItem Header="Overhead" ToggleType="CheckBox" InputGesture="V" IsChecked="{Binding IsOverhead, Mode=TwoWay}"/>
+                                <MenuItem Header="Grid" ToggleType="CheckBox" IsChecked="{Binding MapEditor.GridVisible, Mode=TwoWay}"/>
+                                <MenuItem Header="Frame selection" InputGesture="F" IsEnabled="{Binding MapEditor.CanFrameSelection}" Click="OnFrameSelection"/>
+                                <MenuItem Header="-"/>
+                                <MenuItem Header="Scene panel" ToggleType="CheckBox" InputGesture="Ctrl+B" IsChecked="{Binding IsScenePanelVisible, Mode=TwoWay}"/>
+                                <MenuItem Header="Inspector" ToggleType="CheckBox" InputGesture="Ctrl+I" IsChecked="{Binding IsInspectorVisible, Mode=TwoWay}"/>
+                                <MenuItem Header="Prefabs" ToggleType="CheckBox" InputGesture="Ctrl+P" IsChecked="{Binding IsPrefabTrayShown, Mode=TwoWay}"/>
+                            </MenuItem>
+                            <MenuItem Header="Utility">
+                                <MenuItem Header="Encrypt or decrypt a file…" Click="OnEncryptDecryptFile"/>
+                                <MenuItem Header="Encrypt or decrypt a folder…" Click="OnEncryptDecryptFolder"/>
+                                <MenuItem Header="String hashing" Click="OnStringHashing"/>
+                            </MenuItem>
+                        </Menu>
+                    </StackPanel>
 
-        <Grid Grid.Row="1" Grid.Column="0" RowDefinitions="*,Auto">
-            <views:FileExplorerView x:Name="FileExplorerView" Grid.Row="0"/>
-            <views:MinimapView Grid.Row="1"
-                               DataContext="{Binding Minimap}"
-                               DoubleTapped="OnMinimapDoubleTapped"/>
+                    <Border Grid.Column="1" Classes="segments" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Mode" Padding="13,6"
+                                     IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scene}}"
+                                     ToolTip.Tip="Scene (Ctrl+1)">
+                            <StackPanel Classes="mode"><LucideIcon Kind="Box" Foreground="{DynamicResource PlacementsBrush}"/><TextBlock Text="Scene"/></StackPanel>
+                        </RadioButton>
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Mode" Padding="13,6"
+                                     IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Collision}}"
+                                     ToolTip.Tip="Collision (Ctrl+2)">
+                            <StackPanel Classes="mode"><LucideIcon Kind="Pyramid" Foreground="{DynamicResource CollisionBrush}"/><TextBlock Text="Collision"/></StackPanel>
+                        </RadioButton>
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Mode" Padding="13,6"
+                                     IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Lighting}}"
+                                     ToolTip.Tip="Lighting (Ctrl+3)">
+                            <StackPanel Classes="mode"><LucideIcon Kind="Sun" Foreground="{DynamicResource LightsBrush}"/><TextBlock Text="Lighting"/></StackPanel>
+                        </RadioButton>
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Mode" Padding="13,6"
+                                     IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Navigation}}"
+                                     ToolTip.Tip="Navigation (Ctrl+4)">
+                            <StackPanel Classes="mode"><LucideIcon Kind="Waypoints" Foreground="{DynamicResource NavigationBrush}"/><TextBlock Text="Navigation"/></StackPanel>
+                        </RadioButton>
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Mode" Padding="13,6"
+                                     IsChecked="{Binding Mode, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:EditorMode.Scripting}}"
+                                     ToolTip.Tip="Scripting (Ctrl+5)">
+                            <StackPanel Classes="mode"><LucideIcon Kind="CodeXml"/><TextBlock Text="Scripting"/></StackPanel>
+                        </RadioButton>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
+                        <Button x:Name="SearchButton" Theme="{StaticResource QuietButtonTheme}" Background="{DynamicResource InputBackgroundBrush}"
+                                Padding="10,7" VerticalAlignment="Center" Click="OnOpenPalette" ToolTip.Tip="Search the scene or run a command (Ctrl+K)">
+                            <StackPanel Classes="mode">
+                                <LucideIcon Kind="Search" Size="16"/>
+                                <TextBlock x:Name="SearchLabel" Text="Search or run" FontWeight="Normal" Margin="0,0,16,0"/>
+                                <TextBlock x:Name="SearchKeys" Classes="muted" Text="Ctrl K" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Margin="5,0,0,0" VerticalAlignment="Center" Click="OnUndo"
+                                IsEnabled="{Binding MapEditor.CanUndo}" ToolTip.Tip="{Binding MapEditor.UndoToolTip}">
+                            <LucideIcon Kind="Undo2"/>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" VerticalAlignment="Center" Click="OnRedo"
+                                IsEnabled="{Binding MapEditor.CanRedo}" ToolTip.Tip="{Binding MapEditor.RedoToolTip}">
+                            <LucideIcon Kind="Redo2"/>
+                        </Button>
+                        <Button Classes="primary" Margin="5,0,9,0" Padding="14,7" VerticalAlignment="Center" Focusable="False" Click="OnSaveMap" ToolTip.Tip="{Binding SaveToolTip}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Save map"/>
+                                <Border Background="#22111214" CornerRadius="7" Padding="6,0" VerticalAlignment="Center" IsVisible="{Binding HasUnsavedChanges}">
+                                    <TextBlock Text="{Binding UnsavedCount}" FontSize="13"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel x:Name="WindowButtons" Orientation="Horizontal" Spacing="2" Margin="0,0,9,0" VerticalAlignment="Center">
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="9" Click="OnMinimize" ToolTip.Tip="Minimize"><LucideIcon Kind="Minus"/></Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="9" Click="OnToggleMaximize" ToolTip.Tip="Maximize or restore">
+                                <Panel>
+                                    <LucideIcon x:Name="MaximizeIcon" Kind="Square" Size="15" Margin="1"/>
+                                    <LucideIcon x:Name="RestoreIcon" Kind="Copy" Size="15" Margin="1" IsVisible="False"/>
+                                </Panel>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Classes="close" Padding="9" Click="OnQuit" ToolTip.Tip="Close"><LucideIcon Kind="X"/></Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Panels -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+                <Border x:Name="ScenePanel" Width="316" Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsScenePanelVisible}">
+                    <Panel>
+                        <views:ScenePanelView x:Name="ScenePanelView"/>
+                        <Thumb Theme="{x:Null}" x:Name="ScenePanelEdge" Width="6" HorizontalAlignment="Right" Cursor="SizeWestEast" DragDelta="OnScenePanelResize">
+                            <Thumb.Template><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                        </Thumb>
+                    </Panel>
+                </Border>
+
+                <Grid x:Name="CenterArea" Grid.Column="1" RowDefinitions="*,Auto" SizeChanged="OnCenterAreaSizeChanged">
+                    <views:MapEditorView x:Name="MapEditorView" IsVisible="{Binding IsMapSelected}"/>
+                    <views:GcxEditorView x:Name="GcxEditorView" Grid.RowSpan="2" IsVisible="{Binding IsScriptingSelected}"/>
+                    <Panel x:Name="PrefabTrayPanel" Grid.Row="1" Height="232" IsVisible="{Binding IsPrefabTrayShown}">
+                        <views:PrefabTrayView x:Name="PrefabTray" DataContext="{Binding Prefabs}"/>
+                        <Thumb Theme="{x:Null}" Height="6" VerticalAlignment="Top" Cursor="SizeNorthSouth"
+                               DragDelta="OnPrefabTrayResize" DragCompleted="OnPrefabTrayResized">
+                            <Thumb.Template><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                        </Thumb>
+                    </Panel>
+                </Grid>
+
+                <Border x:Name="InspectorPanel" Grid.Column="2" Width="353" Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsInspectorShown}">
+                    <Panel>
+                        <Grid RowDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,8,8,0">
+                                <TextBlock Classes="muted" VerticalAlignment="Center" Text="Inspector"/>
+                                <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="7" Click="OnToggleInspector" ToolTip.Tip="Minimize the inspector (Ctrl+I)">
+                                    <LucideIcon Kind="PanelRightClose" Size="16"/>
+                                </Button>
+                            </Grid>
+                            <views:InspectorView Grid.Row="1"/>
+                        </Grid>
+                        <Thumb Theme="{x:Null}" Width="6" HorizontalAlignment="Left" Cursor="SizeWestEast" DragDelta="OnInspectorResize">
+                            <Thumb.Template><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                        </Thumb>
+                    </Panel>
+                </Border>
+                <Border Grid.Column="2" Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsInspectorMinimized}">
+                    <Button Theme="{StaticResource QuietButtonTheme}" Margin="6,8" Padding="7" VerticalAlignment="Top" Click="OnToggleInspector" ToolTip.Tip="Show the inspector (Ctrl+I)">
+                        <LucideIcon Kind="PanelRightOpen" Size="16"/>
+                    </Button>
+                </Border>
+            </Grid>
+
+            <views:StatusBarView Grid.Row="2"/>
         </Grid>
 
-        <GridSplitter Grid.Row="1" Grid.Column="1"
-                      Width="4"
-                      Background="{DynamicResource PanelBorderBrush}"
-                      HorizontalAlignment="Stretch"/>
+        <views:CommandPaletteView x:Name="PaletteView" DataContext="{Binding Palette}"/>
 
-        <Border Grid.Row="1" Grid.Column="2"
-                Background="Transparent"
-                Padding="12">
-            <Grid RowDefinitions="Auto,*">
-                <TabControl Grid.Row="0"
-                            TabStripPlacement="Top"
-                            SelectedIndex="{Binding SelectedTabIndex}">
-                    <TabItem Header="Map"/>
-                    <TabItem Header="Scripting"/>
-                </TabControl>
-
-                <Grid Grid.Row="1">
-                    <views:MapEditorView IsVisible="{Binding IsMapSelected}"/>
-
-                    <views:GcxEditorView x:Name="GcxEditorView"
-                                             IsVisible="{Binding IsScriptingSelected}"/>
-
-
-                </Grid>
-            </Grid>
-        </Border>
-
-        <views:StatusBarView Grid.Row="2" Grid.ColumnSpan="3"/>
-    </Grid>
+        <!-- Borderless windows on Linux draw and resize their own edge -->
+        <Panel x:Name="WindowEdgeLayer" IsVisible="False">
+            <Border BorderBrush="#2B2E34" BorderThickness="1" IsHitTestVisible="False"/>
+            <Border Tag="{x:Static WindowEdge.North}" HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="6" Cursor="TopSide" Background="Transparent" PointerPressed="OnResizeGripPressed"/>
+            <Border Tag="{x:Static WindowEdge.South}" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="6" Cursor="BottomSide" Background="Transparent" PointerPressed="OnResizeGripPressed"/>
+            <Border Tag="{x:Static WindowEdge.West}" HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="6" Cursor="LeftSide" Background="Transparent" PointerPressed="OnResizeGripPressed"/>
+            <Border Tag="{x:Static WindowEdge.East}" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="6" Cursor="RightSide" Background="Transparent" PointerPressed="OnResizeGripPressed"/>
+            <Border Tag="{x:Static WindowEdge.NorthWest}" HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Cursor="TopLeftCorner" Background="Transparent" PointerPressed="OnResizeGripPressed"/>
+            <Border Tag="{x:Static WindowEdge.NorthEast}" HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Cursor="TopRightCorner" Background="Transparent" PointerPressed="OnResizeGripPressed"/>
+            <Border Tag="{x:Static WindowEdge.SouthWest}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="BottomLeftCorner" Background="Transparent" PointerPressed="OnResizeGripPressed"/>
+            <Border Tag="{x:Static WindowEdge.SouthEast}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="BottomRightCorner" Background="Transparent" PointerPressed="OnResizeGripPressed"/>
+        </Panel>
+    </Panel>
 </Window>

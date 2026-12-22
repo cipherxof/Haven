@@ -8,6 +8,12 @@ namespace HavenStudio.Rendering;
 
 public static class MdnSceneBuilder
 {
+    /// <summary>The flag of a mesh that the game lights with the lights of the stage.</summary>
+    private const int MeshTakesStageLights = 0x10000000;
+
+    private const int MeshThrowsNoShadow = 0x1000;
+    private const int MeshIsOnlyShadow = 0x2000;
+
     public static List<Model3D> BuildModels(Mdn mdn)
     {
         var models = new List<Model3D>();
@@ -29,8 +35,28 @@ public static class MdnSceneBuilder
             positions.CopyTo(0, positionData, 0, positionData.Length);
 
             var colorData = BuildColors(vb, vi.VertexCount);
-            var normalData = BuildNormals(vb, vi.VertexCount);
-            var uvData = BuildUvs(vb, vi.VertexCount);
+            var normalData = BuildDirections(vb.GetElementByType(MdnVertexBuffer.TypeNormals), vi.VertexCount);
+            var uvData = BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords0);
+            var stageMesh = new StageMesh
+            {
+                VertexCount = vi.VertexCount,
+                Positions = positionData,
+                Normals = normalData,
+                Tangents = BuildDirections(vb.GetElementByType(MdnVertexBuffer.TypeTangents), vi.VertexCount),
+                TextureCoordinates =
+                [
+                    uvData,
+                    BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords1),
+                    BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords2),
+                    BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords3)
+                ],
+                Colors = BuildColorBytes(vb, vi.VertexCount),
+                TakesStageLights = (vi.Unk2 & MeshTakesStageLights) != 0,
+                ThrowsShadow = (vi.Unk2 & MeshThrowsNoShadow) == 0,
+                IsOnlyShadow = (vi.Unk2 & MeshIsOnlyShadow) != 0,
+                BoundsMin = new Vector3(vi.MinX, vi.MinY, vi.MinZ),
+                BoundsMax = new Vector3(vi.MaxX, vi.MaxY, vi.MaxZ)
+            };
 
             int baseOffsetBytes = int.MaxValue;
             for (int j = 0; j < vi.FaceSectionCount; j++)
@@ -96,7 +122,8 @@ public static class MdnSceneBuilder
                     IndexCount = indices.Length,
                     Color = new Vector3(1.0f, 1.0f, 1.0f),
                     Alpha = 1.0f,
-                    MaterialIndex = -1
+                    MaterialIndex = -1,
+                    StageMesh = stageMesh
                 };
                 models.Add(model);
                 LightVertexBaker.Register(model, normalData, colorData);
@@ -118,7 +145,8 @@ public static class MdnSceneBuilder
                     IndexCount = indices.Length,
                     Color = new Vector3(1.0f, 1.0f, 1.0f),
                     Alpha = 1.0f,
-                    MaterialIndex = batch.Group
+                    MaterialIndex = batch.Group,
+                    StageMesh = stageMesh
                 };
                 ApplyPacketFlag(model, batch.Flag);
                 models.Add(model);
@@ -144,11 +172,13 @@ public static class MdnSceneBuilder
 
     // MDN packet flag bits, decoded from DG_ChainModel / _DG_DrawModelStage / DG_SetBlendMode.
     private const int FlagBlendEnable  = 0x10;   // bits 0-3 select the blend equation
+    private const int FlagTwoSides     = 0x20;
     private const int FlagNoDepthWrite = 0x200;  // terrain/decal blend layers
     private const int FlagAlphaTest50  = 0x400;  // foliage cutout
 
     private static void ApplyPacketFlag(Model3D model, int flag)
     {
+        model.HasTwoSides = (flag & FlagTwoSides) != 0;
         if ((flag & FlagBlendEnable) != 0)
         {
             // Blend layer: composite over what is already drawn using the vertex-alpha mask,
@@ -182,9 +212,9 @@ public static class MdnSceneBuilder
         }
     }
 
-    private static float[] BuildNormals(MdnVertexBuffer vb, int vertexCount)
+    /// <summary>Reads normals or tangents.</summary>
+    private static float[] BuildDirections(MdnVertexElement element, int vertexCount)
     {
-        var element = vb.GetElementByType(MdnVertexBuffer.TypeNormals);
         var normals = new float[vertexCount * 3];
         switch (element.Format)
         {
@@ -227,9 +257,10 @@ public static class MdnSceneBuilder
                 {
                     var packed = data[index];
                     var target = index * 3;
-                    normals[target] = SignExtend10(packed) / 511f;
-                    normals[target + 1] = SignExtend10(packed >> 10) / 511f;
-                    normals[target + 2] = SignExtend10(packed >> 20) / 511f;
+                    // The PlayStation 3 packs them in 11, 11 and 10 bits.
+                    normals[target] = (packed << 21 >> 21) / 1023f;
+                    normals[target + 1] = (packed << 10 >> 21) / 1023f;
+                    normals[target + 2] = (packed >> 22) / 511f;
                 }
                 break;
             }
@@ -268,11 +299,40 @@ public static class MdnSceneBuilder
             }
         }
         return normals;
+    }
 
-        static int SignExtend10(int value)
+    /// <summary>The colors as the game sends them to its shaders, without the scale of <see cref="BuildColors"/>.</summary>
+    private static byte[] BuildColorBytes(MdnVertexBuffer vb, int vertexCount)
+    {
+        var element = vb.GetElementByType(MdnVertexBuffer.TypeColors);
+        switch (element.Format)
         {
-            value &= 0x3FF;
-            return (value & 0x200) != 0 ? value - 0x400 : value;
+            case MdnVertexBuffer.FormatByte8:
+            case MdnVertexBuffer.FormatByte9:
+            {
+                var data = element.GetByteData();
+                return data.Count >= vertexCount * 4 ? data.GetRange(0, vertexCount * 4).ToArray() : [];
+            }
+            case MdnVertexBuffer.FormatFloat:
+            {
+                var data = element.GetFloatData();
+                if (data.Count < vertexCount * 3)
+                {
+                    return [];
+                }
+                var colors = new byte[vertexCount * 4];
+                for (var index = 0; index < vertexCount; index++)
+                {
+                    for (var channel = 0; channel < 3; channel++)
+                    {
+                        colors[index * 4 + channel] = (byte)Math.Clamp(data[index * 3 + channel] * 255f, 0f, 255f);
+                    }
+                    colors[index * 4 + 3] = 255;
+                }
+                return colors;
+            }
+            default:
+                return [];
         }
     }
 
@@ -330,9 +390,9 @@ public static class MdnSceneBuilder
         return Array.Empty<float>();
     }
 
-    private static float[] BuildUvs(MdnVertexBuffer vb, int vertexCount)
+    private static float[] BuildUvs(MdnVertexBuffer vb, int vertexCount, int type)
     {
-        var element = vb.GetElementByType(MdnVertexBuffer.TypeTextureCoords0);
+        var element = vb.GetElementByType(type);
         if (element == null)
         {
             return Array.Empty<float>();

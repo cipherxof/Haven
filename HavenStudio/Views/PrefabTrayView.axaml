@@ -1,0 +1,149 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editors="clr-namespace:HavenStudio.Editors"
+             xmlns:views="clr-namespace:HavenStudio.Views"
+             x:Class="HavenStudio.Views.PrefabTrayView"
+             x:DataType="editors:PrefabTrayViewModel">
+    <Border Background="{DynamicResource PanelBackgroundBrush}">
+        <Grid RowDefinitions="Auto,*">
+            <Grid Margin="12,9,8,7" ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" MinWidth="78" MaxWidth="190"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="5*" MinWidth="98" MaxWidth="204"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="FilterBox" Watermark="Filter by model or stage" Text="{Binding Filter}" KeyDown="OnFilterKeyDown"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="PrefabScope" Content="All"
+                                 IsChecked="{Binding Scope, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static editors:PrefabScope.All}}"
+                                 ToolTip.Tip="Models of the whole game"/>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="PrefabScope" Content="In stage"
+                                 IsChecked="{Binding Scope, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static editors:PrefabScope.Stage}}"
+                                 ToolTip.Tip="Models that this stage can use: its own, then those that every stage has"/>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="PrefabScope" Content="New"
+                                 IsChecked="{Binding Scope, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static editors:PrefabScope.New}}"
+                                 ToolTip.Tip="Models that this stage does not have yet"/>
+                </StackPanel>
+                <Button Grid.Column="2" Theme="{StaticResource QuietButtonTheme}" ToolTip.Tip="Order of the models">
+                    <LucideIcon Kind="ArrowDownWideNarrow" Size="16"/>
+                    <Button.Flyout>
+                        <MenuFlyout Placement="TopEdgeAlignedLeft">
+                            <MenuItem Header="By name" ToggleType="Radio" GroupName="PrefabOrder"
+                                      IsChecked="{Binding Order, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static editors:PrefabOrder.Name}}"/>
+                            <MenuItem Header="With collision first" ToggleType="Radio" GroupName="PrefabOrder"
+                                      IsChecked="{Binding Order, Mode=TwoWay, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static editors:PrefabOrder.Collision}}"/>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+                <Panel Grid.Column="3" VerticalAlignment="Center" SizeChanged="OnHintSizeChanged">
+                    <TextBlock x:Name="Hint" Classes="muted" TextTrimming="CharacterEllipsis" IsVisible="{Binding !HasStatus}"
+                               Text="Drag into the view" ToolTip.Tip="Or double-click it to place it where you clicked last, or in the middle of the view"/>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="8,6" HorizontalAlignment="Left" IsVisible="{Binding HasStatus}"
+                            ToolTip.Tip="Show it in the script" Click="OnShowInScript">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <LucideIcon Kind="CodeXml" Size="16"/>
+                            <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" Text="{Binding Status}"/>
+                        </Grid>
+                    </Button>
+                </Panel>
+                <ToggleButton Grid.Column="4" Theme="{StaticResource ChipTheme}" IsChecked="{Binding WithCollision}"
+                              ToolTip.Tip="Give new objects the collision mesh of their model, if it has one. A mesh that this stage lacks is copied to it.">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <LucideIcon Kind="Pyramid" Size="16"/>
+                        <TextBlock Classes="wide" VerticalAlignment="Center" Text="Collision"/>
+                    </StackPanel>
+                </ToggleButton>
+                <Grid Grid.Column="5" ColumnDefinitions="Auto,*" ToolTip.Tip="The script that gets the new object">
+                    <TextBlock Classes="label wide" Margin="0,0,7,0" VerticalAlignment="Center" Text="Add to"/>
+                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate DataType="editors:PlacementTarget"><TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}"/></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Grid>
+                <Button Grid.Column="6" Content="Place" IsEnabled="{Binding HasSelection}" Click="OnPlace"
+                        ToolTip.Tip="Places the model where you clicked last, or in the middle of the view"/>
+                <Button Grid.Column="7" Theme="{StaticResource QuietButtonTheme}" Click="OnClose" ToolTip.Tip="Close (Ctrl+P)"><LucideIcon Kind="X" Size="16"/></Button>
+            </Grid>
+
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+                <ListBox x:Name="CategoryList" Width="186" Padding="8,0,4,4"
+                         ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="Padding" Value="8,3"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        </Style>
+                        <Style Selector="Grid.empty"><Setter Property="Opacity" Value="0.45"/></Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="editors:PrefabCategory">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Background="Transparent" Classes.empty="{Binding IsEmpty}">
+                                <TextBlock FontSize="13.5" TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
+                                <TextBlock Grid.Column="1" Classes="muted" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Count, StringFormat={}{0:N0}}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <ListBox x:Name="List" Grid.Column="1" Padding="4,0,8,4"
+                         ItemsSource="{Binding Cards}" SelectedItem="{Binding Selected}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         SizeChanged="OnListSizeChanged"
+                         DoubleTapped="OnDoubleTapped" KeyDown="OnListKeyDown">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="Padding" Value="5"/>
+                            <Setter Property="Margin" Value="0,0,3,3"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><views:CardPanel CardSize="{x:Static views:PrefabTrayView.CardSize}"/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ContextMenu>
+                        <ContextMenu Opening="OnMenuOpening">
+                            <MenuItem Header="Place" InputGesture="Enter" Click="OnPlace"/>
+                            <MenuItem Header="Copy to this stage without placing" Click="OnCopy"/>
+                            <MenuItem Header="-"/>
+                            <MenuItem Header="Open in the model viewer" Click="OnPreview"/>
+                            <MenuItem Header="Open its stage" Click="OnOpenStage"/>
+                            <MenuItem Header="Copy name" Click="OnCopyName"/>
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="editors:PrefabCard">
+                            <Grid RowDefinitions="*,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding ToolTip}" ToolTip.ShowDelay="900" ToolTip.Placement="Top">
+                                <Border Background="{DynamicResource InputBackgroundBrush}" CornerRadius="6"/>
+                                <views:PrefabThumbnail Card="{Binding}" Margin="3"/>
+                                <Border Width="20" Height="20" CornerRadius="10" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        Background="{DynamicResource FloatingBackgroundBrush}" IsVisible="{Binding IsAvailable}" IsHitTestVisible="False">
+                                    <LucideIcon Kind="Check" Size="13" Foreground="{DynamicResource PlacementsBrush}"/>
+                                </Border>
+                                <Border Width="20" Height="20" CornerRadius="10" Margin="5" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                        Background="{DynamicResource FloatingBackgroundBrush}" IsVisible="{Binding HasCollision}" IsHitTestVisible="False">
+                                    <LucideIcon Kind="Pyramid" Size="13" Foreground="{DynamicResource CollisionBrush}"/>
+                                </Border>
+                                <TextBlock Grid.Row="1" Margin="2,5,2,0" TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
+                                <TextBlock Grid.Row="2" Margin="2,1,2,0" Classes="muted" FontSize="12.5" TextTrimming="CharacterEllipsis" Text="{Binding Detail}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Margin="24,0" IsVisible="{Binding HasMessage}">
+                    <TextBlock Classes="muted" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding Message}"/>
+                    <Button HorizontalAlignment="Center" Content="Choose game folder" IsVisible="{Binding NeedsGame}" Click="OnChooseGame"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

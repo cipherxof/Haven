@@ -316,6 +316,7 @@ public static class GcxDecompiler
                 ((byte)'e', 0x01A134) => "eft",
                 ((byte)'r', 0x849B36) => "ref",
                 ((byte)'c', 0x31C62D) => "collision",
+                ((byte)'b', 0x30BDB7) => "bullet_collision",
                 _ => string.Empty
             };
             return name.Length != 0;
@@ -1009,18 +1010,28 @@ public static class GcxDecompiler
 
             var position = builder.GetVector((byte)'p', 0x01CE53);
             var direction = builder.GetVector((byte)'d', 0x019D92);
-            var model = builder.GetStringCodeSite((byte)'m', 0x091D13);
+            var frameParameterHash = HavenStudio.Utils.String.HashString("frame");
+            var model = builder.GetStringCodeSite((byte)'m', 0x091D13) ?? builder.GetStringCodeSite(frameParameterHash);
             var modelHash = model?.Value;
-            var modelArgument = builder.GetArgument((byte)'m', 0x091D13);
+            var modelArgument = builder.GetArgument((byte)'m', 0x091D13) ?? builder.GetArgument(frameParameterHash);
             var effect = builder.GetStringCodeSite((byte)'e', 0x01A134);
             var effectHash = effect?.Value ?? builder.GetStringCode((byte)'e', 0x01A134);
             var effectArgument = builder.GetArgument((byte)'e', 0x01A134);
             var propertyPositionParameterHash = HavenStudio.Utils.String.HashString("prop_pos");
             var propertyParameterHash = HavenStudio.Utils.String.HashString("prop");
+            var propertyFolderParameterHash = HavenStudio.Utils.String.HashString("prop_dir");
+            var effectFolderParameterHash = HavenStudio.Utils.String.HashString("eftdir");
+            var propertyNameParameterHash = HavenStudio.Utils.String.HashString("prop_name");
             var propertyPosition = builder.GetStringCodeSite(propertyPositionParameterHash) ??
-                builder.GetLastStringCodeSite(propertyParameterHash);
+                builder.GetStringCodeSite(propertyFolderParameterHash) ??
+                builder.GetStringCodeSite(effectFolderParameterHash) ??
+                builder.GetLastStringCodeSite(propertyParameterHash) ??
+                builder.GetStringCodeSite(propertyNameParameterHash);
             var propertyArgument = builder.GetArgument(propertyPositionParameterHash) ??
-                builder.GetLastArgument(propertyParameterHash);
+                builder.GetArgument(propertyFolderParameterHash) ??
+                builder.GetArgument(effectFolderParameterHash) ??
+                builder.GetLastArgument(propertyParameterHash) ??
+                builder.GetArgument(propertyNameParameterHash);
             var collisionReference = builder.GetStringCodeSite((byte)'r', 0x849B36) ??
                 builder.GetStringCodeSite((byte)'b', 0x30BDB7) ??
                 (commandHash == 0x656B68

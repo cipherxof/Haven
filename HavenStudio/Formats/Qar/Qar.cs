@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using HavenStudio.Extensions;
 
@@ -8,7 +9,31 @@ namespace HavenStudio.Formats.Qar;
 
 public class Qar
 {
+    private const uint TxnType = 0x03000000;
+
     public List<QarEntry> Entries { get; } = new();
+
+    /// <summary>
+    /// Adds a file. The game finds it by the hash of its name in the entry's tag, whose high byte is the file type.
+    /// Tables are ordered by descending size, then by descending name.
+    /// </summary>
+    public void Add(string name, byte[] data)
+    {
+        var extension = Path.GetExtension(name);
+        var sibling = Entries.FirstOrDefault(entry =>
+            Path.GetExtension(entry.Filename ?? string.Empty).Equals(extension, StringComparison.OrdinalIgnoreCase));
+        var type = sibling == null ? TxnType : unchecked((uint)sibling.Info) & 0xFF000000;
+        var entry = new QarEntry
+        {
+            Info = unchecked((int)(type | Utils.String.HashFileName(Path.GetFileNameWithoutExtension(name)))),
+            Filename = name,
+            Data = data
+        };
+        var next = Entries.FindIndex(other =>
+            (other.Data?.Length ?? 0, other.Filename) is var (length, filename) &&
+            (length < data.Length || length == data.Length && string.CompareOrdinal(filename, name) < 0));
+        Entries.Insert(next < 0 ? Entries.Count : next, entry);
+    }
 
     public void ReadFrom(EndianBinaryReader r)
     {

@@ -51,13 +51,34 @@ public static class GcxPlacementWriter
             site.CommandOffset,
             transformSourceSite,
             replacementTransformHash);
-        var rewritten = ReplaceRange(
+        return ReplaceBlock(
             scriptBytes,
-            site.CommandOffset + site.CommandLength,
-            0,
-            command);
-        UpdateProcedureSize(rewritten);
-        return new GcxPlacementWriteResult(rewritten, CommandResized: true);
+            site.CommandOffset,
+            site.CommandLength,
+            [.. scriptBytes.AsSpan(site.CommandOffset, site.CommandLength), .. command]);
+    }
+
+    /// <summary>
+    /// Deletes the command of a placement. In a loop only the row of data goes, and with the last row the whole loop.
+    /// </summary>
+    public static GcxPlacementWriteResult DeletePlacement(
+        byte[] scriptBytes,
+        GcxPlacementSite site,
+        int? foreachRowIndex = null)
+    {
+        ArgumentNullException.ThrowIfNull(scriptBytes);
+        ArgumentNullException.ThrowIfNull(site);
+        if (site.Foreach is { } foreachSite && foreachRowIndex is { } rowIndex)
+        {
+            return DeleteForeachRow(scriptBytes, foreachSite, rowIndex);
+        }
+        if (site.ForeachRowCount > 0)
+        {
+            throw new InvalidOperationException(
+                "This object is placed by a loop whose data cannot be changed here. Edit it in Scripting.");
+        }
+        ReadTaggedBlock(scriptBytes, site.CommandOffset, site.CommandLength, "command");
+        return ReplaceBlock(scriptBytes, site.CommandOffset, site.CommandLength, []);
     }
 
     public static GcxPlacementWriteResult WriteModelHash(
@@ -107,12 +128,40 @@ public static class GcxPlacementWriter
         return WriteTransform(scriptBytes, site, worldPosition, rotationRadians: null);
     }
 
+    /// <summary>Writes the direction of a placement. A command without one gets it, and null removes it again.</summary>
     public static GcxPlacementWriteResult WriteDirection(
         byte[] scriptBytes,
         GcxPlacementSite site,
-        Vector3 rotationRadians)
+        Vector3? rotationRadians)
     {
-        return WriteTransform(scriptBytes, site, worldPosition: null, rotationRadians);
+        ArgumentNullException.ThrowIfNull(scriptBytes);
+        ArgumentNullException.ThrowIfNull(site);
+        if (rotationRadians != null && site.Direction != null)
+        {
+            return WriteTransform(scriptBytes, site, worldPosition: null, rotationRadians);
+        }
+        if (!site.Editable || site.Position is not { } position)
+        {
+            throw new InvalidOperationException(site.ReadOnlyReason ?? "This placement is read-only.");
+        }
+        if (rotationRadians is { } rotation)
+        {
+            ReadTaggedBlock(scriptBytes, position.ParameterOffset, position.ParameterLength, "position parameter");
+            return ReplaceBlock(
+                scriptBytes,
+                position.ParameterOffset,
+                position.ParameterLength,
+                [
+                    .. scriptBytes.AsSpan(position.ParameterOffset, position.ParameterLength),
+                    .. BuildDirectionParameter(rotation)
+                ]);
+        }
+        if (site.Direction is not { } direction)
+        {
+            return new GcxPlacementWriteResult(scriptBytes.ToArray(), CommandResized: false);
+        }
+        ReadTaggedBlock(scriptBytes, direction.ParameterOffset, direction.ParameterLength, "direction parameter");
+        return ReplaceBlock(scriptBytes, direction.ParameterOffset, direction.ParameterLength, []);
     }
 
     public static GcxPlacementWriteResult WriteTransform(
@@ -187,9 +236,7 @@ public static class GcxPlacementWriter
             return new GcxPlacementWriteResult(patched, CommandResized: false);
         }
 
-        return new GcxPlacementWriteResult(
-            ReencodeCommand(scriptBytes, site, requestedVectors),
-            CommandResized: true);
+        return ReencodeCommand(scriptBytes, site, requestedVectors);
     }
 
     public static GcxPlacementWriteResult WriteEffectHash(
@@ -293,16 +340,7 @@ public static class GcxPlacementWriter
         var commandBytes = GcxCommandBuilder.WrapTaggedPayload(
             (byte)(scriptBytes[site.CommandOffset] & 0xF0),
             commandPayload);
-        var rewritten = ReplaceRange(
-            scriptBytes,
-            site.CommandOffset,
-            site.CommandLength,
-            commandBytes);
-        if (!GcxScriptEditor.UpdateProcSize(rewritten))
-        {
-            throw new InvalidDataException("GCX placement belongs to a script without a procedure-size header.");
-        }
-        return new GcxPlacementWriteResult(rewritten, CommandResized: true);
+        return ReplaceBlock(scriptBytes, site.CommandOffset, site.CommandLength, commandBytes);
     }
 
     public static GcxPlacementWriteResult WriteCollisionReference(
@@ -324,7 +362,7 @@ public static class GcxPlacementWriter
             "collision reference");
     }
 
-    private static byte[] ReencodeCommand(
+    private static GcxPlacementWriteResult ReencodeCommand(
         byte[] scriptBytes,
         GcxPlacementSite site,
         IReadOnlyList<(GcxVectorSite Site, IReadOnlyList<int> Values)> requestedVectors)
@@ -383,16 +421,7 @@ public static class GcxPlacementWriter
         var commandBytes = GcxCommandBuilder.WrapTaggedPayload(
             (byte)(scriptBytes[site.CommandOffset] & 0xF0),
             commandPayload);
-        var rewritten = ReplaceRange(
-            scriptBytes,
-            site.CommandOffset,
-            site.CommandLength,
-            commandBytes);
-        if (!GcxScriptEditor.UpdateProcSize(rewritten))
-        {
-            throw new InvalidDataException("GCX placement belongs to a script without a procedure-size header.");
-        }
-        return rewritten;
+        return ReplaceBlock(scriptBytes, site.CommandOffset, site.CommandLength, commandBytes);
     }
 
     private static GcxPlacementWriteResult DuplicateForeachRow(
@@ -407,6 +436,51 @@ public static class GcxPlacementWriter
             throw new InvalidOperationException("The selected foreach placement row is stale.");
         }
 
+        var row = foreachSite.Rows[rowIndex];
+        EnsureRange(scriptBytes, row.Offset, row.Length, "foreach data row");
+        var copy = scriptBytes.AsSpan(row.Offset, row.Length).ToArray();
+        PatchDuplicateTransform(copy, row.Offset, transformSourceSite, replacementTransformHash);
+        return RewriteForeach(
+            scriptBytes,
+            foreachSite,
+            row,
+            [.. scriptBytes.AsSpan(row.Offset, row.Length), .. copy],
+            checked(foreachSite.Repeat.Value + 1));
+    }
+
+    private static GcxPlacementWriteResult DeleteForeachRow(
+        byte[] scriptBytes,
+        GcxForeachSite foreachSite,
+        int rowIndex)
+    {
+        if (rowIndex < 0 || rowIndex >= foreachSite.Rows.Count)
+        {
+            throw new InvalidOperationException("The selected foreach placement row is stale.");
+        }
+        if (foreachSite.Rows.Count == 1)
+        {
+            // A loop without data has nothing left to do.
+            ReadTaggedBlock(scriptBytes, foreachSite.CommandOffset, foreachSite.CommandLength, "foreach command");
+            return ReplaceBlock(scriptBytes, foreachSite.CommandOffset, foreachSite.CommandLength, []);
+        }
+        var repeat = foreachSite.Repeat.Value;
+        return RewriteForeach(
+            scriptBytes,
+            foreachSite,
+            foreachSite.Rows[rowIndex],
+            [],
+            // Rows after the last repetition were never used.
+            rowIndex < repeat ? repeat - 1 : repeat);
+    }
+
+    /// <summary>Replaces one row in the data of a loop and sets how often the loop runs.</summary>
+    private static GcxPlacementWriteResult RewriteForeach(
+        byte[] scriptBytes,
+        GcxForeachSite foreachSite,
+        GcxForeachRowSite row,
+        ReadOnlySpan<byte> rowBytes,
+        int repeat)
+    {
         var commandBlock = ReadTaggedBlock(
             scriptBytes,
             foreachSite.CommandOffset,
@@ -420,16 +494,23 @@ public static class GcxPlacementWriter
             new BlockReplacement(
                 foreachSite.DataParameterOffset - commandBlock.PayloadOffset,
                 foreachSite.DataParameterLength,
-                DuplicateDataRow(
+                RewriteParameter(
                     scriptBytes,
-                    foreachSite,
-                    rowIndex,
-                    transformSourceSite,
-                    replacementTransformHash)),
+                    foreachSite.DataParameterOffset,
+                    foreachSite.DataParameterLength,
+                    row.Offset,
+                    row.Length,
+                    rowBytes)),
             new BlockReplacement(
                 foreachSite.RepeatParameterOffset - commandBlock.PayloadOffset,
                 foreachSite.RepeatParameterLength,
-                IncrementRepeatParameter(scriptBytes, foreachSite))
+                RewriteParameter(
+                    scriptBytes,
+                    foreachSite.RepeatParameterOffset,
+                    foreachSite.RepeatParameterLength,
+                    foreachSite.Repeat.Offset,
+                    foreachSite.Repeat.Width,
+                    GcxCommandBuilder.Int32LiteralBytes(repeat)))
         };
         foreach (var replacement in replacements.OrderByDescending(item => item.Offset))
         {
@@ -440,49 +521,33 @@ public static class GcxPlacementWriter
                 replacement.Bytes);
         }
 
-        var commandBytes = GcxCommandBuilder.WrapTaggedPayload(
-            (byte)(scriptBytes[foreachSite.CommandOffset] & 0xF0),
-            commandPayload);
-        var rewritten = ReplaceRange(
+        return ReplaceBlock(
             scriptBytes,
             foreachSite.CommandOffset,
             foreachSite.CommandLength,
-            commandBytes);
-        UpdateProcedureSize(rewritten);
-        return new GcxPlacementWriteResult(rewritten, CommandResized: true);
+            GcxCommandBuilder.WrapTaggedPayload(
+                (byte)(scriptBytes[foreachSite.CommandOffset] & 0xF0),
+                commandPayload));
     }
 
-    private static byte[] DuplicateDataRow(
+    /// <summary>Replaces a part of a parameter and returns the whole parameter.</summary>
+    private static byte[] RewriteParameter(
         byte[] scriptBytes,
-        GcxForeachSite foreachSite,
-        int rowIndex,
-        GcxStringCodeSite? transformSourceSite,
-        uint? replacementTransformHash)
+        int parameterOffset,
+        int parameterLength,
+        int offset,
+        int length,
+        ReadOnlySpan<byte> replacement)
     {
-        var parameterBlock = ReadTaggedBlock(
-            scriptBytes,
-            foreachSite.DataParameterOffset,
-            foreachSite.DataParameterLength,
-            "foreach data parameter");
-        var parameterPayload = scriptBytes
-            .AsSpan(parameterBlock.PayloadOffset, parameterBlock.PayloadLength)
-            .ToArray();
-        var row = foreachSite.Rows[rowIndex];
-        EnsureRange(scriptBytes, row.Offset, row.Length, "foreach data row");
-        var rowBytes = scriptBytes.AsSpan(row.Offset, row.Length).ToArray();
-        PatchDuplicateTransform(
-            rowBytes,
-            row.Offset,
-            transformSourceSite,
-            replacementTransformHash);
-        parameterPayload = ReplaceRange(
-            parameterPayload,
-            row.Offset + row.Length - parameterBlock.PayloadOffset,
-            0,
-            rowBytes);
+        var block = ReadTaggedBlock(scriptBytes, parameterOffset, parameterLength, "foreach parameter");
+        EnsureRange(scriptBytes, offset, length, "foreach value");
         return GcxCommandBuilder.WrapTaggedPayload(
-            (byte)(scriptBytes[foreachSite.DataParameterOffset] & 0xF0),
-            parameterPayload);
+            (byte)(scriptBytes[parameterOffset] & 0xF0),
+            ReplaceRange(
+                scriptBytes.AsSpan(block.PayloadOffset, block.PayloadLength).ToArray(),
+                offset - block.PayloadOffset,
+                length,
+                replacement));
     }
 
     private static void PatchDuplicateTransform(
@@ -516,37 +581,12 @@ public static class GcxPlacementWriter
         WriteUInt24(copiedBytes.AsSpan(relativeOffset, 3), hash);
     }
 
-    private static byte[] IncrementRepeatParameter(
+    private static GcxPlacementWriteResult ReplaceBlock(
         byte[] scriptBytes,
-        GcxForeachSite foreachSite)
-    {
-        var parameterBlock = ReadTaggedBlock(
-            scriptBytes,
-            foreachSite.RepeatParameterOffset,
-            foreachSite.RepeatParameterLength,
-            "foreach repeat parameter");
-        var repeat = foreachSite.Repeat;
-        EnsureRange(scriptBytes, repeat.Offset, repeat.Width, "foreach repeat literal");
-        var parameterPayload = scriptBytes
-            .AsSpan(parameterBlock.PayloadOffset, parameterBlock.PayloadLength)
-            .ToArray();
-        parameterPayload = ReplaceRange(
-            parameterPayload,
-            repeat.Offset - parameterBlock.PayloadOffset,
-            repeat.Width,
-            GcxCommandBuilder.Int32LiteralBytes(checked(repeat.Value + 1)));
-        return GcxCommandBuilder.WrapTaggedPayload(
-            (byte)(scriptBytes[foreachSite.RepeatParameterOffset] & 0xF0),
-            parameterPayload);
-    }
-
-    private static void UpdateProcedureSize(byte[] bytes)
-    {
-        if (!GcxScriptEditor.UpdateProcSize(bytes))
-        {
-            throw new InvalidDataException("GCX placement belongs to a script without a procedure-size header.");
-        }
-    }
+        int offset,
+        int length,
+        ReadOnlySpan<byte> replacement) =>
+        new(GcxScriptSplicer.Replace(scriptBytes, offset, length, replacement), CommandResized: true);
 
     private static void PatchLiteral(byte[] bytes, GcxLiteralSite literal, int value)
     {
@@ -574,6 +614,21 @@ public static class GcxPlacementWriter
                 throw new ArgumentOutOfRangeException(nameof(literal));
         }
     }
+
+    /// <summary>The rotation that is left after it was stored in the steps of a script.</summary>
+    public static Vector3 RoundRotation(Vector3 radians) => new(
+        GeoEffectChunkPatcher.DecodeAngle(GeoEffectChunkPatcher.EncodeAngle(radians.X)),
+        GeoEffectChunkPatcher.DecodeAngle(GeoEffectChunkPatcher.EncodeAngle(radians.Y)),
+        GeoEffectChunkPatcher.DecodeAngle(GeoEffectChunkPatcher.EncodeAngle(radians.Z)));
+
+    private static byte[] BuildDirectionParameter(Vector3 rotation) => GcxCommandBuilder.WrapTaggedPayload(
+        0x50,
+        [
+            (byte)'d', 0x92, 0x9D, 0x01,
+            .. GcxCommandBuilder.Int32LiteralBytes(GeoEffectChunkPatcher.EncodeAngle(rotation.X)),
+            .. GcxCommandBuilder.Int32LiteralBytes(GeoEffectChunkPatcher.EncodeAngle(rotation.Y)),
+            .. GcxCommandBuilder.Int32LiteralBytes(GeoEffectChunkPatcher.EncodeAngle(rotation.Z))
+        ]);
 
     private static byte[] BuildCollisionReferenceParameter(uint hash)
     {

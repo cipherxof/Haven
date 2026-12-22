@@ -55,6 +55,28 @@ namespace Avalonia3DControl.Core.Models
 
         /// <summary>Force output alpha to 1.0 (opaque and alpha-tested cutout packets).</summary>
         public bool ForceOpaqueAlpha { get; set; } = false;
+
+        /// <summary>Draws the model grey and dark, from 0 (unchanged) to 1, so that other things stand out.</summary>
+        public float Mute { get; set; }
+
+        /// <summary>What the look of the game needs, for models from the files of a stage.</summary>
+        public StageMesh? StageMesh { get; set; }
+
+        /// <summary>The material with which the game draws the model.</summary>
+        public StageMaterial? StageMaterial { get; set; }
+
+        /// <summary>The game draws the back of these faces too. Of all others it draws only the front.</summary>
+        public bool HasTwoSides { get; set; }
+
+        /// <summary>The dome around a stage. It is far larger than the stage, so views and boxes leave it out.</summary>
+        public bool IsSky { get; set; }
+
+        /// <summary>Only there to be looked at, such as the sky, rain and water. Nothing stands on it.</summary>
+        public bool IsDecoration { get; set; }
+
+        /// <summary>The name that the scripts of a stage have for the file of the model, or 0.</summary>
+        public uint NameHash { get; set; }
+
         // 几何数据
         public float[] Vertices { get; set; } = Array.Empty<float>();
         public float[] Positions { get; set; } = Array.Empty<float>();
@@ -135,6 +157,7 @@ namespace Avalonia3DControl.Core.Models
                 return (Vector3.Zero, Vector3.Zero);
             }
             
+            var transform = GetModelMatrix();
             var min = new Vector3(float.MaxValue);
             var max = new Vector3(float.MinValue);
             
@@ -145,7 +168,7 @@ namespace Avalonia3DControl.Core.Models
                     int src = i * 3;
                     var vertex = new Vector3(Positions[src], Positions[src + 1], Positions[src + 2]);
 
-                    var transformedVertex = Vector3.TransformPosition(vertex, GetModelMatrix());
+                    var transformedVertex = Vector3.TransformPosition(vertex, transform);
 
                     min = Vector3.ComponentMin(min, transformedVertex);
                     max = Vector3.ComponentMax(max, transformedVertex);
@@ -164,7 +187,7 @@ namespace Avalonia3DControl.Core.Models
 
                 var vertex = new Vector3(Vertices[src], Vertices[src + 1], Vertices[src + 2]);
 
-                var transformedVertex = Vector3.TransformPosition(vertex, GetModelMatrix());
+                var transformedVertex = Vector3.TransformPosition(vertex, transform);
 
                 min = Vector3.ComponentMin(min, transformedVertex);
                 max = Vector3.ComponentMax(max, transformedVertex);

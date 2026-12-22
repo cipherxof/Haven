@@ -14,6 +14,7 @@ public sealed class GeomDocumentSession
 
     public GeomFile? Document { get; private set; }
     public WorkspacePath? CurrentPath { get; private set; }
+    public IWorkspaceCatalog? Workspace => _workspace;
     public bool IsDirty { get; private set; }
     public bool HasDocument => Document != null && CurrentPath != null;
 
@@ -89,7 +90,7 @@ public sealed class GeomDocumentSession
                 throw new InvalidOperationException("Archived GEOM files require an open workspace.");
             }
 
-            File.WriteAllBytes(path.PhysicalPath, data);
+            File.WriteAllBytes(path.PhysicalPath, new StageFiles().Encode(path.PhysicalPath, data));
         }, cancellationToken);
 
         if (ReferenceEquals(Document, document) && Equals(CurrentPath, path))
@@ -139,7 +140,7 @@ public sealed class GeomDocumentSession
             throw new InvalidOperationException("Archived GEOM files require an open workspace.");
         }
 
-        return File.OpenRead(path.PhysicalPath);
+        return new StageFiles().OpenRead(path.PhysicalPath);
     }
 
     private Extensions.Endianness ResolveEndianness(WorkspacePath path)

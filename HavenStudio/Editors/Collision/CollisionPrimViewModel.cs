@@ -24,13 +24,14 @@ public sealed class CollisionPrimViewModel : INotifyPropertyChanged
     private string _field014Text;
     private string _dataText;
     private bool _isVisible = true;
-    private bool _isExpanded;
 
     public ObservableCollection<CollisionGeoPrimViewModel> Children { get; } = new();
     public Geom Prim { get; }
     public int Index { get; }
     internal CollisionBlockViewModel? ParentBlock { get; set; }
-    public string DisplayName => $"{ResolvePrimName()} ({Prim.GetPrimType()})";
+    public string ShortName => ResolvePrimName();
+    public string TypeName => Prim.GetPrimType().ToString();
+    public string DisplayName => $"{ShortName} ({TypeName})";
 
     public bool IsVisible
     {
@@ -48,20 +49,6 @@ public sealed class CollisionPrimViewModel : INotifyPropertyChanged
                 child.SetVisibilityFromParent(value);
             }
             ParentBlock?.UpdateVisibilityFromChildren();
-            OnPropertyChanged();
-        }
-    }
-
-    public bool IsExpanded
-    {
-        get => _isExpanded;
-        set
-        {
-            if (_isExpanded == value)
-            {
-                return;
-            }
-            _isExpanded = value;
             OnPropertyChanged();
         }
     }

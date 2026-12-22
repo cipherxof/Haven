@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using HavenStudio.Extensions;
@@ -14,12 +14,16 @@ public class GeoMaterialHeader
     public List<uint> Materials = new List<uint>();
     public List<uint> Colors = new List<uint>();
 
-    public GeoMaterialHeader(byte materialOffset, byte materialSize, byte colorOffset, byte colorSize, List<uint> data)
+    /// <summary>Makes a header from lists without their end markers.</summary>
+    public GeoMaterialHeader(IEnumerable<uint> materials, IEnumerable<uint> colors)
     {
-        MaterialOffset = materialOffset;
-        MaterialSize = materialSize;
-        ColorOffset = colorOffset;
-        ColorSize = colorSize;
+        Materials.AddRange(materials);
+        Materials.Add(0);
+        Colors.AddRange(colors);
+        Colors.Add(0);
+        MaterialSize = checked((byte)Materials.Count);
+        ColorOffset = MaterialSize;
+        ColorSize = checked((byte)Colors.Count);
     }
 
     public GeoMaterialHeader(EndianBinaryReader reader)
@@ -66,6 +70,10 @@ public class GeoMaterialHeader
             }
         }
     }
+
+    /// <summary>False when the lists are not where a header has them, so this is probably something else.</summary>
+    public bool IsValid => MaterialOffset == 0 && ColorOffset == MaterialSize &&
+                           MaterialSize == Materials.Count && ColorSize == Colors.Count;
 
     public void WriteTo(EndianBinaryWriter writer)
     {

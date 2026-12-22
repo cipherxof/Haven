@@ -20,6 +20,7 @@ public sealed class MinimapWindowViewModel : INotifyPropertyChanged
     private readonly double _dotRadius;
 
     private SpawnGroup? _selectedGroup;
+    private MinimapCamera? _camera;
 
     public MinimapWindowViewModel(Bitmap mapImage, string title, SpawnGroup root)
     {
@@ -42,6 +43,22 @@ public sealed class MinimapWindowViewModel : INotifyPropertyChanged
     /// <summary>Overlay canvas size in the map texture's own pixels, so the aspect ratio matches the map.</summary>
     public double MapWidth { get; }
     public double MapHeight { get; }
+
+    public double AspectRatio => MapWidth / MapHeight;
+    public double CameraRadius => _dotRadius * 1.4;
+
+    public MinimapCamera? Camera
+    {
+        get => _camera;
+        set
+        {
+            if (_camera != value)
+            {
+                _camera = value;
+                OnPropertyChanged();
+            }
+        }
+    }
 
     public ObservableCollection<SpawnGroup> Groups { get; }
     public ObservableCollection<MinimapSpawnDot> Markers { get; }

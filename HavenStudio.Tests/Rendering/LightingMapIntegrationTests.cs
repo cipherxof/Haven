@@ -30,8 +30,9 @@ public sealed class LightingMapIntegrationTests
         Assert.True(map.HasLights);
         Assert.Equal("mo_st01_d.lt2", map.PrimaryLightDocument!.DisplayName);
         Assert.Equal(2, map.LightDocuments.Count);
-        Assert.Equal(2, map.Outline[3].Children.Count);
-        var stage = Assert.IsType<LightFileOutline>(map.Outline[3].Children[0]);
+        var lights = map.Outline.Single(group => group.Layer == OutlineLayer.Lights);
+        Assert.Equal(2, lights.Children.Count);
+        var stage = Assert.IsType<LightFileOutline>(lights.Children[0]);
         Assert.Equal(82, stage.Children.Count);
         Assert.NotEmpty(host.GetLayerModels(SceneLayer.Lights));
 
@@ -74,7 +75,7 @@ public sealed class LightingMapIntegrationTests
         var collision = new CollisionEditorViewModel(host);
         using var gcx = new GcxEditorViewModel(host);
         using var map = new MapEditorViewModel(host, collision, gcx);
-        var bakedColors = new[] { 1f, 1f, 1f, 0.6f };
+        var bakedColors = new[] { 0.25f, 0.25f, 0.25f, 0.6f };
         var stageModel = new Model3D
         {
             Positions = [0, 0, 0],
@@ -95,6 +96,88 @@ public sealed class LightingMapIntegrationTests
 
         Assert.Equal(bakedColors, stageModel.Colors);
     }
+
+    [Fact]
+    public async Task Game_lighting_of_an_lt3_file_lights_stage_meshes_and_follows_moved_objects()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.GetPath("n012a.lt3");
+        await File.WriteAllBytesAsync(path, File.ReadAllBytes(FixturePath("n012a.lt3")));
+        var workspace = new WorkspaceCatalog(temp.Path, Endianness.Big);
+        await workspace.ScanAsync();
+        var host = new SceneHost();
+        var collision = new CollisionEditorViewModel(host);
+        using var gcx = new GcxEditorViewModel(host);
+        using var map = new MapEditorViewModel(host, collision, gcx);
+        var mesh = new StageMesh
+        {
+            VertexCount = 1,
+            Positions = [0, 0, 0],
+            Normals = [0, 1, 0],
+            Tangents = [1, 0, 0],
+            TakesStageLights = true
+        };
+        host.ReplaceLayer(SceneLayer.VisualModels, [new Model3D { Positions = [0, 0, 0], VertexCount = 1, StageMesh = mesh }]);
+        await map.DiscoverLightsAsync(workspace, "n012a");
+        Assert.False(map.HasExposure);
+
+        map.GameLightingEnabled = true;
+        await map.LightingUpdateTask;
+
+        Assert.NotNull(mesh.Light);
+        Assert.NotNull(host.Scene.StageLook);
+        Assert.True(map.HasExposure);
+        map.LockExposure = true;
+        Assert.True(host.Scene.LockExposure);
+        Assert.False(map.HasFog);
+
+        // An edit of the lights bakes again, and the picture keeps its look meanwhile.
+        var version = mesh.LightVersion;
+        map.PrimaryLightDocument!.MarkDirty();
+        Assert.NotNull(host.Scene.StageLook);
+        await map.LightingUpdateTask;
+        Assert.True(mesh.LightVersion > version);
+
+        map.GameLightingEnabled = false;
+        Assert.Null(host.Scene.StageLook);
+        Assert.False(map.HasExposure);
+    }
+
+    [Fact]
+    public void Fog_of_the_script_can_be_hidden() => SingleThreadPump.Run(async () =>
+    {
+        using var temp = new TempDirectory();
+        File.WriteAllBytes(temp.GetPath("n012a.lt3"), File.ReadAllBytes(FixturePath("n012a.lt3")));
+        File.WriteAllBytes(temp.GetPath("scenerio.gcx"), MapFixture.Compile("""
+            main {
+                command [dde914] \
+                    -near 10000 \
+                    -far 90000
+            }
+            """));
+        var workspace = new WorkspaceCatalog(temp.Path, Endianness.Big);
+        var files = await workspace.ScanAsync();
+        var host = new SceneHost();
+        using var gcx = new GcxEditorViewModel(host);
+        using var map = new MapEditorViewModel(host, new CollisionEditorViewModel(host), gcx);
+        gcx.SetWorkspace(workspace, files);
+        await MapFixture.Pump(gcx.LoadFromWorkspacePathAsync(files.WithExtension(".gcx").Single().Path));
+        var mesh = new StageMesh { VertexCount = 1, Positions = [0, 0, 0], Normals = [0, 1, 0], Tangents = [1, 0, 0] };
+        host.ReplaceLayer(SceneLayer.VisualModels, [new Model3D { Positions = [0, 0, 0], VertexCount = 1, StageMesh = mesh }]);
+        await MapFixture.Pump(map.DiscoverLightsAsync(workspace, "n012a"));
+        Assert.False(map.HasFog);
+
+        map.GameLightingEnabled = true;
+        await MapFixture.Pump(map.LightingUpdateTask);
+        Assert.True(map.HasFog);
+        Assert.Equal(90000, host.Scene.StageLook!.Fog!.Far);
+
+        map.ShowFog = false;
+        Assert.Null(host.Scene.StageLook!.Fog);
+        Assert.True(map.HasFog);
+        map.ShowFog = true;
+        Assert.NotNull(host.Scene.StageLook!.Fog);
+    });
 
     [Fact]
     public async Task Selected_light_visual_includes_group_bounds_and_uses_local_marker_coordinates()

@@ -227,7 +227,7 @@ public static class SelectionRaycaster
         return hit;
     }
 
-    private static bool RayIntersectsAabb(Vector3 origin, Vector3 direction, Vector3 min, Vector3 max, out float tmin)
+    internal static bool RayIntersectsAabb(Vector3 origin, Vector3 direction, Vector3 min, Vector3 max, out float tmin)
     {
         tmin = 0;
         float tmax = float.MaxValue;
@@ -271,7 +271,7 @@ public static class SelectionRaycaster
         return tmin <= tmax;
     }
 
-    private static bool RayIntersectsTriangle(Vector3 origin, Vector3 direction, Vector3 v0, Vector3 v1, Vector3 v2, out float t)
+    internal static bool RayIntersectsTriangle(Vector3 origin, Vector3 direction, Vector3 v0, Vector3 v1, Vector3 v2, out float t)
     {
         t = 0;
         const float epsilon = 1e-6f;

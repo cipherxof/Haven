@@ -10,8 +10,30 @@ using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Services;
 
-public sealed class MapPersistenceTests
+public sealed class MapPersistenceTests : IDisposable
 {
+    private readonly Endianness _readerEndianness;
+    private readonly Endianness _writerEndianness;
+
+    /// <summary>
+    /// The fixtures are big-endian, but the default byte order follows the game chosen in this machine's
+    /// settings from the moment any test reads them. Read them first, then fix the order for these tests.
+    /// </summary>
+    public MapPersistenceTests()
+    {
+        _ = SettingsStore.Current;
+        _readerEndianness = EndianBinaryReader.DefaultEndianness;
+        _writerEndianness = EndianBinaryWriter.DefaultEndianness;
+        EndianBinaryReader.DefaultEndianness = Endianness.Big;
+        EndianBinaryWriter.DefaultEndianness = Endianness.Big;
+    }
+
+    public void Dispose()
+    {
+        EndianBinaryReader.DefaultEndianness = _readerEndianness;
+        EndianBinaryWriter.DefaultEndianness = _writerEndianness;
+    }
+
     private const uint EffectHash = 0x445566;
     private static readonly uint ResolvedEffectHash = HavenStudio.Utils.String.HashString(
         EffectHash.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -117,12 +139,14 @@ public sealed class MapPersistenceTests
             var originalChunk = collisionEditor.GeomFile!.GeomChunk6.ToArray();
             collisionEditor.SelectedEffect = original;
 
-            mapEditor.AddEffectAtCamera();
+            Assert.False(mapEditor.EffectsVisible);
+            mapEditor.AddEffect();
+            Assert.True(mapEditor.EffectsVisible);
             var firstAdded = collisionEditor.Effects[1];
             Assert.Same(firstAdded, collisionEditor.SelectedEffect);
-            mapEditor.AddEffectAtCamera();
+            mapEditor.AddEffect();
             Assert.Equal(3, collisionEditor.Effects.Count);
-            Assert.Equal(3, mapEditor.Outline[2].Children.Count);
+            Assert.Equal(3, mapEditor.Outline.Single(group => group.Layer == OutlineLayer.Effects).Children.Count);
             Assert.Equal("Undo add effect (Ctrl+Z)", mapEditor.UndoToolTip);
 
             mapEditor.Undo();

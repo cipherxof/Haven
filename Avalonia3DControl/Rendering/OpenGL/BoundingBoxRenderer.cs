@@ -228,7 +228,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
             var sceneMin = new Vector3(float.MaxValue);
             var sceneMax = new Vector3(float.MinValue);
             
-            foreach (var model in models)
+            foreach (var model in models.Where(model => !model.IsSky))
             {
                 var (modelMin, modelMax) = model.GetBoundingBox();
                 sceneMin = Vector3.ComponentMin(sceneMin, modelMin);

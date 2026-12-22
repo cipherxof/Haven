@@ -8,6 +8,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using HavenStudio.Formats.Dld;
 using HavenStudio.Services;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Utils;
@@ -200,41 +201,37 @@ public partial class TxnEditorWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Select DDS Texture",
-            AllowMultiple = false,
+            Title = "Select DDS Textures",
+            AllowMultiple = true,
             FileTypeFilter =
             [
                 new FilePickerFileType("DDS") { Patterns = ["*.dds"] }
             ]
         });
 
-        var ddsFile = files.FirstOrDefault();
-        if (ddsFile == null)
+        if (files.Count == 0 || _service == null)
         {
             return;
         }
 
-        var mainContainer = await PickContainerAsync("Select Main DLZ/DLD Container");
+        var knownContainer = _service.FindContainer(DldPriority.Main);
+        var mainContainer = knownContainer ?? await PickContainerAsync("Select Main DLZ/DLD Container");
         if (mainContainer == null)
         {
             SetStatus("Main container is required.");
             return;
         }
 
-        var mipContainer = await PickContainerAsync("Select Mipmap DLZ/DLD Container (optional)", optional: true);
+        var mipContainer = _service.FindContainer(DldPriority.Mipmaps) ?? (knownContainer != null
+            ? knownContainer
+            : await PickContainerAsync("Select Mipmap DLZ/DLD Container (optional)", optional: true));
 
         try
         {
-            if (_service == null)
-            {
-                return;
-            }
-
-            var baseName = Path.GetFileNameWithoutExtension(ddsFile.Path.LocalPath);
-            uint hash = Utils.String.HashString(baseName);
-            _service.AddTexture(ddsFile.Path.LocalPath, hash, hash, mainContainer.Path, mipContainer?.Path);
+            var (added, replaced) = _service.AddOrReplace(
+                files.Select(file => file.Path.LocalPath), mainContainer.Path, mipContainer?.Path);
             ReloadRows();
-            SetStatus($"Added texture '{baseName}' ({hash:X8})");
+            SetStatus($"Added {added} textures, replaced {replaced}. Click Save to keep them.");
         }
         catch (Exception ex)
         {

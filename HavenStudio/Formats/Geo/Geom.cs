@@ -49,11 +49,12 @@ public class Geom
         var pos = reader.BaseStream.Position;
         Offset = checked((int)pos);
 
-        Length = reader.ReadByte();
-        Type = reader.ReadByte();
-        Field002 = reader.ReadByte();
-        Field003 = reader.ReadByte();
-        Flag = (uint)(Length << 24 | Type << 16 | Field002 << 8 | Field003);
+        // One packed 32-bit value, so its bytes are reversed in the little-endian (Arcade) files.
+        Flag = reader.ReadUInt32();
+        Length = (byte)(Flag >> 24);
+        Type = (byte)(Flag >> 16);
+        Field002 = (byte)(Flag >> 8);
+        Field003 = (byte)Flag;
         Next = reader.ReadInt32();
         Prev = reader.ReadInt32();
         Child = reader.ReadInt32();
@@ -164,10 +165,7 @@ public class Geom
 
     public void WriteTo(EndianBinaryWriter writer)
     {
-        writer.Write(Length);
-        writer.Write(Type);
-        writer.Write(Field002);
-        writer.Write(Field003);
+        writer.Write((uint)Length << 24 | (uint)Type << 16 | (uint)Field002 << 8 | Field003);
         writer.Write(Next);
         writer.Write(Prev);
         writer.Write(Child);

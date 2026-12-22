@@ -151,6 +151,12 @@ public sealed class LitFile
         }
     }
 
+    public LitFile Clone()
+    {
+        using var stream = new MemoryStream(ToArray(), writable: false);
+        return Read(stream);
+    }
+
     public byte[] ToArray()
     {
         using var stream = new MemoryStream();
@@ -158,7 +164,13 @@ public sealed class LitFile
         return stream.ToArray();
     }
 
-    public static int GetRecordStride(uint type, LitVariant variant) => type switch
+    /// <summary>How many bytes of <see cref="LitLight.VariantExtra"/> a record needs.</summary>
+    public static int GetVariantExtraSize(LitLight light, LitVariant variant) =>
+        variant != LitVariant.Prefixed || light is LitRawLight ? 0
+        : light is LitSpotLight or LitLineLight ? VariantExtraSize - 4
+        : VariantExtraSize;
+
+    public static int GetRecordStride(uint type, LitVariant variant) => LitGroup.GetKind(type) switch
     {
         1 => 32 + (variant == LitVariant.Prefixed ? VariantExtraSize : 0),
         2 or 4 => 80 + (variant == LitVariant.Prefixed ? VariantExtraSize : 0),
@@ -322,7 +334,8 @@ public sealed class LitFile
         LitVariant variant,
         int stride)
     {
-        if (type == 64 || GetRecordStride(type, variant) == 0)
+        type = LitGroup.GetKind(type);
+        if (GetRecordStride(type, variant) == 0)
         {
             return new LitRawLight(ReadExactBytes(reader, stride));
         }
@@ -335,19 +348,21 @@ public sealed class LitFile
                 var point = new LitPointLight
                 {
                     Point = reader.ReadVector4(),
-                    Color = ReadColor(reader),
-                    Range = reader.ReadSingle()
+                    Color = ReadColor(reader)
                 };
+                // The two formats have the two ranges in the opposite order.
                 if (variant == LitVariant.Prefixed)
                 {
+                    point.BoxRange = reader.ReadSingle();
                     var prefix = ReadExactBytes(reader, 4);
-                    point.ExtendedRange = reader.ReadSingle();
+                    point.Range = reader.ReadSingle();
                     point.Flag = reader.ReadUInt32();
                     point.VariantExtra = CombineExtra(prefix, ReadExactBytes(reader, 12));
                 }
                 else
                 {
-                    point.ExtendedRange = reader.ReadSingle();
+                    point.Range = reader.ReadSingle();
+                    point.BoxRange = reader.ReadSingle();
                     point.Flag = reader.ReadUInt32();
                 }
                 light = point;
@@ -367,9 +382,9 @@ public sealed class LitFile
                 };
                 if (variant == LitVariant.Prefixed)
                 {
-                    var prefix = ReadExactBytes(reader, 4);
+                    spot.Range = reader.ReadSingle();
                     spot.Flag = reader.ReadUInt32();
-                    spot.VariantExtra = CombineExtra(prefix, ReadExactBytes(reader, 12));
+                    spot.VariantExtra = ReadExactBytes(reader, 12);
                 }
                 else
                 {
@@ -386,18 +401,20 @@ public sealed class LitFile
                     BoundsMin = reader.ReadVector4(),
                     Point = reader.ReadVector4(),
                     Direction = reader.ReadVector4(),
-                    Color = ReadColor(reader),
-                    Range = reader.ReadSingle(),
-                    Pad = reader.ReadUInt32()
+                    Color = ReadColor(reader)
                 };
                 if (variant == LitVariant.Prefixed)
                 {
-                    var prefix = ReadExactBytes(reader, 4);
+                    line.Length = reader.ReadSingle();
+                    line.Pad = reader.ReadUInt32();
+                    line.Range = reader.ReadSingle();
                     line.Flag = reader.ReadUInt32();
-                    line.VariantExtra = CombineExtra(prefix, ReadExactBytes(reader, 12));
+                    line.VariantExtra = ReadExactBytes(reader, 12);
                 }
                 else
                 {
+                    line.Range = reader.ReadSingle();
+                    line.Pad = reader.ReadUInt32();
                     line.Flag = reader.ReadUInt32();
                 }
                 light = line;
@@ -470,14 +487,15 @@ public sealed class LitFile
             return;
         }
 
-        switch (type, light)
+        var prefixed = Variant == LitVariant.Prefixed;
+        switch (LitGroup.GetKind(type), light)
         {
             case (1, LitPointLight point):
                 writer.Write(point.Point);
                 WriteColor(writer, point.Color);
-                writer.Write(point.Range);
+                writer.Write(prefixed ? point.BoxRange : point.Range);
                 WriteVariantExtraPrefix(writer, point, 4);
-                writer.Write(point.ExtendedRange);
+                writer.Write(prefixed ? point.Range : point.BoxRange);
                 writer.Write(point.Flag);
                 WriteVariantExtraSuffix(writer, point, 4);
                 break;
@@ -489,9 +507,12 @@ public sealed class LitFile
                 WriteColor(writer, spot.Color);
                 writer.Write(spot.Umbra);
                 writer.Write(spot.Penumbra);
-                WriteVariantExtraPrefix(writer, spot, 4);
+                if (prefixed)
+                {
+                    writer.Write(spot.Range);
+                }
                 writer.Write(spot.Flag);
-                WriteVariantExtraSuffix(writer, spot, 4);
+                WriteVariantExtraSuffix(writer, spot, 0);
                 break;
             case (4, LitLineLight line):
                 writer.Write(line.BoundsMax);
@@ -499,11 +520,14 @@ public sealed class LitFile
                 writer.Write(line.Point);
                 writer.Write(line.Direction);
                 WriteColor(writer, line.Color);
-                writer.Write(line.Range);
+                writer.Write(prefixed ? line.Length : line.Range);
                 writer.Write(line.Pad);
-                WriteVariantExtraPrefix(writer, line, 4);
+                if (prefixed)
+                {
+                    writer.Write(line.Range);
+                }
                 writer.Write(line.Flag);
-                WriteVariantExtraSuffix(writer, line, 4);
+                WriteVariantExtraSuffix(writer, line, 0);
                 break;
             case (8 or 16, LitBlackPoint blackPoint):
                 writer.Write(blackPoint.BoundsMax);
@@ -565,7 +589,7 @@ public sealed class LitFile
                     continue;
                 }
 
-                var expected = group.Type switch
+                var expected = group.Kind switch
                 {
                     1 => typeof(LitPointLight),
                     2 => typeof(LitSpotLight),
@@ -661,9 +685,11 @@ public sealed class LitFile
 
     private static void ValidateVariantExtra(LitLight light)
     {
-        if (light.VariantExtra.Length != VariantExtraSize)
+        var size = GetVariantExtraSize(light, LitVariant.Prefixed);
+        if (light.VariantExtra.Length != size)
         {
-            throw new InvalidDataException("Prefixed typed LIT records require 16 preserved extra bytes.");
+            throw new InvalidDataException(
+                $"Prefixed {light.GetType().Name} records require {size} preserved extra bytes.");
         }
     }
 

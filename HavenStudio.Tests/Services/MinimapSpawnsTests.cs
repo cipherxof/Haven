@@ -31,6 +31,29 @@ public sealed class MinimapSpawnsTests
     }
 
     [Fact]
+    public void The_camera_uses_the_same_calibration_as_the_spawns()
+    {
+        var plane = MinimapSpawns.GetPlane([], new MinimapProjection(0.060, 0.060, -17500, 63000, 8192, 8192));
+        var camera = new Avalonia3DControl.Core.Cameras.Camera
+        {
+            Position = new(20500, 9000, -63000),
+            Target = new(20500, 9000, -62000),
+            FieldOfView = MathF.PI / 4,
+            AspectRatio = 1
+        };
+
+        var marker = MinimapCamera.Create(camera, plane, 1);
+        Assert.Equal(133.625 / 256.0, marker.U, 3);
+        Assert.Equal(0.5, marker.V, 3);
+        // World Z grows downwards on the map.
+        Assert.Equal(Math.PI / 2, marker.Angle!.Value, 3);
+        Assert.Equal(Math.PI / 4, marker.ViewAngle, 3);
+
+        camera.Target = camera.Position - OpenTK.Mathematics.Vector3.UnitY;
+        Assert.Null(MinimapCamera.Create(camera, plane, 1).Angle);
+    }
+
+    [Fact]
     public void Build_groups_by_hierarchy_and_excludes_stage_markers()
     {
         var system = Container("SYSTEM",

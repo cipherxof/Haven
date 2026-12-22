@@ -5,78 +5,75 @@
         xmlns:local="clr-namespace:HavenStudio.Windows"
         mc:Ignorable="d" d:DesignWidth="500" d:DesignHeight="320"
         x:Class="HavenStudio.Windows.StringHashingDialog"
-        Width="500"
-        Height="320"
-        MinWidth="400"
-        MinHeight="250"
+        Width="580"
+        Height="371"
+        MinWidth="464"
+        MinHeight="290"
         Title="String Hashing"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource PanelBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
-    <Border Padding="16"
-            Background="{DynamicResource PanelBackgroundBrush}"
-            BorderBrush="{DynamicResource PanelBorderBrush}"
-            BorderThickness="1">
+    <Border Padding="19">
         <Grid RowDefinitions="Auto,*">
             <!-- Tab Control -->
             <TabControl Grid.Row="0"
                         x:Name="MainTabControl"
                         SelectedIndex="0"
-                        Margin="0,0,0,12">
+                        Margin="0,0,0,14">
                 <TabItem Header="Hash String">
-                    <Grid RowDefinitions="Auto,Auto,Auto" Margin="0,8,0,0">
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                    <Grid RowDefinitions="Auto,Auto,Auto" Margin="0,9,0,0">
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,9">
                             <TextBlock Text="Input String:"
                                        VerticalAlignment="Center"
-                                       Width="100"/>
+                                       Width="116"/>
                             <TextBox x:Name="InputStringBox"
                                      Watermark="Enter text to hash..."
-                                     Width="300"/>
+                                     Width="348"/>
                         </StackPanel>
 
                         <Button Grid.Row="1"
                                 Content="Hash"
                                 Click="OnHashString"
-                                Width="80"
+                                Width="93"
                                 HorizontalAlignment="Left"
-                                Margin="0,0,0,12"/>
+                                Margin="0,0,0,14"/>
 
                         <StackPanel Grid.Row="2" Orientation="Horizontal">
                             <TextBlock Text="Hash:"
                                        VerticalAlignment="Center"
-                                       Width="100"/>
+                                       Width="116"/>
                             <TextBox x:Name="HashResultBox"
                                      IsReadOnly="True"
-                                     Width="300"/>
+                                     Width="348"/>
                         </StackPanel>
                     </Grid>
                 </TabItem>
 
                 <TabItem Header="Lookup Hash">
-                    <Grid RowDefinitions="Auto,Auto,Auto" Margin="0,8,0,0">
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                    <Grid RowDefinitions="Auto,Auto,Auto" Margin="0,9,0,0">
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,9">
                             <TextBlock Text="Hash (hex):"
                                        VerticalAlignment="Center"
-                                       Width="100"/>
+                                       Width="116"/>
                             <TextBox x:Name="LookupHashBox"
                                      Watermark="e.g. 7A516 or 0x7A516..."
-                                     Width="300"/>
+                                     Width="348"/>
                         </StackPanel>
 
                         <Button Grid.Row="1"
                                 Content="Lookup"
                                 Click="OnLookupHash"
-                                Width="80"
+                                Width="93"
                                 HorizontalAlignment="Left"
-                                Margin="0,0,0,12"/>
+                                Margin="0,0,0,14"/>
 
                         <StackPanel Grid.Row="2" Orientation="Horizontal">
                             <TextBlock Text="Dictionary:"
                                        VerticalAlignment="Center"
-                                       Width="100"/>
+                                       Width="116"/>
                             <TextBox x:Name="LookupResultBox"
                                      IsReadOnly="True"
-                                     Width="300"/>
+                                     Width="348"/>
                         </StackPanel>
                     </Grid>
                 </TabItem>

@@ -91,17 +91,18 @@ public sealed record WorkspacePath
             return false;
         }
 
+        var physicalComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (IsArchiveEntry)
         {
-            return PhysicalPath.Equals(other.PhysicalPath, StringComparison.OrdinalIgnoreCase)
+            return PhysicalPath.Equals(other.PhysicalPath, physicalComparison)
                 && ArchiveDirectory(ArchiveEntryName)
-                    .Equals(ArchiveDirectory(other.ArchiveEntryName), StringComparison.OrdinalIgnoreCase);
+                    .Equals(ArchiveDirectory(other.ArchiveEntryName), StringComparison.Ordinal);
         }
 
         return string.Equals(
             Path.GetDirectoryName(PhysicalPath),
             Path.GetDirectoryName(other.PhysicalPath),
-            StringComparison.OrdinalIgnoreCase);
+            physicalComparison);
     }
 
     private static string ArchiveDirectory(string? entryName)

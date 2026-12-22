@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
+using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Utils;
@@ -24,8 +25,17 @@ public sealed class PlacedModelReference
     public GcxPlacementBinding? Binding { get; set; }
     public List<uint> AdditionalModelHashes { get; } = [];
     internal int? ForeachGroupIndex { get; set; }
+
+    /// <summary>Whether the command places an object at every child of a property, and this is one of them.</summary>
+    public bool StandsOnPropertyChild =>
+        this is { EffectHash: null, PropertyPositionHash: { } property, SourceEffect: { } marker } &&
+        unchecked((uint)marker.Name) != property;
 }
 
+/// <summary>A script with the name that it is listed under.</summary>
+public readonly record struct ScriptSource(GcxScript Script, string Name);
+
+/// <summary>Where a script places an object. A change of the script needs a new one.</summary>
 public sealed class GcxPlacementBinding
 {
     public GcxPlacementBinding(
@@ -48,11 +58,31 @@ public sealed class GcxPlacementBinding
 
     public GcxScript Script { get; }
     public string ScriptName { get; }
-    public GcxPlacementSite Site { get; set; }
-    public GcxStringCodeSite? ModelSite { get; set; }
-    public GcxStringCodeSite? TransformSourceSite { get; set; }
-    public GcxStringCodeSite? CollisionReferenceSite { get; set; }
+    public ScriptSource Source => new(Script, ScriptName);
+    public GcxPlacementSite Site { get; }
+    public GcxStringCodeSite? ModelSite { get; }
+    public GcxStringCodeSite? TransformSourceSite { get; }
+    public GcxStringCodeSite? CollisionReferenceSite { get; }
+
+    /// <summary>The row of data that a loop places the object with.</summary>
     public int? ForeachRowIndex { get; }
+
+    public static GcxPlacementBinding ForRow(GcxScript script, string scriptName, GcxPlacementSite site, int row) => new(
+        script,
+        scriptName,
+        site,
+        site.ForeachModelSites.ElementAtOrDefault(row),
+        site.ForeachTransformSites.ElementAtOrDefault(row),
+        site.ForeachCollisionReferenceSites.ElementAtOrDefault(row),
+        row);
+
+    /// <summary>One command, or one row of a loop, can place several objects.</summary>
+    public bool SharesSource(GcxPlacementBinding other) =>
+        ReferenceEquals(Script, other.Script) &&
+        ForeachRowIndex == other.ForeachRowIndex &&
+        (ForeachRowIndex != null && Site.Foreach is { } loop
+            ? loop.CommandOffset == other.Site.Foreach?.CommandOffset
+            : Site.CommandOffset == other.Site.CommandOffset);
 }
 
 public sealed class GcxModelReferences
@@ -61,14 +91,24 @@ public sealed class GcxModelReferences
 
     public GcxModelReferences(
         IReadOnlySet<uint> stageModelHashes,
-        IReadOnlyList<PlacedModelReference> placedModels)
+        IReadOnlyList<PlacedModelReference> placedModels,
+        StageScript? script = null)
     {
         StageModelHashes = stageModelHashes;
         PlacedModels = placedModels;
+        Script = script ?? StageScript.Empty;
     }
 
     public IReadOnlySet<uint> StageModelHashes { get; }
     public IReadOnlyList<PlacedModelReference> PlacedModels { get; }
+
+    /// <summary>What else the script loads and sets up.</summary>
+    public StageScript Script { get; }
+
+    public GcxModelReferences With(IReadOnlyList<PlacedModelReference> placedModels) =>
+        new(StageModelHashes, placedModels, Script);
+
+    public GcxModelReferences With(StageScript script) => new(StageModelHashes, PlacedModels, script);
 
     public IEnumerable<uint> RequiredModelHashes()
     {
@@ -108,7 +148,8 @@ public sealed class GcxModelReferenceScanner
             .ToArray();
 
     private static readonly Regex ModelParameter = new(
-        @"^\s+-model\s+(\S+)",
+        // A window is two models: its frame and its glass.
+        $@"^\s+-(?:model|frame|f\[{Utils.String.HashString("frame"):X6}\])\s+(\S+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex PositionParameter = new(
         @"^\s+-pos\s+(\S+)\s+(\S+)\s+(\S+)",
@@ -120,13 +161,13 @@ public sealed class GcxModelReferenceScanner
         $@"^\s+-(?:eft|e|e\[{EffectParameterHash:X6}\])\s+(\S+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex ReferenceParameter = new(
-        $@"^[ \t]+-(?:ref|collision|b\[{CollisionBodyParameterHash:X6}\])[ \t]+([^\s\\]+)",
+        $@"^[ \t]+-(?:ref|collision|bullet_collision|b\[{CollisionBodyParameterHash:X6}\])[ \t]+([^\s\\]+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex TestTreeCollisionParameter = new(
         $@"^[ \t]+-(?:collision|c\[{CollisionParameterHash:X6}\])[ \t]+([^\s\\]+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex GlassModelParameter = new(
-        @"^\s+-model_glass\s+(\S+)",
+        $@"^\s+-(?:model_glass|glass|g\[{Utils.String.HashString("glass"):X6}\])\s+(\S+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex CharaBlock = new(
         @"-exec\s+proc\s*\{(.*?)\}",
@@ -147,16 +188,18 @@ public sealed class GcxModelReferenceScanner
         @"^[ \t]+-(?:exec|e\[346D03\])[ \t]+proc\b",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex PropertyPositionParameter = new(
-        $@"^[ \t]+-(?:prop_pos|p\[{Utils.String.HashString("prop_pos"):X6}\])[ \t]+([^\s\\]+)",
+        // All of them name a folder of markers, and an object stands on each marker.
+        $@"^[ \t]+-(?:prop_pos|prop_dir|eftdir|p\[(?:{Utils.String.HashString("prop_pos"):X6}|{Utils.String.HashString("prop_dir"):X6})\]|e\[{Utils.String.HashString("eftdir"):X6}\])[ \t]+([^\s\\]+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex PropertyParameter = new(
-        $@"^[ \t]+-(?:prop|p\[{Utils.String.HashString("prop"):X6}\])[ \t]+([^\s\\]+)(?:[ \t]+([^\s\\]+))?",
+        $@"^[ \t]+-(?:prop|prop_name|p\[(?:{Utils.String.HashString("prop"):X6}|{Utils.String.HashString("prop_name"):X6})\])[ \t]+([^\s\\]+)(?:[ \t]+([^\s\\]+))?",
         RegexOptions.Multiline | RegexOptions.Compiled);
     public GcxModelReferences Scan(
         Gcx document,
         GeomFile? geometry,
         bool isMgs3,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        GclNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         var scripts = new List<RecordedScript>();
@@ -168,7 +211,10 @@ public sealed class GcxModelReferenceScanner
             ScanScript(document.ScriptDefinitions[index].Script, $"proc{index + 1}");
         }
 
-        var stageHashes = new HashSet<uint>();
+        var stageScript = isMgs3
+            ? StageScript.Empty
+            : StageScript.Read(document, names ?? GclNames.Empty, cancellationToken);
+        var stageHashes = stageScript.StageModels.Select(model => model.Hash).ToHashSet();
         var placedModels = new List<PlacedModelReference>();
         var effects = BuildEffectLookup(geometry);
         foreach (var recorded in scripts)
@@ -178,7 +224,6 @@ public sealed class GcxModelReferenceScanner
                 [recorded.Decompiled],
                 effects,
                 cancellationToken);
-            stageHashes.UnionWith(localReferences.StageModelHashes);
             BindRecordedSites(
                 localReferences.PlacedModels,
                 recorded.Script,
@@ -186,7 +231,7 @@ public sealed class GcxModelReferenceScanner
                 recorded.Sites);
             placedModels.AddRange(localReferences.PlacedModels);
         }
-        return new GcxModelReferences(stageHashes, placedModels);
+        return new GcxModelReferences(stageHashes, placedModels, stageScript);
 
         void ScanScript(GcxScript? script, string scriptName)
         {
@@ -203,6 +248,7 @@ public sealed class GcxModelReferenceScanner
         }
     }
 
+    /// <summary>Finds the placed objects in the text of scripts. The models of the stage need the whole script.</summary>
     public GcxModelReferences ScanDecompiledScripts(
         IEnumerable<string> decompiledScripts,
         GeomFile? geometry = null,
@@ -233,7 +279,6 @@ public sealed class GcxModelReferenceScanner
         EffectLookup effects,
         CancellationToken cancellationToken)
     {
-        var stageHashes = new HashSet<uint>();
         var placedModels = new List<PlacedModelReference>();
         foreach (var decompiled in decompiledScripts)
         {
@@ -243,74 +288,11 @@ public sealed class GcxModelReferenceScanner
                 continue;
             }
 
-            ScanStageModels(decompiled, stageHashes, cancellationToken);
             ScanPlacedModels(decompiled, placedModels, effects, cancellationToken);
             ScanForeachModels(decompiled, placedModels, effects, cancellationToken);
         }
 
-        return new GcxModelReferences(stageHashes, placedModels);
-    }
-
-    private static void ScanStageModels(
-        string decompiled,
-        ISet<uint> stageHashes,
-        CancellationToken cancellationToken)
-    {
-        var foreachBodies = FindForeachBodyRanges(decompiled).ToList();
-        foreach (var commandBlock in EnumerateCommandBlocks(decompiled, "NewPutStageModelSet", trackBraces: false))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (foreachBodies.Any(range => commandBlock.Index > range.Start && commandBlock.Index < range.End))
-            {
-                continue;
-            }
-            if (EffectParameter.IsMatch(commandBlock.Content) || PositionParameter.IsMatch(commandBlock.Content))
-            {
-                continue;
-            }
-            foreach (Match match in ModelParameter.Matches(commandBlock.Content))
-            {
-                AddHash(stageHashes, match.Groups[1].Value);
-            }
-        }
-
-        foreach (var foreachBlock in EnumerateForeachBlocks(decompiled))
-        {
-            foreach (var commandBlock in EnumerateCommandBlocks(
-                foreachBlock.ExecBody,
-                "NewPutStageModelSet",
-                trackBraces: true))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (EffectParameter.IsMatch(commandBlock.Content) ||
-                    PositionParameter.IsMatch(commandBlock.Content) ||
-                    PropertyPositionParameter.IsMatch(commandBlock.Content) ||
-                    PropertyParameter.IsMatch(commandBlock.Content))
-                {
-                    continue;
-                }
-
-                var modelMatch = ModelParameter.Match(commandBlock.Content);
-                if (!modelMatch.Success)
-                {
-                    continue;
-                }
-                for (var dataIndex = 0;
-                    dataIndex + foreachBlock.ArgumentCount <= foreachBlock.Values.Count;
-                    dataIndex += foreachBlock.ArgumentCount)
-                {
-                    var hash = ResolveArgumentHash(
-                        modelMatch.Groups[1].Value,
-                        foreachBlock.Values,
-                        dataIndex,
-                        foreachBlock.ArgumentCount);
-                    if (hash != 0)
-                    {
-                        stageHashes.Add(hash);
-                    }
-                }
-            }
-        }
+        return new GcxModelReferences(new HashSet<uint>(), placedModels);
     }
 
     private static void ScanPlacedModels(
@@ -693,30 +675,26 @@ public sealed class GcxModelReferenceScanner
 
             for (var row = 0; row < site.ForeachRowCount; row++)
             {
-                var modelSite = row < site.ForeachModelSites.Count
-                    ? site.ForeachModelSites[row]
-                    : null;
-                var transformSourceSite = row < site.ForeachTransformSites.Count
-                    ? site.ForeachTransformSites[row]
-                    : null;
-                var collisionReferenceSite = row < site.ForeachCollisionReferenceSites.Count
-                    ? site.ForeachCollisionReferenceSites[row]
-                    : null;
-                var modelHash = site.ModelHash ?? modelSite?.Value;
+                var modelHash = site.ModelHash ?? site.ForeachModelSites.ElementAtOrDefault(row)?.Value;
                 if (modelHash is not > 0)
                 {
                     continue;
                 }
 
+                var binding = GcxPlacementBinding.ForRow(script, scriptName, site, row);
+                var transform = binding.TransformSourceSite?.Value;
+                var collision = binding.CollisionReferenceSite?.Value;
+                // Many rows place the same model, so everything else that is known has to be the same, too.
                 var group = placements
                     .Where(candidate =>
                         candidate.Binding == null &&
                         candidate.ForeachGroupIndex is { } groupIndex &&
                         !claimedForeachGroups.Contains(groupIndex) &&
                         candidate.ModelHash == modelHash &&
-                        (site.EffectHash == null || candidate.EffectHash == site.EffectHash) &&
-                        (site.CollisionReferenceHash == null ||
-                         candidate.CollisionReferenceHash == site.CollisionReferenceHash))
+                        // A row with the marker 0 places nothing.
+                        (transform == null ||
+                         (candidate.EffectHash ?? candidate.PropertyPositionHash ?? 0) == transform) &&
+                        (collision == null || (candidate.CollisionReferenceHash ?? 0) == collision))
                     .Select(candidate => candidate.ForeachGroupIndex!.Value)
                     .FirstOrDefault(-1);
                 if (group < 0)
@@ -728,14 +706,7 @@ public sealed class GcxModelReferenceScanner
                 foreach (var placement in placements.Where(candidate =>
                     candidate.Binding == null && candidate.ForeachGroupIndex == group))
                 {
-                    placement.Binding = new GcxPlacementBinding(
-                        script,
-                        scriptName,
-                        site,
-                        modelSite ?? site.Model,
-                        transformSourceSite,
-                        collisionReferenceSite,
-                        row);
+                    placement.Binding = binding;
                 }
             }
         }

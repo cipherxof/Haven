@@ -15,6 +15,10 @@ public class GeoPrimField
     public float WorldZ;
     public uint RootID;
 
+    public GeoPrimField()
+    {
+    }
+
     public GeoPrimField(EndianBinaryReader reader)
     {
         SizeX = reader.ReadSingle();

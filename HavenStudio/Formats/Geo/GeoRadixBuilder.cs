@@ -121,13 +121,13 @@ public static class GeoRadixBuilder
         var cellCount = checked(group.MaxX * group.MaxY * group.MaxZ);
         var paddingLength = group.RadixSize - sizeof(short) - group.TypesCount;
         var radices = new List<GeoRadix>(cellCount);
+        var entriesByCell = ordered
+            .Select((entry, index) => (entry, index))
+            .ToLookup(pair => pair.entry.Cell);
         for (var cell = 0; cell < cellCount; cell++)
         {
             var types = Enumerable.Repeat(MissingType, group.TypesCount).ToArray();
-            var cellEntries = ordered
-                .Select((entry, index) => (entry, index))
-                .Where(pair => pair.entry.Cell == cell)
-                .ToArray();
+            var cellEntries = entriesByCell[cell].ToArray();
             if (cellEntries.Length == 0)
             {
                 radices.Add(new GeoRadix(EmptyCell, types, new byte[paddingLength]));

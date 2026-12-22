@@ -14,33 +14,47 @@ public enum MapDragAxis
     None,
     X,
     Y,
-    Z
+    Z,
+    /// <summary>Along X and Z.</summary>
+    Ground,
+    XY,
+    YZ,
+    TurnX,
+    TurnY,
+    TurnZ
 }
 
 public sealed class MapManipulationTarget
 {
-    public MapManipulationTarget(object entity, Vector3 position, IEnumerable<Model3D> models)
+    /// <param name="rotation">In radians.</param>
+    public MapManipulationTarget(object entity, Vector3 position, IEnumerable<Model3D> models, Vector3 rotation = default)
     {
         Entity = entity ?? throw new ArgumentNullException(nameof(entity));
         Position = position;
+        Rotation = rotation;
         Models = models?.Distinct().ToArray() ?? throw new ArgumentNullException(nameof(models));
     }
 
     public object Entity { get; }
     public Vector3 Position { get; }
+    public Vector3 Rotation { get; }
     public IReadOnlyList<Model3D> Models { get; }
 }
 
+/// <param name="IsTurn">The target is turned instead of moved.</param>
 public readonly record struct MapDragUpdate(
     MapManipulationTarget Target,
     Vector3 Position,
-    bool Started);
+    bool Started,
+    bool IsTurn = false);
 
+/// <param name="EndRotation">In radians. Null when the target was moved and not turned.</param>
 public readonly record struct MapPointerCompletion(
     bool IsClick,
     MapManipulationTarget? Target,
     Vector3 StartPosition,
-    Vector3 EndPosition)
+    Vector3 EndPosition,
+    Vector3? EndRotation = null)
 {
     public bool IsDrag => Target != null && !IsClick;
 }
@@ -48,6 +62,8 @@ public readonly record struct MapPointerCompletion(
 public sealed class MapManipulationController
 {
     public const double DragThreshold = 4.0;
+    /// <summary>Turns go in whole degrees, or in these steps with Shift.</summary>
+    public const int CoarseTurnStep = 15;
 
     private readonly SceneHost _sceneHost;
     private Point _pressPoint;
@@ -57,6 +73,10 @@ public sealed class MapManipulationController
     private bool _dragging;
     private bool _movedBeyondThreshold;
     private MapDragAxis _axisConstraint;
+    private MapDragAxis _handle;
+    private GizmoRing? _ring;
+    private double _turn;
+    private Vector3 _lastRotation;
 
     public MapManipulationController(SceneHost sceneHost)
     {
@@ -65,22 +85,48 @@ public sealed class MapManipulationController
 
     public bool IsPointerPressed => _pointerPressed;
     public bool IsDragging => _dragging;
+
+    /// <summary>The object that is moved, or null.</summary>
+    public object? DraggedEntity => _dragging ? _target?.Entity : null;
     public MapDragAxis AxisConstraint => _axisConstraint;
 
-    public void PointerPressed(Point point, MapManipulationTarget? target)
+    /// <summary>The part of the gizmo that is held.</summary>
+    public MapDragAxis Handle => _handle;
+
+    /// <summary>Where the dragged object is, and how far it was moved.</summary>
+    public Vector3 Position => _lastPosition;
+    public Vector3 Offset => _dragging && _target != null ? _lastPosition - _target.Position : Vector3.Zero;
+
+    /// <summary>The ring that is held and the angle on it where the pointer was pressed. Null when nothing is turned.</summary>
+    public (GizmoRing Ring, double Start)? HeldRing =>
+        _dragging && _ring is { } ring ? (ring, ring.GetAngle(_pressPoint)) : null;
+
+    /// <summary>How far the object was turned since the button was pressed, in whole degrees.</summary>
+    public int TurnedDegrees { get; private set; }
+
+    /// <param name="ring">The ring of the gizmo that is held.</param>
+    public void PointerPressed(
+        Point point,
+        MapManipulationTarget? target,
+        MapDragAxis handle = MapDragAxis.None,
+        GizmoRing? ring = null)
     {
         Cancel();
+        _ring = ring;
+        _lastRotation = target?.Rotation ?? Vector3.Zero;
         _pressPoint = point;
         _target = target;
+        _handle = handle;
         _lastPosition = target?.Position ?? Vector3.Zero;
         _pointerPressed = true;
         _movedBeyondThreshold = false;
     }
 
+    /// <param name="isShiftHeld">Moves only up and down, or turns in large steps.</param>
     public bool TryUpdate(
         Point point,
         OpenGL3DControl control,
-        bool heightOnly,
+        bool isShiftHeld,
         out MapDragUpdate update)
     {
         update = default;
@@ -100,12 +146,20 @@ public sealed class MapManipulationController
             return false;
         }
 
-        if (!TryCalculatePosition(point, control, heightOnly, out var position))
+        var started = !_dragging;
+        if (_ring is { } ring)
+        {
+            _dragging = true;
+            Turn(ring, point, isShiftHeld ? CoarseTurnStep : 1);
+            PreviewRotation(_target, _lastRotation);
+            update = new MapDragUpdate(_target, _target.Position, started, IsTurn: true);
+            return true;
+        }
+        if (!TryCalculatePosition(point, control, isShiftHeld, out var position))
         {
             return false;
         }
 
-        var started = !_dragging;
         _dragging = true;
         _lastPosition = position;
         PreviewPosition(_target, position);
@@ -121,14 +175,12 @@ public sealed class MapManipulationController
         }
 
         var result = _dragging && _target != null
-            ? new MapPointerCompletion(false, _target, _target.Position, _lastPosition)
+            ? new MapPointerCompletion(
+                false, _target, _target.Position, _lastPosition, _ring == null ? null : _lastRotation)
             : !_movedBeyondThreshold
                 ? new MapPointerCompletion(true, _target, _target?.Position ?? Vector3.Zero, _lastPosition)
                 : default;
-        _pointerPressed = false;
-        _dragging = false;
-        _movedBeyondThreshold = false;
-        _target = null;
+        Release();
         return result;
     }
 
@@ -154,13 +206,28 @@ public sealed class MapManipulationController
     {
         if (_dragging && _target != null)
         {
-            PreviewPosition(_target, _target.Position);
+            if (_ring != null)
+            {
+                PreviewRotation(_target, _target.Rotation);
+            }
+            else
+            {
+                PreviewPosition(_target, _target.Position);
+            }
         }
+        Release();
+    }
 
+    private void Release()
+    {
         _pointerPressed = false;
         _dragging = false;
         _movedBeyondThreshold = false;
+        _handle = MapDragAxis.None;
         _target = null;
+        _ring = null;
+        _turn = 0;
+        TurnedDegrees = 0;
     }
 
     public void PreviewPosition(MapManipulationTarget target, Vector3 position)
@@ -171,6 +238,25 @@ public sealed class MapManipulationController
         }
 
         _sceneHost.ViewportControl.RequestNextFrameRendering();
+    }
+
+    /// <param name="rotation">In radians.</param>
+    public void PreviewRotation(MapManipulationTarget target, Vector3 rotation)
+    {
+        foreach (var model in target.Models)
+        {
+            model.Rotation = rotation;
+        }
+
+        _sceneHost.ViewportControl.RequestNextFrameRendering();
+    }
+
+    private void Turn(GizmoRing ring, Point point, int step)
+    {
+        _turn = ring.GetTurn(_pressPoint, point, _turn);
+        TurnedDegrees = (int)Math.Round(_turn * 180 / Math.PI / step) * step;
+        _lastRotation = EulerRotation.Turn(
+            _target!.Rotation, ring.Direction, MathHelper.DegreesToRadians((float)TurnedDegrees));
     }
 
     public static bool TryCalculatePlaneDrag(
@@ -257,7 +343,7 @@ public sealed class MapManipulationController
             cameraNormal = Vector3.Normalize(cameraNormal);
         }
 
-        var effectiveAxisConstraint = heightOnly ? MapDragAxis.Y : _axisConstraint;
+        var effectiveAxisConstraint = _handle != MapDragAxis.None ? _handle : heightOnly ? MapDragAxis.Y : _axisConstraint;
         var axis = effectiveAxisConstraint switch
         {
             MapDragAxis.X => Vector3.UnitX,
@@ -265,7 +351,7 @@ public sealed class MapManipulationController
             MapDragAxis.Z => Vector3.UnitZ,
             _ => Vector3.Zero
         };
-        if (effectiveAxisConstraint != MapDragAxis.None)
+        if (axis != Vector3.Zero)
         {
             return TryCalculateAxisDrag(
                 _target.Position,
@@ -284,7 +370,12 @@ public sealed class MapManipulationController
             startDirection,
             currentOrigin,
             currentDirection,
-            Vector3.UnitY,
+            effectiveAxisConstraint switch
+            {
+                MapDragAxis.XY => Vector3.UnitZ,
+                MapDragAxis.YZ => Vector3.UnitX,
+                _ => Vector3.UnitY
+            },
             out position);
     }
 
@@ -303,7 +394,8 @@ public sealed class MapManipulationController
         }
 
         var distance = Vector3.Dot(planePoint - rayOrigin, planeNormal) / denominator;
-        if (!float.IsFinite(distance))
+        // Behind the camera is where the pointer leaves the plane, for example above the horizon.
+        if (!float.IsFinite(distance) || distance < 0)
         {
             return false;
         }

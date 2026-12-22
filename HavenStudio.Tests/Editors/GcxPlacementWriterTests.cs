@@ -2,7 +2,6 @@ using System.IO;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Utils;
-using HavenStudio.Windows;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Editors;
@@ -415,7 +414,7 @@ public sealed class GcxPlacementWriterTests
     }
 
     [Fact]
-    public void Scanner_resolves_foreach_model_arguments_without_treating_data_as_stage_models()
+    public void Scanner_resolves_foreach_model_arguments()
     {
         const string decompiled = """
             command foreach \
@@ -438,32 +437,7 @@ public sealed class GcxPlacementWriterTests
                 HavenStudio.Utils.String.HashString("model_b")
             ],
             references.PlacedModels.Select(placement => placement.ModelHash));
-        Assert.Empty(references.StageModelHashes);
         Assert.All(references.PlacedModels, placement => Assert.NotNull(placement.PropertyPositionHash));
-    }
-
-    [Fact]
-    public void Scanner_resolves_only_stage_model_argument_from_stage_foreach_data()
-    {
-        const string decompiled = """
-            command foreach \
-                -argc 2 \
-                -repeat 2 \
-                -data stage_1 stage_model_a stage_2 stage_model_b \
-                -exec proc {
-                    chara NewPutStageModelSet $arg1 \
-                        -model $arg2
-                }
-            """;
-
-        var references = new GcxModelReferenceScanner().ScanDecompiledScripts([decompiled]);
-
-        Assert.True(references.StageModelHashes.SetEquals(
-        [
-            HavenStudio.Utils.String.HashString("stage_model_a"),
-            HavenStudio.Utils.String.HashString("stage_model_b")
-        ]));
-        Assert.Empty(references.PlacedModels);
     }
 
     [Fact]
@@ -525,27 +499,17 @@ public sealed class GcxPlacementWriterTests
         Assert.Contains(references.PlacedModels, placement =>
             placement.ModelHash == HavenStudio.Utils.String.HashString("prop_model") &&
             placement.EffectHash == HavenStudio.Utils.String.HashString("prop_anchor"));
-        Assert.DoesNotContain(HavenStudio.Utils.String.HashString("prop_model"), references.StageModelHashes);
     }
 
     [Fact]
-    public void Add_object_dialog_builds_new_put_object_for_selected_proc_and_world_position()
+    public void A_new_placement_can_be_read_back_and_moved()
     {
-        var viewModel = new InsertCommandDialogViewModel();
-        viewModel.ConfigureNewPutObject(
-            0x123456,
-            new Vector3(10, 20, 30),
-            ["main", "proc1"],
-            "proc1");
-
-        var command = viewModel.BuildCommand();
-        var script = WrapProcedure(command);
+        var script = WrapProcedure(GcxCommandBuilder.BuildPlacement(0x123456, new Vector3(10.4f, 20, 29.6f)));
         var references = new GcxModelReferenceScanner().Scan(
             new Gcx { MainScript = new GcxScript(script) },
             geometry: null,
             isMgs3: false);
 
-        Assert.Equal("proc1", viewModel.SelectedTargetProcedure);
         Assert.True(references.PlacedModels.Count == 1, GcxDecompiler.Decompile(script, "main"));
         var placement = references.PlacedModels[0];
         Assert.Equal(0x123456u, placement.ModelHash);
@@ -554,12 +518,26 @@ public sealed class GcxPlacementWriterTests
     }
 
     [Fact]
+    public void Procedure_header_grows_with_its_size()
+    {
+        Assert.Equal([0x82, 0xAA, 0x00], GcxScriptEditor.UpdateProcSize([0x81, 0xAA, 0x00]));
+        Assert.Equal([0x8D, 0x02, 0xAA, 0x00], GcxScriptEditor.UpdateProcSize([0x8D, 0x01, 0xAA, 0x00]));
+
+        var medium = GcxScriptEditor.UpdateProcSize(CreateProcedureBytes(1 + 13, 0x85))!;
+        Assert.Equal([0x8D, 13], medium[..2]);
+        Assert.Equal(2 + 13, medium.Length);
+
+        var large = GcxScriptEditor.UpdateProcSize(CreateProcedureBytes(2 + 256, 0x8D))!;
+        Assert.Equal([0x8E, 0x00, 0x01], large[..3]);
+        Assert.Equal(3 + 256, large.Length);
+    }
+
+    [Fact]
     public void Procedure_size_update_rejects_silent_size_clamping()
     {
         Assert.Throws<InvalidDataException>(() =>
-            GcxScriptEditor.UpdateProcSize(CreateProcedureBytes(258, 0x8D)));
-        Assert.Throws<InvalidDataException>(() =>
             GcxScriptEditor.UpdateProcSize(CreateProcedureBytes(ushort.MaxValue + 4, 0x8E)));
+        Assert.Null(GcxScriptEditor.UpdateProcSize([0x61, 0x00]));
     }
 
     private static GcxPlacementSite RecordSingleSite(byte[] script)

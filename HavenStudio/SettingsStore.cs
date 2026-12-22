@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using HavenStudio.Services;
+using HavenStudio.Utils;
 using Serilog;
 
 namespace HavenStudio;
@@ -18,6 +22,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
 {
     private static readonly ILogger _log = Log.ForContext<SettingsStore>();
 
+    private const int RecentStageLimit = 8;
+
     private static readonly Lazy<SettingsStore> LazyInstance = new(() => new SettingsStore());
     public static SettingsStore Current => LazyInstance.Value;
 
@@ -25,6 +31,11 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private GameType _selectedGame = GameType.MetalGearSolid4;
     private bool _autoLoadGeomWhenOpeningStage;
     private bool _isLoaded;
+    private Dictionary<GameType, string> _gameDirectories = [];
+    private IReadOnlyList<string> _recentStages = [];
+    private WindowPlacement? _window;
+    private double? _prefabTrayHeight;
+    private bool _isInspectorMinimized;
 
     private SettingsStore()
     {
@@ -85,9 +96,85 @@ public sealed class SettingsStore : INotifyPropertyChanged
             }
 
             _selectedGame = value;
-            OnPropertyChanged();
             UpdateEndianness();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GameDirectory));
             Save();
+        }
+    }
+
+    /// <summary>The folder of the selected game. Every game has its own.</summary>
+    public string? GameDirectory
+    {
+        get => _gameDirectories.GetValueOrDefault(_selectedGame);
+        set
+        {
+            if (GameDirectory == value)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                _gameDirectories.Remove(_selectedGame);
+            }
+            else
+            {
+                _gameDirectories[_selectedGame] = value;
+            }
+            OnPropertyChanged();
+            Save();
+        }
+    }
+
+    /// <summary>Folders of the stages opened last, newest first.</summary>
+    public IReadOnlyList<string> RecentStages => _recentStages;
+
+    public void AddRecentStage(string folder)
+    {
+        _recentStages = _recentStages.Where(other => other != folder).Prepend(folder).Take(RecentStageLimit).ToArray();
+        OnPropertyChanged(nameof(RecentStages));
+        Save();
+    }
+
+    /// <summary>Where the main window was when it was closed.</summary>
+    public WindowPlacement? Window
+    {
+        get => _window;
+        set
+        {
+            if (_window != value)
+            {
+                _window = value;
+                Save();
+            }
+        }
+    }
+
+    /// <summary>The height of the strip of models. Null until the user changes it.</summary>
+    public double? PrefabTrayHeight
+    {
+        get => _prefabTrayHeight;
+        set
+        {
+            if (_prefabTrayHeight != value)
+            {
+                _prefabTrayHeight = value;
+                Save();
+            }
+        }
+    }
+
+    public bool IsInspectorMinimized
+    {
+        get => _isInspectorMinimized;
+        set
+        {
+            if (_isInspectorMinimized != value)
+            {
+                _isInspectorMinimized = value;
+                Save();
+            }
         }
     }
 
@@ -103,7 +190,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
 
         _isLoaded = true;
-        var path = GetSettingsPath();
+        var path = AppPaths.Settings;
         if (!File.Exists(path))
         {
             return;
@@ -118,6 +205,11 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _loadSceneFromGcx = dto.LoadSceneFromGcx;
                 _autoLoadGeomWhenOpeningStage = dto.AutoLoadGeomWhenOpeningStage;
                 _selectedGame = dto.SelectedGame;
+                _gameDirectories = dto.GameDirectories ?? [];
+                _recentStages = dto.RecentStages ?? [];
+                _window = dto.Window;
+                _prefabTrayHeight = dto.PrefabTrayHeight;
+                _isInspectorMinimized = dto.IsInspectorMinimized;
             }
         }
         catch (Exception ex)
@@ -130,13 +222,18 @@ public sealed class SettingsStore : INotifyPropertyChanged
     {
         try
         {
-            var path = GetSettingsPath();
+            var path = AppPaths.Settings;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var dto = new SettingsDto
             {
                 LoadSceneFromGcx = _loadSceneFromGcx,
                 AutoLoadGeomWhenOpeningStage = _autoLoadGeomWhenOpeningStage,
-                SelectedGame = _selectedGame
+                SelectedGame = _selectedGame,
+                GameDirectories = _gameDirectories,
+                RecentStages = _recentStages.ToArray(),
+                Window = _window,
+                PrefabTrayHeight = _prefabTrayHeight,
+                IsInspectorMinimized = _isInspectorMinimized
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
@@ -145,12 +242,6 @@ public sealed class SettingsStore : INotifyPropertyChanged
         {
             _log.Error(ex, "[Settings] Failed to save");
         }
-    }
-
-    private static string GetSettingsPath()
-    {
-        var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(baseDir, "HavenStudio", "settings.json");
     }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
@@ -163,5 +254,10 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public bool LoadSceneFromGcx { get; set; } = true;
         public bool AutoLoadGeomWhenOpeningStage { get; set; }
         public GameType SelectedGame { get; set; } = GameType.MetalGearSolid4;
+        public Dictionary<GameType, string>? GameDirectories { get; set; }
+        public string[]? RecentStages { get; set; }
+        public WindowPlacement? Window { get; set; }
+        public double? PrefabTrayHeight { get; set; }
+        public bool IsInspectorMinimized { get; set; }
     }
 }

@@ -14,6 +14,8 @@ public enum DldPriority
 public class DldFile
 {
     public List<DldTexture> Textures = new List<DldTexture>();
+    /// <summary>Whether an empty entry follows the textures. All compressed files of the game have one.</summary>
+    public bool HasEndEntry;
     public readonly string Name = "";
     public readonly string Filename = "";
 
@@ -59,6 +61,10 @@ public class DldFile
         {
             texture.WriteTo(writer);
         }
+        if (HasEndEntry)
+        {
+            writer.Write(new byte[DldTexture.HeaderSize]);
+        }
 
         writer.Flush();
     }
@@ -81,7 +87,8 @@ public class DldFile
 
             stream.Position = alignedPosition;
             var texture = new DldTexture(reader);
-            if (texture.Type != 0)
+            HasEndEntry = texture.Type == 0;
+            if (!HasEndEntry)
             {
                 Textures.Add(texture);
             }

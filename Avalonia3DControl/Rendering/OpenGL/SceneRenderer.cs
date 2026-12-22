@@ -2,6 +2,7 @@ using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia3DControl.Core;
 using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Core.Lighting;
@@ -15,13 +16,18 @@ namespace Avalonia3DControl.Rendering.OpenGL
     /// <summary>
     /// 场景渲染器，负责管理复杂的场景渲染流程
     /// </summary>
-    public class SceneRenderer
+    public class SceneRenderer : IDisposable
     {
         private readonly ShaderManager _shaderManager;
         private readonly ModelRenderer _modelRenderer;
         private readonly GradientBar? _gradientBar;
         private readonly AxisLabelRenderer _axisLabelRenderer;
+        private readonly StageRenderer _stageRenderer = new();
         private RenderMode _currentRenderMode = RenderMode.Fill;
+        private bool _hasStage;
+
+        /// <summary>The next picture will look different although nothing moves.</summary>
+        public bool IsChanging => _hasStage && _stageRenderer.IsChanging;
 
         public SceneRenderer(ShaderManager shaderManager, ModelRenderer modelRenderer, GradientBar? gradientBar)
         {
@@ -36,7 +42,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
         /// </summary>
         public void RenderScene(Camera camera, List<Model3D> models, List<Light> lights, 
             Vector3 backgroundColor, ShadingMode shadingMode, RenderMode renderMode,
-            Model3D? coordinateAxes = null, MiniAxes? miniAxes = null, BoundingBoxRenderer? boundingBoxRenderer = null, double dpiScale = 1.0)
+            Model3D? coordinateAxes = null, MiniAxes? miniAxes = null, BoundingBoxRenderer? boundingBoxRenderer = null, double dpiScale = 1.0,
+            StageLook? stageLook = null, bool lockExposure = false)
         {
             // 更新动画
             
@@ -58,8 +65,12 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 RenderCoordinateAxes(coordinateAxes, camera, shaderProgram, renderMode);
             }
             
+            // The models of a stage come first, so that everything of the editor lies on them.
+            _hasStage = stageLook != null && _stageRenderer.Draw(camera, models, renderMode, stageLook, lockExposure);
+            GL.UseProgram(shaderProgram);
+
             // 渲染所有模型
-            RenderModels(models, shaderProgram);
+            RenderModels(models.Where(model => !model.IsSky || IsSkyAround(model, camera)).ToList(), shaderProgram);
             
             // 渲染包围盒
             if (boundingBoxRenderer != null && boundingBoxRenderer.Visible)
@@ -141,6 +152,21 @@ namespace Avalonia3DControl.Rendering.OpenGL
             GL.UseProgram(mainShaderProgram);
         }
 
+        /// <summary>As lines, the sky would cover the stage.</summary>
+        private bool IsSkyAround(Model3D sky, Camera camera)
+        {
+            var (min, max) = sky.GetBoundingBox();
+            return (sky.RenderModeOverride ?? _currentRenderMode) == RenderMode.Fill &&
+                IsUnderSky(min, max, camera.Position);
+        }
+
+        /// <summary>
+        /// From outside, the sky would cover the stage. Some skies are domes that start above the ground, so a camera
+        /// below the lowest point of the sky still sees it.
+        /// </summary>
+        internal static bool IsUnderSky(Vector3 min, Vector3 max, Vector3 camera) =>
+            camera.X > min.X && camera.X < max.X && camera.Z > min.Z && camera.Z < max.Z && camera.Y < max.Y;
+
         /// <summary>
         /// 渲染所有模型
         /// </summary>
@@ -156,7 +182,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
         {
             foreach (var model in models)
             {
-                if (model.Visible && ModelRenderer.IsTransparent(model) == transparent)
+                if (model.Visible && ModelRenderer.IsTransparent(model) == transparent &&
+                    !(_hasStage && StageRenderer.CanDraw(model, _currentRenderMode)))
                 {
                     // 如果顶点需要更新，更新顶点缓冲区
                     if (model.VerticesNeedUpdate)
@@ -345,5 +372,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 GL.UniformMatrix4(location, false, ref matrix);
             }
         }
+
+        public void Dispose() => _stageRenderer.Dispose();
     }
 }

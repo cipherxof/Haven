@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using HavenStudio.Formats.Geo;
+using HavenStudio.Utils;
 
 namespace HavenStudio.Editors;
 
@@ -12,7 +13,6 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
     private readonly Action _onChanged;
     private readonly Action<CollisionEffectViewModel> _onEffectChanged;
     private bool _isVisible;
-    private bool _renderAsFlag;
     private string _nameText;
     private string _indexText;
     private float _x;
@@ -22,27 +22,12 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
     private float _rotationX;
     private float _rotationY;
     private float _rotationZ;
-    private bool _isExpanded;
 
     public GeoEffect Effect { get; }
     public ObservableCollection<CollisionEffectViewModel> Children { get; } = new();
     public ObservableCollection<CollisionEffectViewModel> VisibleChildren { get; } = new();
     public CollisionEffectViewModel? Parent { get; set; }
     public string DisplayName => BuildDisplayName();
-    public bool IsExpanded
-    {
-        get => _isExpanded;
-        set
-        {
-            if (_isExpanded == value)
-            {
-                return;
-            }
-
-            _isExpanded = value;
-            OnPropertyChanged();
-        }
-    }
 
     public bool IsVisible
     {
@@ -59,22 +44,6 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
             {
                 child.IsVisible = value;
             }
-            _onEffectChanged(this);
-            OnPropertyChanged();
-        }
-    }
-
-    public bool RenderAsFlag
-    {
-        get => _renderAsFlag;
-        set
-        {
-            if (_renderAsFlag == value)
-            {
-                return;
-            }
-
-            _renderAsFlag = value;
             _onEffectChanged(this);
             OnPropertyChanged();
         }
@@ -201,6 +170,28 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(Z));
     }
 
+    /// <summary>Whether the record of the marker has no room for the rotation that it has now.</summary>
+    public bool NeedsRotationSlot =>
+        (_rotationX, _rotationY, _rotationZ) != (0, 0, 0) &&
+        GeoEffectLayout.WithRotationSlot(Effect.Index) != Effect.Index;
+
+    /// <param name="index">Describes which values the record has and where they are.</param>
+    public void SetIndex(int index)
+    {
+        Effect.Index = index;
+        _indexText = FormatHex((ulong)index);
+        OnPropertyChanged(nameof(IndexText));
+        OnPropertyChanged(nameof(DisplayName));
+    }
+
+    /// <param name="x">In radians, like the others.</param>
+    public void SetRotation(float x, float y, float z)
+    {
+        SetRotation(ref _rotationX, x, axis: 0);
+        SetRotation(ref _rotationY, y, axis: 1);
+        SetRotation(ref _rotationZ, z, axis: 2);
+    }
+
     public float W
     {
         get => _w;
@@ -219,6 +210,7 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>In radians, like the others. <see cref="DegreesX"/> is for people.</summary>
     public float RotationX
     {
         get => _rotationX;
@@ -237,13 +229,39 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
         set => SetRotation(ref _rotationZ, value, axis: 2);
     }
 
+    public float DegreesX
+    {
+        get => Angle.ToDegrees(_rotationX);
+        set => SetDegrees(value, DegreesX, radians => RotationX = radians);
+    }
+
+    public float DegreesY
+    {
+        get => Angle.ToDegrees(_rotationY);
+        set => SetDegrees(value, DegreesY, radians => RotationY = radians);
+    }
+
+    public float DegreesZ
+    {
+        get => Angle.ToDegrees(_rotationZ);
+        set => SetDegrees(value, DegreesZ, radians => RotationZ = radians);
+    }
+
+    /// <summary>Leaving a field writes its rounded text back, which must not change the exact angle.</summary>
+    private static void SetDegrees(float value, float shown, Action<float> set)
+    {
+        if (value != shown)
+        {
+            set(Angle.ToRadians(value));
+        }
+    }
+
     public CollisionEffectViewModel(GeoEffect effect, Action onChanged, Action<CollisionEffectViewModel> onEffectChanged)
     {
         Effect = effect;
         _onChanged = onChanged;
         _onEffectChanged = onEffectChanged;
         _isVisible = true;
-        _renderAsFlag = false;
         _nameText = FormatHex((ulong)effect.Name);
         _indexText = FormatHex((ulong)effect.Index);
         _x = effect.X;
@@ -277,6 +295,12 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
             0 => nameof(RotationX),
             1 => nameof(RotationY),
             _ => nameof(RotationZ)
+        });
+        OnPropertyChanged(axis switch
+        {
+            0 => nameof(DegreesX),
+            1 => nameof(DegreesY),
+            _ => nameof(DegreesZ)
         });
     }
 

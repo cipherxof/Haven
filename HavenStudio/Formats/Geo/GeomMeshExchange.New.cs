@@ -16,18 +16,26 @@ public sealed record GeomMeshNewImportSummary(
     int Triangles,
     int Materials,
     int RadixCells,
-    float CellSize,
+    Vector3 CellSize,
     IReadOnlyList<string> Warnings);
 
+/// <summary>
+/// Compiles the static collision of a stage from a glTF. A material of the glTF names what a surface does and what it
+/// is made of, see <see cref="GeoSurface.Parse"/>.
+/// </summary>
 public static partial class GeomMeshExchange
 {
-    private const int NewGeomArenaLimit = 0x3C00;
-    private const float DefaultNewGeomCellSize = 100f;
+    /// <summary>The cell size of most stages of the game: 7 by 7 metres, 10 metres high.</summary>
+    public static readonly Vector3 DefaultCellSize = new(7000f, 10000f, 7000f);
+
+    private const int MaximumCells = 1_000_000;
+    private const int BlockTypes = 8;
+    private const int StaticBlockType = 1;
 
     public static GeomMeshNewImportSummary ImportAsNew(
         string gltfPath,
         Stream destination,
-        float cellSize = DefaultNewGeomCellSize,
+        Vector3? cellSize = null,
         Endianness endianness = Endianness.Big)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gltfPath);
@@ -44,88 +52,135 @@ public static partial class GeomMeshExchange
     public static GeomMeshNewImportSummary ImportAsNew(
         Stream gltf,
         Stream destination,
-        float cellSize = DefaultNewGeomCellSize,
+        Vector3? cellSize = null,
         string? baseDirectory = null,
         Endianness endianness = Endianness.Big)
     {
-        ArgumentNullException.ThrowIfNull(gltf);
         ArgumentNullException.ThrowIfNull(destination);
-        if (!gltf.CanRead)
-        {
-            throw new ArgumentException("glTF import requires a readable stream.", nameof(gltf));
-        }
         if (!destination.CanWrite || !destination.CanSeek)
         {
             throw new ArgumentException(
                 "New GEOM output requires a writable, seekable stream.",
                 nameof(destination));
         }
-        if (!(cellSize > 0) || !float.IsFinite(cellSize))
-        {
-            throw new ArgumentOutOfRangeException(nameof(cellSize), "GEOM cell size must be finite and positive.");
-        }
 
-        var warnings = new List<string>();
-        using var reader = new GltfReader(gltf, baseDirectory);
-        var triangles = ReadAuthoredTriangles(reader, warnings);
-        if (triangles.Count == 0)
-        {
-            throw new InvalidDataException(
-                "The glTF has no triangle meshes using attr_0xNNNN collision materials.");
-        }
-
-        var bounds = CalculateBounds(triangles);
-        var grid = BuildGrid(bounds, cellSize);
-        var drafts = BuildBlockDrafts(triangles, grid, warnings);
         using var template = new MemoryStream(BuildEmptyGeomTemplate(endianness), writable: false);
         var geometry = new GeomFile(template, endianness);
         try
         {
-            PopulateNewGeometry(geometry, drafts, grid, warnings);
-            using var compiled = new MemoryStream();
-            geometry.Save(compiled, endianness);
-            var compiledBytes = compiled.ToArray();
-            using (var validationStream = new MemoryStream(compiledBytes, writable: false))
-            {
-                var validationGeometry = new GeomFile(validationStream, endianness);
-                try
-                {
-                    var validation = GeoStructureValidator.Validate(validationGeometry);
-                    if (!validation.IsValid)
-                    {
-                        throw new InvalidDataException(
-                            "The generated GEOM did not pass structural validation:\n" +
-                            string.Join("\n", validation.Issues.Take(10)));
-                    }
-                }
-                finally
-                {
-                    validationGeometry.CloseStream();
-                }
-            }
+            var summary = ReplaceCollision(geometry, gltf, cellSize, baseDirectory);
+            var compiledBytes = SaveValidated(geometry, endianness);
 
             destination.SetLength(0);
             destination.Position = 0;
             destination.Write(compiledBytes);
             destination.Position = 0;
+            return summary;
         }
         finally
         {
             geometry.CloseStream();
         }
+    }
+
+    /// <summary>
+    /// Replaces the static collision of a GEOM, moves its markers to the empties of the glTF and returns the bytes of
+    /// the new file. See <see cref="PlaceMarkers"/>.
+    /// </summary>
+    public static (GeomMeshNewImportSummary Summary, int Markers, byte[] Compiled) BuildMap(
+        GeomFile geometry,
+        string gltfPath,
+        Endianness endianness)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gltfPath);
+        var fullPath = Path.GetFullPath(gltfPath);
+        var directory = Path.GetDirectoryName(fullPath);
+        using var gltf = File.OpenRead(fullPath);
+        var summary = ReplaceCollision(geometry, gltf, baseDirectory: directory);
+        gltf.Position = 0;
+        var (markers, warnings) = PlaceMarkers(geometry, gltf, directory);
+        summary = summary with { Warnings = [.. summary.Warnings, .. warnings] };
+        return (summary, markers, SaveValidated(geometry, endianness));
+    }
+
+    private static byte[] SaveValidated(GeomFile geometry, Endianness endianness)
+    {
+        using var compiled = new MemoryStream();
+        geometry.Save(compiled, endianness);
+        var bytes = compiled.ToArray();
+        using var stream = new MemoryStream(bytes, writable: false);
+        var saved = new GeomFile(stream, endianness);
+        try
+        {
+            var validation = GeoStructureValidator.Validate(saved);
+            if (!validation.IsValid)
+            {
+                throw new InvalidDataException(
+                    "The generated GEOM did not pass structural validation:\n" +
+                    string.Join("\n", validation.Issues.Take(10)));
+            }
+        }
+        finally
+        {
+            saved.CloseStream();
+        }
+        return bytes;
+    }
+
+    /// <summary>
+    /// Compiles a glTF into the static collision of a GEOM, in place of what it had. Its markers, object meshes and
+    /// routes stay.
+    /// </summary>
+    /// <remarks>
+    /// The new collision is one group. The game asks the volumes of the stage (stage.vlm) for the group of a position,
+    /// so a stage that had several groups also needs volumes without them.
+    /// </remarks>
+    public static GeomMeshNewImportSummary ReplaceCollision(
+        GeomFile geometry,
+        Stream gltf,
+        Vector3? cellSize = null,
+        string? baseDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentNullException.ThrowIfNull(gltf);
+        if (!gltf.CanRead)
+        {
+            throw new ArgumentException("glTF import requires a readable stream.", nameof(gltf));
+        }
+        var cell = cellSize ?? DefaultCellSize;
+        if (!(cell.X > 0 && cell.Y > 0 && cell.Z > 0) ||
+            !float.IsFinite(cell.X) || !float.IsFinite(cell.Y) || !float.IsFinite(cell.Z))
+        {
+            throw new ArgumentOutOfRangeException(nameof(cellSize), "GEOM cell sizes must be finite and positive.");
+        }
+
+        var warnings = new List<string>();
+        using var reader = new GltfReader(gltf, baseDirectory);
+        var surfaces = new SurfaceLists();
+        var polygons = ReadAuthoredPolygons(reader, surfaces, warnings);
+        if (polygons.Count == 0)
+        {
+            throw new InvalidDataException(
+                "The glTF has no triangle meshes using attr_0xNNNN collision materials.");
+        }
+
+        var grid = BuildGrid(polygons, cell);
+        var blocks = BuildCellBlocks(polygons, grid);
+        ReplaceGroups(geometry, blocks, surfaces, grid);
 
         return new GeomMeshNewImportSummary(
-            drafts.Count,
-            drafts.Sum(draft => draft.Vertices.Count),
-            triangles.Count,
-            triangles.Select(triangle => triangle.Attribute).Distinct().Count(),
+            blocks.Count,
+            blocks.Sum(block => block.Header.Data.Length - block.Header.VertexStart),
+            polygons.Sum(polygon => polygon.Corners.Length - 2),
+            polygons.Select(polygon => (polygon.Attribute, polygon.Surface)).Distinct().Count(),
             checked(grid.MaxX * grid.MaxY * grid.MaxZ),
-            cellSize,
+            cell,
             warnings.ToArray());
     }
 
-    private static List<AuthoredTriangle> ReadAuthoredTriangles(
+    private static List<AuthoredPolygon> ReadAuthoredPolygons(
         GltfReader reader,
+        SurfaceLists surfaces,
         ICollection<string> warnings)
     {
         var root = reader.Root;
@@ -145,7 +200,7 @@ public static partial class GeomMeshExchange
             .Select(index => index.GetInt32())
             .ToHashSet();
         var roots = GetSceneRoots(root, nodes, childNodes);
-        var result = new List<AuthoredTriangle>();
+        var result = new List<AuthoredPolygon>();
         var ignoredMaterials = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var zeroAreaTriangles = 0;
         var stack = new HashSet<int>();
@@ -185,6 +240,10 @@ public static partial class GeomMeshExchange
                 {
                     throw new InvalidDataException($"glTF mesh {meshIndex} has no primitives array.");
                 }
+                var name = Utils.String.HashString(
+                    node.TryGetProperty("name", out var nameProperty) && nameProperty.GetString() is { Length: > 0 } text
+                        ? text
+                        : $"mesh_{meshIndex}");
 
                 foreach (var primitive in primitives.EnumerateArray())
                 {
@@ -228,18 +287,12 @@ public static partial class GeomMeshExchange
                         throw new InvalidDataException("A collision mesh contains an out-of-range triangle index.");
                     }
 
-                    for (var offset = 0; offset < indices.Length; offset += 3)
-                    {
-                        var a = positions[indices[offset]];
-                        var b = positions[indices[offset + 1]];
-                        var c = positions[indices[offset + 2]];
-                        if (Vector3.Cross(b - a, c - a).LengthSquared <= 1e-10f)
-                        {
-                            zeroAreaTriangles++;
-                            continue;
-                        }
-                        result.Add(new AuthoredTriangle(a, b, c, attribute));
-                    }
+                    var surface = surfaces.Add(GeoSurface.Parse(materialName));
+                    var corners = GetSolidTriangles(indices, positions);
+                    zeroAreaTriangles += (indices.Length - corners.Count) / 3;
+                    result.AddRange(PairTriangles(corners, positions)
+                        .Select(polygon => new AuthoredPolygon(
+                            polygon.Select(corner => positions[corner]).ToArray(), attribute, surface, name)));
                 }
             }
 
@@ -308,7 +361,7 @@ public static partial class GeomMeshExchange
             return false;
         }
         var digits = materialName.AsSpan(prefix.Length);
-        var suffix = digits.IndexOf('.');
+        var suffix = digits.IndexOfAny('.', ' ');
         if (suffix >= 0)
         {
             digits = digits[..suffix];
@@ -317,214 +370,105 @@ public static partial class GeomMeshExchange
             ulong.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out attribute);
     }
 
-    private static Bounds3 CalculateBounds(IReadOnlyList<AuthoredTriangle> triangles)
+    private static NewGeomGrid BuildGrid(IReadOnlyList<AuthoredPolygon> polygons, Vector3 cellSize)
     {
-        var minimum = new Vector3(float.MaxValue);
-        var maximum = new Vector3(float.MinValue);
-        foreach (var triangle in triangles)
-        {
-            minimum = Vector3.ComponentMin(minimum, triangle.A);
-            minimum = Vector3.ComponentMin(minimum, triangle.B);
-            minimum = Vector3.ComponentMin(minimum, triangle.C);
-            maximum = Vector3.ComponentMax(maximum, triangle.A);
-            maximum = Vector3.ComponentMax(maximum, triangle.B);
-            maximum = Vector3.ComponentMax(maximum, triangle.C);
-        }
-        return new Bounds3(minimum, maximum);
-    }
-
-    private static NewGeomGrid BuildGrid(Bounds3 bounds, float cellSize)
-    {
-        var basePosition = new Vector3(
-            MathF.Floor(bounds.Minimum.X / cellSize) * cellSize,
-            MathF.Floor(bounds.Minimum.Y / cellSize) * cellSize,
-            MathF.Floor(bounds.Minimum.Z / cellSize) * cellSize);
-        var maxX = checked((int)MathF.Floor((bounds.Maximum.X - basePosition.X) / cellSize) + 1);
-        var maxY = checked((int)MathF.Floor((bounds.Maximum.Y - basePosition.Y) / cellSize) + 1);
-        var maxZ = checked((int)MathF.Floor((bounds.Maximum.Z - basePosition.Z) / cellSize) + 1);
-        var cells = checked((long)maxX * maxY * maxZ);
-        if (cells > 16_000_000)
+        var minimum = polygons.Select(polygon => polygon.Minimum).Aggregate(Vector3.ComponentMin);
+        var maximum = polygons.Select(polygon => polygon.Maximum).Aggregate(Vector3.ComponentMax);
+        var cells = (maximum - minimum) / cellSize;
+        var count = (Math.Floor((double)cells.X) + 1) * (Math.Floor((double)cells.Y) + 1) * (Math.Floor((double)cells.Z) + 1);
+        if (!(count <= MaximumCells))
         {
             throw new InvalidDataException(
-                $"The authored mesh needs {cells:N0} radix cells at size {cellSize}; choose a larger cell size.");
+                $"The authored mesh needs {count:N0} radix cells; choose a larger cell size.");
         }
-        return new NewGeomGrid(basePosition, cellSize, maxX, maxY, maxZ);
+        return new NewGeomGrid(
+            minimum,
+            cellSize,
+            (int)MathF.Floor(cells.X) + 1,
+            (int)MathF.Floor(cells.Y) + 1,
+            (int)MathF.Floor(cells.Z) + 1);
     }
 
-    private static List<NewBlockDraft> BuildBlockDrafts(
-        IReadOnlyList<AuthoredTriangle> triangles,
-        NewGeomGrid grid,
-        ICollection<string> warnings)
+    /// <summary>
+    /// The game only looks at the cells around what it tests, so a polygon is stored in every cell it reaches into.
+    /// </summary>
+    private static List<CompiledBlock> BuildCellBlocks(
+        IReadOnlyList<AuthoredPolygon> polygons,
+        NewGeomGrid grid)
     {
-        var result = new List<NewBlockDraft>();
-        foreach (var cellGroup in triangles
-            .GroupBy(triangle => grid.GetCell((triangle.A + triangle.B + triangle.C) / 3f))
-            .OrderBy(group => group.Key.Y)
-            .ThenBy(group => group.Key.Z)
-            .ThenBy(group => group.Key.X))
+        var cells = new SortedDictionary<(int Y, int Z, int X), List<AuthoredPolygon>>();
+        foreach (var polygon in polygons)
         {
-            NewBlockDraft? draft = null;
-            foreach (var triangle in cellGroup.OrderBy(item => item.Attribute))
+            var first = grid.GetCell(polygon.Minimum);
+            var last = grid.GetCell(polygon.Maximum);
+            for (var y = first.Y; y <= last.Y; y++)
             {
-                if (draft == null || !draft.TryAdd(triangle))
+                for (var z = first.Z; z <= last.Z; z++)
                 {
-                    draft = new NewBlockDraft(cellGroup.Key);
-                    if (!draft.TryAdd(triangle))
+                    for (var x = first.X; x <= last.X; x++)
                     {
-                        throw new InvalidDataException("A collision triangle cannot fit in an empty GEOM block.");
+                        if (!cells.TryGetValue((y, z, x), out var list))
+                        {
+                            cells.Add((y, z, x), list = []);
+                        }
+                        list.Add(polygon);
                     }
-                    result.Add(draft);
                 }
             }
         }
-        if (result.GroupBy(block => block.Cell).Any(group => group.Count() > 1))
+
+        var result = new List<CompiledBlock>();
+        foreach (var ((y, z, x), content) in cells)
         {
-            warnings.Add("Some radix cells required multiple GEOM blocks to stay within arena limits.");
+            result.AddRange(DraftBlocks(content).Select(draft => draft.Compile(grid.GetCellBase((x, y, z)))));
         }
         return result;
     }
 
-    private static void PopulateNewGeometry(
+    private static void ReplaceGroups(
         GeomFile geometry,
-        IReadOnlyList<NewBlockDraft> drafts,
-        NewGeomGrid grid,
-        ICollection<string> warnings)
+        IReadOnlyList<CompiledBlock> blocks,
+        SurfaceLists surfaces,
+        NewGeomGrid grid)
     {
-        var group = geometry.GeomGroups.Single();
-        group.BaseX = grid.Base.X;
-        group.BaseY = grid.Base.Y;
-        group.BaseZ = grid.Base.Z;
-        group.DivX = grid.CellSize;
-        group.DivY = grid.CellSize;
-        group.DivZ = grid.CellSize;
-        group.DivW = 1f;
-        group.MaxX = grid.MaxX;
-        group.MaxY = grid.MaxY;
-        group.MaxZ = grid.MaxZ;
-        group.TypesCount = 1;
-        group.RadixSize = 0x10;
-        group.MaterialOffset = 0;
-
-        geometry.GeomBlocks.Clear();
-        geometry.GeomGroupBlocks[group].Clear();
-        geometry.BlockFaceData.Clear();
-        geometry.BlockVertexData.Clear();
-        var polygonWarnings = new List<string>();
-        for (var blockIndex = 0; blockIndex < drafts.Count; blockIndex++)
+        geometry.RemoveGroups();
+        var group = new GeoGroup
         {
-            var draft = drafts[blockIndex];
-            var block = BuildBlock(draft, grid, blockIndex, polygonWarnings, out var faces, out var header);
-            geometry.GeomBlocks.Add(block);
-            geometry.GeomGroupBlocks[group].Add(block);
-            geometry.BlockFaceData.Add(block, faces);
-            geometry.BlockVertexData.Add(block, header);
-        }
-        if (polygonWarnings.Count != 0)
-        {
-            warnings.Add(
-                $"{polygonWarnings.Count} collision material groups contained unpaired triangles; " +
-                "those triangles were encoded as degenerate GEOM quads.");
-        }
-
-        var radixCount = checked(grid.MaxX * grid.MaxY * grid.MaxZ);
-        geometry.GroupRadixData[group] = Enumerable.Range(0, radixCount)
-            .Select(_ => new GeoRadix(0x7FFF, [0xFF], new byte[13]))
-            .ToList();
-        GeoRadixBuilder.Rebuild(geometry, group);
-    }
-
-    private static GeoBlock BuildBlock(
-        NewBlockDraft draft,
-        NewGeomGrid grid,
-        int blockIndex,
-        ICollection<string> warnings,
-        out List<Geom> faces,
-        out GeoVertexHeader header)
-    {
-        var blockBase = grid.GetCellBase(draft.Cell);
-        var data = new Vector4[draft.Vertices.Count + 2];
-        data[0] = new Vector4(blockBase, 1f);
-        data[1] = new Vector4(0f, 1f, 0f, 0f);
-        for (var index = 0; index < draft.Vertices.Count; index++)
-        {
-            data[index + 2] = new Vector4(draft.Vertices[index] - blockBase, 0f);
-        }
-        header = new GeoVertexHeader(data);
-
-        faces = [];
-        foreach (var attributeGroup in draft.Triangles
-            .GroupBy(triangle => triangle.Attribute)
-            .OrderBy(group => group.Key))
-        {
-            var indices = attributeGroup
-                .SelectMany(triangle => new[] { triangle.A, triangle.B, triangle.C })
-                .ToArray();
-            var polygons = BuildPolygons(
-                $"cell_{draft.Cell.X}_{draft.Cell.Y}_{draft.Cell.Z}/attr_0x{attributeGroup.Key:X}",
-                indices,
-                draft.Vertices,
-                [],
-                warnings);
-            for (var offset = 0; offset < polygons.Count; offset += byte.MaxValue)
-            {
-                var chunk = polygons.Skip(offset).Take(byte.MaxValue).ToArray();
-                var face = new Geom
-                {
-                    Length = checked((byte)chunk.Length),
-                    Type = 0,
-                    Field002 = 0,
-                    Field003 = 2,
-                    Name = 0,
-                    Field014 = 0,
-                    Attribute = attributeGroup.Key,
-                    Poly = chunk,
-                    Data = (chunk.Length & 1) != 0 ? new byte[8] : []
-                };
-                face.Flag = (uint)(face.Length << 24 | face.Type << 16 | face.Field002 << 8 | face.Field003);
-                faces.Add(face);
-            }
-        }
-
-        if (faces.Count > byte.MaxValue)
-        {
-            throw new InvalidDataException($"Generated block {blockIndex} exceeds the 255-record GEOM limit.");
-        }
-        var block = new GeoBlock
-        {
+            BaseX = grid.Base.X,
+            BaseY = grid.Base.Y,
+            BaseZ = grid.Base.Z,
+            DivX = grid.CellSize.X,
+            DivY = grid.CellSize.Y,
+            DivZ = grid.CellSize.Z,
+            DivW = 1f,
+            MaxX = grid.MaxX,
+            MaxY = grid.MaxY,
+            MaxZ = grid.MaxZ,
             Flag = 1,
-            GeomCount = checked((byte)faces.Count),
-            Free = ushort.MaxValue,
-            Head = faces.Count == 0 ? ushort.MaxValue : (ushort)0,
-            Pad = 0,
-            FaceOffset = checked(blockIndex * 2 + 1),
-            VertexOffset = checked(blockIndex * 2 + 2),
-            MaterialOffset = 0,
-            Attribute = faces.Aggregate(0UL, (value, face) => value | face.Attribute)
+            TypesCount = BlockTypes,
+            RadixSize = sizeof(short) + BlockTypes,
+            // Saving puts the real offset here. Zero would mean that the group has no materials.
+            MaterialOffset = 1
         };
-
-        var byteOffset = 0;
-        for (var index = 0; index < faces.Count; index++)
+        geometry.GeomGroups.Add(group);
+        geometry.GroupMaterialData.Add(group, surfaces.ToHeader());
+        geometry.GeomGroupBlocks.Add(group, blocks.Select(block => block.Block).ToList());
+        geometry.GeomBlocks.InsertRange(0, geometry.GeomGroupBlocks[group]);
+        for (var index = 0; index < blocks.Count; index++)
         {
-            var face = faces[index];
-            face.Offset = checked(block.FaceOffset + byteOffset);
-            var units = GeoBlockArenaLayout.GetSerializedSize(face) / 0x10;
-            face.Next = index == faces.Count - 1 ? 0 : units;
-            face.Prev = index == 0
-                ? 0
-                : -(GeoBlockArenaLayout.GetSerializedSize(faces[index - 1]) / 0x10);
-            face.Child = 0;
-            byteOffset = checked(byteOffset + GeoBlockArenaLayout.GetSerializedSize(face));
+            // Saving tells blocks apart by their offsets, so these only have to differ.
+            var block = blocks[index].Block;
+            block.FaceOffset = checked(index * 2 + 1);
+            block.VertexOffset = checked(index * 2 + 2);
+            foreach (var record in blocks[index].Records)
+            {
+                record.Offset += block.FaceOffset;
+            }
+            geometry.BlockFaceData.Add(block, blocks[index].Records);
+            geometry.BlockVertexData.Add(block, blocks[index].Header);
         }
-        block.Tail = faces.Count == 0
-            ? ushort.MaxValue
-            : checked((ushort)((faces[^1].Offset - block.FaceOffset) / 0x10));
-        block.Size = checked((ushort)GeoBlockArenaLayout.CalculateHighWater(faces, header));
-        if (block.Size > NewGeomArenaLimit)
-        {
-            throw new InvalidDataException(
-                $"Generated block {blockIndex} needs a 0x{block.Size:X} arena, above 0x{NewGeomArenaLimit:X}.");
-        }
-        return block;
+        geometry.GroupRadixData.Add(group, []);
+        GeoRadixBuilder.Rebuild(geometry, group);
     }
 
     private static Transform4 ReadNodeTransform(JsonElement node)
@@ -619,84 +563,20 @@ public static partial class GeomMeshExchange
         }
     }
 
-    private sealed class NewBlockDraft((int X, int Y, int Z) cell)
-    {
-        private readonly Dictionary<Vector3, int> _vertexLookup = [];
-
-        public (int X, int Y, int Z) Cell { get; } = cell;
-        public List<Vector3> Vertices { get; } = [];
-        public List<LocalTriangle> Triangles { get; } = [];
-
-        public bool TryAdd(AuthoredTriangle triangle)
-        {
-            var newVertices = new[] { triangle.A, triangle.B, triangle.C }
-                .Where(position => !_vertexLookup.ContainsKey(position))
-                .Distinct()
-                .ToArray();
-            var nextVertexCount = Vertices.Count + newVertices.Length;
-            var counts = Triangles.GroupBy(item => item.Attribute)
-                .ToDictionary(group => group.Key, group => group.Count());
-            counts[triangle.Attribute] = counts.GetValueOrDefault(triangle.Attribute) + 1;
-            var faceBytes = counts.Sum(pair => EstimateFaceBytes(pair.Value));
-            var recordCount = counts.Sum(pair => (pair.Value + byte.MaxValue - 1) / byte.MaxValue);
-            var highWater = checked(faceBytes + 0x10 + (nextVertexCount + 2) * 0x10);
-            if (nextVertexCount > 1024 || recordCount > byte.MaxValue || highWater > NewGeomArenaLimit)
-            {
-                return false;
-            }
-
-            Triangles.Add(new LocalTriangle(
-                AddVertex(triangle.A),
-                AddVertex(triangle.B),
-                AddVertex(triangle.C),
-                triangle.Attribute));
-            return true;
-        }
-
-        private int AddVertex(Vector3 position)
-        {
-            if (_vertexLookup.TryGetValue(position, out var index))
-            {
-                return index;
-            }
-            index = Vertices.Count;
-            Vertices.Add(position);
-            _vertexLookup.Add(position, index);
-            return index;
-        }
-
-        private static int EstimateFaceBytes(int triangleCount)
-        {
-            var total = 0;
-            while (triangleCount != 0)
-            {
-                var count = Math.Min(byte.MaxValue, triangleCount);
-                total = checked(total + 0x20 + count * 8 + ((count & 1) != 0 ? 8 : 0));
-                triangleCount -= count;
-            }
-            return total;
-        }
-    }
-
-    private readonly record struct AuthoredTriangle(Vector3 A, Vector3 B, Vector3 C, ulong Attribute);
-    private readonly record struct LocalTriangle(int A, int B, int C, ulong Attribute);
-    private readonly record struct Bounds3(Vector3 Minimum, Vector3 Maximum);
     private readonly record struct NewGeomGrid(
         Vector3 Base,
-        float CellSize,
+        Vector3 CellSize,
         int MaxX,
         int MaxY,
         int MaxZ)
     {
         public (int X, int Y, int Z) GetCell(Vector3 position) => (
-            Math.Clamp((int)MathF.Floor((position.X - Base.X) / CellSize), 0, MaxX - 1),
-            Math.Clamp((int)MathF.Floor((position.Y - Base.Y) / CellSize), 0, MaxY - 1),
-            Math.Clamp((int)MathF.Floor((position.Z - Base.Z) / CellSize), 0, MaxZ - 1));
+            Math.Clamp((int)MathF.Floor((position.X - Base.X) / CellSize.X), 0, MaxX - 1),
+            Math.Clamp((int)MathF.Floor((position.Y - Base.Y) / CellSize.Y), 0, MaxY - 1),
+            Math.Clamp((int)MathF.Floor((position.Z - Base.Z) / CellSize.Z), 0, MaxZ - 1));
 
-        public Vector3 GetCellBase((int X, int Y, int Z) cell) => new(
-            Base.X + cell.X * CellSize,
-            Base.Y + cell.Y * CellSize,
-            Base.Z + cell.Z * CellSize);
+        public Vector3 GetCellBase((int X, int Y, int Z) cell) =>
+            Base + new Vector3(cell.X, cell.Y, cell.Z) * CellSize;
     }
 
     private readonly record struct Transform4(float[] Values)

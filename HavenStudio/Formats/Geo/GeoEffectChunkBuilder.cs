@@ -107,7 +107,8 @@ public sealed class GeoEffectChunkLayout
         {
             length = Math.Max(length, checked(scaleSlot * 8 + 0x10));
         }
-        return checked((length + 7) & ~7);
+        // The records of the game are aligned to 16 bytes.
+        return checked((length + 15) & ~15);
     }
 
     private void WriteInt32(Span<byte> destination, int value)

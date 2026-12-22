@@ -4,24 +4,24 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="480"
         x:Class="HavenStudio.Windows.TextEditorWindow"
-        Width="720"
-        Height="480"
-        MinWidth="480"
-        MinHeight="320"
+        Width="835"
+        Height="557"
+        MinWidth="557"
+        MinHeight="371"
         Title="Text Editor"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource PanelBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
     <Grid RowDefinitions="Auto,*">
-        <Border Background="{DynamicResource AccentSoftBrush}"
-                BorderBrush="{DynamicResource PanelBorderBrush}"
+        <Border BorderBrush="{DynamicResource PanelBorderBrush}"
                 BorderThickness="0,0,0,1"
-                Padding="12,8">
+                Padding="14,9">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Left"
                            Text="Text Editor"
                            FontWeight="SemiBold"/>
                 <Button DockPanel.Dock="Right"
+                        Classes="primary"
                         Content="Save"
                         Click="OnSave"/>
             </DockPanel>
@@ -31,8 +31,8 @@
                  x:Name="EditorTextBox"
                  AcceptsReturn="True"
                  TextWrapping="NoWrap"
-                 FontFamily="DejaVu Sans Mono, Consolas, monospace"
-                 FontSize="14"
+                 FontFamily="{DynamicResource MonoFont}"
+                 FontSize="15"
                  Background="{DynamicResource PanelBackgroundBrush}"
                  BorderThickness="0">
             <TextBox.Styles>

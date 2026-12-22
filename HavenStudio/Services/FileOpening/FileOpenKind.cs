@@ -8,5 +8,7 @@ public enum FileOpenKind
     Dds,
     Mdn,
     Lit,
+    Zon,
+    Nv2,
     Text
 }

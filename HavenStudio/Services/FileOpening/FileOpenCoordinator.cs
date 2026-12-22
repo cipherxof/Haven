@@ -22,6 +22,8 @@ public sealed class FileOpenCoordinator
             [".mdn"] = FileOpenKind.Mdn,
             [".lt2"] = FileOpenKind.Lit,
             [".lt3"] = FileOpenKind.Lit,
+            [".zon"] = FileOpenKind.Zon,
+            [".nv2"] = FileOpenKind.Nv2,
             [".txt"] = FileOpenKind.Text,
             [".cnf"] = FileOpenKind.Text,
             [".nni"] = FileOpenKind.Text

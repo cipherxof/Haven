@@ -131,7 +131,8 @@ namespace Avalonia3DControl.Core.Cameras
         {
             // Set looking straight down
             _pitch = -PITCH_LIMIT;
-            _yaw = 0f;
+            // The same side is up as on the maps of the game.
+            _yaw = MathHelper.Pi;
 
             // Compute scene bounds and position camera above the entire scene
             if (_scene?.Models != null && _scene.Models.Count > 0)
@@ -142,7 +143,7 @@ namespace Avalonia3DControl.Core.Cameras
 
                 foreach (var model in _scene.Models)
                 {
-                    if (model.Visible)
+                    if (model.Visible && !model.IsSky)
                     {
                         var (min, max) = model.GetBoundingBox();
                         overallMin = Vector3.ComponentMin(overallMin, min);

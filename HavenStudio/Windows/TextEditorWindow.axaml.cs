@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using HavenStudio.Services.Workspace;
+using HavenStudio.Utils;
 using Serilog;
 
 namespace HavenStudio.Windows;
@@ -46,6 +47,7 @@ public partial class TextEditorWindow : Window
         {
             window.Owner = owner;
         }
+        WindowPlacer.CenterOn(window, owner);
 
         window.Show();
         window.Activate();
@@ -58,6 +60,7 @@ public partial class TextEditorWindow : Window
         {
             window.Owner = owner;
         }
+        WindowPlacer.CenterOn(window, owner);
 
         window.Show();
         window.Activate();

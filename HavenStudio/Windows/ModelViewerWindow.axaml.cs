@@ -9,6 +9,7 @@ using Avalonia3DControl.Core.Cameras;
 using HavenStudio.Formats.Mdn;
 using HavenStudio.Rendering;
 using HavenStudio.Services.Workspace;
+using HavenStudio.Utils;
 using OpenTK.Mathematics;
 using Serilog;
 
@@ -38,10 +39,11 @@ public partial class ModelViewerWindow : Window
         Closed += OnWindowClosed;
     }
 
-    public static void Open(WorkspacePath filePath, IWorkspaceCatalog workspace)
+    public static void Open(Window? owner, WorkspacePath filePath, IWorkspaceCatalog workspace)
     {
         var window = new ModelViewerWindow();
         window.Title = $"Model Viewer - {filePath.FileName}";
+        WindowPlacer.CenterOn(window, owner);
         window.Show();
         window.Activate();
         _ = window.LoadModelAsync(filePath, workspace);

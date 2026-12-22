@@ -1,0 +1,144 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:HavenStudio"
+             xmlns:editors="clr-namespace:HavenStudio.Editors"
+             xmlns:views="clr-namespace:HavenStudio.Views"
+             x:Class="HavenStudio.Views.ScenePanelView"
+             x:DataType="local:MainWindowViewModel">
+    <Grid RowDefinitions="Auto,*">
+        <StackPanel Orientation="Horizontal" Spacing="2" Margin="12,12,12,9">
+            <RadioButton x:Name="SceneTab" Theme="{StaticResource SegmentTheme}" Content="Scene" IsChecked="True"/>
+            <RadioButton x:Name="FilesTab" Theme="{StaticResource SegmentTheme}" Content="Files" ToolTip.Tip="Files of this stage"/>
+            <RadioButton x:Name="GameTab" Theme="{StaticResource SegmentTheme}" Content="Game" ToolTip.Tip="All stages and files of the game"/>
+        </StackPanel>
+
+        <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding #SceneTab.IsChecked}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" Margin="12,0,12,9">
+                <TextBox x:Name="FilterBox"
+                         Watermark="Filter by name, hash or type"
+                         Text="{Binding SceneTree.Filter}"
+                         KeyDown="OnFilterKeyDown"/>
+                <Button Grid.Column="1"
+                        Theme="{StaticResource QuietButtonTheme}"
+                        ToolTip.Tip="More scene list actions">
+                    <LucideIcon Kind="Ellipsis"/>
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="Show all blocks and effects" Click="OnShowAll"/>
+                            <MenuItem Header="Hide all blocks and effects" Click="OnHideAll"/>
+                            <MenuItem Header="-"/>
+                            <MenuItem Header="Collapse all" Click="OnCollapseAll"/>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+
+            <ListBox Grid.Row="1"
+                     x:Name="SceneList"
+                     Padding="7,0,7,9"
+                     ItemsSource="{Binding SceneTree.Rows}"
+                     SelectedItem="{Binding SceneTree.SelectedRow}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     KeyDown="OnListKeyDown"
+                     DoubleTapped="OnListDoubleTapped">
+                <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="MinHeight" Value="28"/>
+                    </Style>
+                    <Style Selector="TextBlock.title"><Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/></Style>
+                    <Style Selector="TextBlock.group">
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+                    </Style>
+                    <Style Selector="Grid.off TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/></Style>
+                    <Style Selector="ListBoxItem:selected TextBlock.title"><Setter Property="Foreground" Value="White"/></Style>
+                    <Style Selector="ListBoxItem:selected TextBlock.detail"><Setter Property="Foreground" Value="#C9D8FF"/></Style>
+                </ListBox.Styles>
+                <ListBox.DataTemplates>
+                    <DataTemplate DataType="editors:SceneTreeRow">
+                        <Grid ColumnDefinitions="Auto,21,Auto,*,Auto,30"
+                              Background="Transparent"
+                              Height="28"
+                              Classes.off="{Binding !IsItemVisible}">
+                            <Border Margin="{Binding Indent}"/>
+                            <ToggleButton Grid.Column="1"
+                                          Theme="{StaticResource ChipTheme}"
+                                          Classes="bare"
+                                          Padding="2"
+                                          IsVisible="{Binding HasChildren}"
+                                          IsChecked="{Binding IsExpanded, Mode=OneWay}"
+                                          Click="OnToggleRow"
+                                          ToolTip.Tip="Expand or collapse">
+                                <Panel>
+                                    <LucideIcon Kind="ChevronDown" Size="15" IsVisible="{Binding IsExpanded}"/>
+                                    <LucideIcon Kind="ChevronRight" Size="15" IsVisible="{Binding !IsExpanded}"/>
+                                </Panel>
+                            </ToggleButton>
+                            <Panel Grid.Column="2" VerticalAlignment="Center">
+                                <LucideIcon Margin="2,0,8,0"
+                                            IsVisible="{Binding IsGroup}"
+                                            Kind="{Binding Layer, Converter={x:Static views:LayerVisuals.Icon}}"
+                                            Foreground="{Binding Layer, Converter={x:Static views:LayerVisuals.Brush}}"/>
+                                <Ellipse Width="8" Height="8" Margin="2,0,9,0"
+                                         IsVisible="{Binding HasSwatch}"
+                                         Fill="{Binding Swatch}"/>
+                            </Panel>
+                            <TextBlock Grid.Column="3"
+                                       Classes="title"
+                                       Classes.group="{Binding IsGroup}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding Tip}"
+                                       Text="{Binding Title}"/>
+                            <TextBlock Grid.Column="4"
+                                       Classes="muted detail"
+                                       Margin="9,0,5,0"
+                                       VerticalAlignment="Center"
+                                       Text="{Binding Detail}"/>
+                            <ToggleButton Grid.Column="5"
+                                          Theme="{StaticResource ChipTheme}"
+                                          Classes="bare"
+                                          IsVisible="{Binding CanToggleVisibility}"
+                                          IsChecked="{Binding IsItemVisible}"
+                                          ToolTip.Tip="Show or hide in the viewport">
+                                <Panel>
+                                    <LucideIcon Kind="Eye" Size="16" IsVisible="{Binding IsItemVisible}"/>
+                                    <LucideIcon Kind="EyeOff" Size="16" IsVisible="{Binding !IsItemVisible}"/>
+                                </Panel>
+                            </ToggleButton>
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate DataType="editors:SceneTreeNavigationSwitches">
+                        <StackPanel Orientation="Horizontal" Spacing="5" Margin="23,3,0,6">
+                            <ToggleButton Theme="{StaticResource ChipTheme}" Content="ZON"
+                                          IsChecked="{Binding Map.NavigationShowZon}"
+                                          ToolTip.Tip="Movement nodes and links"/>
+                            <ToggleButton Theme="{StaticResource ChipTheme}" Content="NV2"
+                                          IsChecked="{Binding Map.NavigationShowNv2}"
+                                          ToolTip.Tip="Verified NV2 portals and portal group bounds. Cell surfaces are not reconstructed."/>
+                            <ToggleButton Theme="{StaticResource ChipTheme}" Content="Extents"
+                                          IsChecked="{Binding Map.NavigationShowExtents}"
+                                          IsEnabled="{Binding Map.NavigationShowNv2}"
+                                          ToolTip.Tip="NV2 portal extents"/>
+                            <ToggleButton Theme="{StaticResource ChipTheme}" Content="Bounds"
+                                          IsChecked="{Binding Map.NavigationShowGroups}"
+                                          IsEnabled="{Binding Map.NavigationShowNv2}"
+                                          ToolTip.Tip="NV2 portal group bounds"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.DataTemplates>
+            </ListBox>
+
+            <TextBlock Grid.Row="1"
+                       Classes="muted"
+                       Margin="19,9"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding SceneTree.HasNoMatches}"
+                       Text="Nothing in this stage matches the filter."/>
+        </Grid>
+
+        <views:FileExplorerView x:Name="FilesView" Grid.Row="1" IsVisible="{Binding #FilesTab.IsChecked}"/>
+        <views:GameBrowserView x:Name="GameView" Grid.Row="1" DataContext="{Binding GameBrowser}" IsVisible="{Binding #GameTab.IsChecked}"/>
+    </Grid>
+</UserControl>

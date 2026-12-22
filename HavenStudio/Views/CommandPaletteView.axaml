@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:HavenStudio"
+             xmlns:views="clr-namespace:HavenStudio.Views"
+             x:Class="HavenStudio.Views.CommandPaletteView"
+             x:DataType="local:CommandPaletteViewModel"
+             IsVisible="{Binding IsOpen}">
+    <Panel>
+        <Border Background="#8C08090A" PointerPressed="OnBackdropPressed"/>
+        <Border Classes="floating" Width="650" Margin="0,97,0,0" Padding="7" HorizontalAlignment="Center" VerticalAlignment="Top">
+            <StackPanel>
+                <TextBox x:Name="QueryBox" Classes="palette" Watermark="Search the scene or run a command"
+                         FontSize="16" Height="44" Text="{Binding Query}">
+                    <TextBox.InnerLeftContent>
+                        <LucideIcon Kind="Search" Margin="13,0,0,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                    </TextBox.InnerLeftContent>
+                </TextBox>
+                <ListBox x:Name="ResultList" MaxHeight="441" Margin="0,7,0,0"
+                         ItemsSource="{Binding Results}" SelectedIndex="{Binding SelectedIndex}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" Tapped="OnResultTapped">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="local:PaletteEntry">
+                            <Grid ColumnDefinitions="30,*,Auto" Height="28">
+                                <Panel VerticalAlignment="Center" HorizontalAlignment="Left">
+                                    <LucideIcon Kind="CornerDownLeft" Size="16" IsVisible="{Binding IsCommand}" Foreground="{DynamicResource MutedTextBrush}"/>
+                                    <LucideIcon Size="16" IsVisible="{Binding !IsCommand}"
+                                                Kind="{Binding IconLayer, Converter={x:Static views:LayerVisuals.Icon}}"
+                                                Foreground="{Binding IconLayer, Converter={x:Static views:LayerVisuals.Brush}}"/>
+                                </Panel>
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
+                                <TextBlock Grid.Column="2" Classes="muted" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding Detail}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="muted" Margin="12,12" IsVisible="{Binding HasNoResults}" Text="No matching objects or commands."/>
+            </StackPanel>
+        </Border>
+    </Panel>
+</UserControl>

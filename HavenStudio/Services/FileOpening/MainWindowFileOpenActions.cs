@@ -45,6 +45,10 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
             case FileOpenKind.Lit:
                 await OpenLitAsync(path, workspace, cancellationToken);
                 break;
+            case FileOpenKind.Zon:
+            case FileOpenKind.Nv2:
+                await OpenNavigationAsync(path, workspace, cancellationToken);
+                break;
             case FileOpenKind.Text:
                 await OpenTextAsync(path, workspace, cancellationToken);
                 break;
@@ -69,7 +73,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        _viewModel.SelectedTabIndex = 1;
+        _viewModel.Mode = EditorMode.Scripting;
     }
 
     private async Task OpenGeomAsync(
@@ -88,7 +92,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        _viewModel.SelectedTabIndex = 0;
+        _viewModel.Mode = EditorMode.Collision;
     }
 
     private async Task OpenTxnAsync(
@@ -123,7 +127,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
     {
         var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        ModelViewerWindow.Open(path, catalog);
+        ModelViewerWindow.Open(_owner, path, catalog);
     }
 
     private async Task OpenLitAsync(
@@ -134,7 +138,18 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         await _viewModel.LoadLightsFromWorkspacePathAsync(path, catalog, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        _viewModel.SelectedTabIndex = 0;
+        _viewModel.Mode = EditorMode.Lighting;
+    }
+
+    private async Task OpenNavigationAsync(
+        WorkspacePath path,
+        IWorkspaceCatalog? workspace,
+        CancellationToken cancellationToken)
+    {
+        var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
+        await _viewModel.LoadNavigationFromWorkspacePathAsync(path, catalog, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        _viewModel.Mode = EditorMode.Navigation;
     }
 
     private async Task OpenTextAsync(

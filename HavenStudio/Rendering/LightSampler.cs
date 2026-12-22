@@ -6,6 +6,7 @@ using OpenTK.Mathematics;
 
 namespace HavenStudio.Rendering;
 
+/// <param name="Direction">Toward the light.</param>
 public readonly record struct DirectionalLightSample(Vector3 Direction, Vector3 Color);
 
 public sealed record SampledLighting(
@@ -23,11 +24,13 @@ public static class LightSampler
     {
         ArgumentNullException.ThrowIfNull(file);
         var ambient = sceneLighting?.AmbientColor ?? file.Ambient.ToVector3();
+        var prefixed = file.Variant == LitVariant.Prefixed;
+        // The files and the script say where the light goes.
         var directional = new List<DirectionalLightSample>
         {
             new(
-                sceneLighting?.Direction ?? SafeNormalize(file.Direction.Xyz),
-                sceneLighting?.DirectionalColor ?? file.Color.ToVector3())
+                -(sceneLighting?.Direction ?? SafeNormalize(file.Direction.Xyz)),
+                sceneLighting?.DirectionalColor ?? GetColor(file.Color, prefixed))
         };
 
         LitParallelLight? selectedParallel = null;
@@ -39,6 +42,10 @@ public static class LightSampler
             }
             foreach (var parallel in group.Lights.OfType<LitParallelLight>())
             {
+                if (prefixed && !parallel.ShinesOnStage)
+                {
+                    continue;
+                }
                 if (!Contains(parallel.BoundsMin.Xyz, parallel.BoundsMax.Xyz, position))
                 {
                     continue;
@@ -53,8 +60,8 @@ public static class LightSampler
         if (selectedParallel != null)
         {
             directional.Add(new DirectionalLightSample(
-                SafeNormalize(selectedParallel.Direction.Xyz),
-                selectedParallel.Color.ToVector3()));
+                -SafeNormalize(selectedParallel.Direction.Xyz),
+                GetColor(selectedParallel.Color, prefixed)));
         }
 
         var blackMultiplier = 1f;
@@ -67,16 +74,20 @@ public static class LightSampler
 
             foreach (var light in group.Lights)
             {
+                if (prefixed && !light.ShinesOnStage)
+                {
+                    continue;
+                }
                 switch (light)
                 {
                     case LitPointLight point:
-                        AddPoint(directional, position, point);
+                        AddPoint(directional, position, point, prefixed);
                         break;
                     case LitSpotLight spot:
-                        AddSpot(directional, position, spot);
+                        AddSpot(directional, position, spot, prefixed);
                         break;
                     case LitLineLight line:
-                        AddLine(directional, position, line);
+                        AddLine(directional, position, line, prefixed);
                         break;
                     case LitBlackPoint blackPoint:
                     {
@@ -85,7 +96,7 @@ public static class LightSampler
                             break;
                         }
                         var distance = (blackPoint.Point.Xyz - position).Length;
-                        var attenuation = RadialAttenuation(distance, MathF.Abs(blackPoint.Range) * 2f);
+                        var attenuation = RadialAttenuation(distance, MathF.Abs(blackPoint.Range) * (prefixed ? 1f : 2f));
                         blackMultiplier *= 1f - attenuation;
                         break;
                     }
@@ -125,10 +136,11 @@ public static class LightSampler
     private static void AddPoint(
         ICollection<DirectionalLightSample> directional,
         Vector3 position,
-        LitPointLight point)
+        LitPointLight point,
+        bool prefixed)
     {
         var toLight = point.Point.Xyz - position;
-        var broadPhaseRange = MathF.Abs(point.ExtendedRange);
+        var broadPhaseRange = MathF.Abs(point.BoxRange);
         if (float.IsFinite(broadPhaseRange) && broadPhaseRange > 0 &&
             (MathF.Abs(toLight.X) > broadPhaseRange ||
              MathF.Abs(toLight.Y) > broadPhaseRange ||
@@ -144,13 +156,14 @@ public static class LightSampler
         }
         directional.Add(new DirectionalLightSample(
             toLight / distance,
-            point.Color.ToVector3() * attenuation));
+            GetColor(point.Color, prefixed) * attenuation));
     }
 
     private static void AddSpot(
         ICollection<DirectionalLightSample> directional,
         Vector3 position,
-        LitSpotLight spot)
+        LitSpotLight spot,
+        bool prefixed)
     {
         if (!Contains(spot.BoundsMin.Xyz, spot.BoundsMax.Xyz, position))
         {
@@ -158,7 +171,7 @@ public static class LightSampler
         }
         var toLight = spot.Point.Xyz - position;
         var distance = toLight.Length;
-        var radial = RadialAttenuation(distance, MathF.Abs(spot.Direction.W));
+        var radial = RadialAttenuation(distance, MathF.Abs(prefixed ? spot.Range : spot.Direction.W));
         if (radial <= 0 || distance <= 0.0001f)
         {
             return;
@@ -174,13 +187,14 @@ public static class LightSampler
         }
         directional.Add(new DirectionalLightSample(
             toLight / distance,
-            spot.Color.ToVector3() * (cone * radial)));
+            GetColor(spot.Color, prefixed) * (cone * radial)));
     }
 
     private static void AddLine(
         ICollection<DirectionalLightSample> directional,
         Vector3 position,
-        LitLineLight line)
+        LitLineLight line,
+        bool prefixed)
     {
         if (!Contains(line.BoundsMin.Xyz, line.BoundsMax.Xyz, position))
         {
@@ -188,7 +202,8 @@ public static class LightSampler
         }
         var start = line.Point.Xyz;
         var axis = SafeNormalize(line.Direction.Xyz);
-        var length = float.IsFinite(line.Direction.W) ? line.Direction.W : 0f;
+        var length = prefixed ? line.Length : line.Direction.W;
+        length = float.IsFinite(length) ? length : 0f;
         var segment = axis * length;
         var denominator = segment.LengthSquared;
         var t = denominator <= 0.000001f
@@ -204,8 +219,12 @@ public static class LightSampler
         }
         directional.Add(new DirectionalLightSample(
             toLight / distance,
-            line.Color.ToVector3() * attenuation));
+            GetColor(line.Color, prefixed) * attenuation));
     }
+
+    /// <summary>In prefixed files the fourth byte multiplies the color, so it can be brighter than white.</summary>
+    private static Vector3 GetColor(LitColor color, bool prefixed) =>
+        prefixed ? color.ToVector3() * color.A : color.ToVector3();
 
     private static float ConeAttenuation(float cosine, float umbra, float penumbra)
     {

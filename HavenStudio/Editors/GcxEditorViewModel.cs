@@ -11,15 +11,17 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using AvaloniaHex.Document;
 using HavenStudio.Editors.GcxEditing;
+using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
+using HavenStudio.Services.Scripting;
 using HavenStudio.Services.Workspace;
 using Serilog;
 
 namespace HavenStudio.Editors;
 
-public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
+public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
 {
     private static readonly ILogger Log = Serilog.Log.ForContext<GcxEditorViewModel>();
 
@@ -28,28 +30,23 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     private readonly GcxScriptEditor _scriptEditor;
     private readonly GcxModelReferenceScanner _modelReferenceScanner;
     private readonly ProjectModelLoader _projectModelLoader;
-    private readonly GcxSearchService _searchService;
     private readonly GcxValidationService _validationService;
-    private readonly GcxDecompilationService _decompilationService;
 
     private IWorkspaceCatalog? _workspace;
     private WorkspaceSnapshot? _workspaceSnapshot;
     private GeomFile? _geometry;
     private CancellationTokenSource? _operationCancellation;
     private string _gcxFileName = "No GCX loaded";
-    private string _gcxTimestamp = "-";
-    private string _gcxCryptoSeed = "-";
     private string _gcxScriptCount = "-";
-    private string _gcxMainSize = "-";
-    private string _selectedScriptInfo = "Selected: None";
-    private string _decompilationText = "No script selected.";
     private bool _isBusy;
     private bool _isProgressIndeterminate;
     private double _progressValue;
     private string _progressText = string.Empty;
     private bool _disposed;
-    private Dictionary<string, string> _decompiledScripts = new(StringComparer.OrdinalIgnoreCase);
     private GcxModelReferences _projectReferences = GcxModelReferences.Empty;
+    /// <summary>Whether the map shows the objects of the open script.</summary>
+    private bool _isSceneCurrent;
+    private IReadOnlyDictionary<uint, string> _sharedModels = new Dictionary<uint, string>();
 
     public GcxEditorViewModel(SceneHost sceneHost)
     {
@@ -58,31 +55,29 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         _scriptEditor = new GcxScriptEditor(_documentSession);
         _modelReferenceScanner = new GcxModelReferenceScanner();
         _projectModelLoader = new ProjectModelLoader();
-        _searchService = new GcxSearchService();
         _validationService = new GcxValidationService();
-        _decompilationService = new GcxDecompilationService();
+        Text = new GclEditorViewModel(_documentSession, GclLanguageStore.Current, ApplyCompiled);
+        Text.PropertyChanged += OnTextPropertyChanged;
     }
+
+    /// <summary>The script as editable GCL text.</summary>
+    public GclEditorViewModel Text { get; }
 
     public ObservableCollection<GcxScriptNode> ScriptItems { get; } = [];
 
     public string GcxFileName => _gcxFileName;
-    public string GcxTimestamp => _gcxTimestamp;
-    public string GcxCryptoSeed => _gcxCryptoSeed;
     public string GcxScriptCount => _gcxScriptCount;
-    public string GcxMainSize => _gcxMainSize;
-    public string SelectedScriptInfo => _selectedScriptInfo;
-    public string DecompilationText => _decompilationText;
     public IBinaryDocument? HexDocument => _scriptEditor.HexDocument;
     public bool HasSelectedScript => _scriptEditor.HasSelectedScript;
-    public bool IsDirty => _documentSession.IsDirty;
+    public bool IsDirty => _documentSession.IsDirty || Text.HasPendingEdits;
     public bool IsBusy => _isBusy;
     public bool IsProgressIndeterminate => _isProgressIndeterminate;
     public double ProgressValue => _progressValue;
     public string ProgressText => _progressText;
     public bool HasDocument => _documentSession.HasDocument;
-    public SceneLightSettings? SystemLighting => GcxSystemLightParser.Parse(_decompiledScripts.Values);
+    /// <summary>What the script loads and sets up for the whole stage.</summary>
+    public StageScript StageScript => _projectReferences.Script;
     public IReadOnlyList<string> ProcedureNames => ScriptItems
-        .Where(node => !node.IsAggregate && node.Script != null)
         .Select(node => node.Name)
         .ToArray();
 
@@ -90,16 +85,45 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
-            foreach (var node in ScriptItems.Where(node => !node.IsAggregate && node.Script != null))
+            foreach (var node in ScriptItems)
             {
                 var sites = new List<GcxPlacementSite>();
-                GcxDecompiler.Decompile(node.Script!.Bytes, node.Name, SettingsStore.Current.IsMgs3, sites);
+                GcxDecompiler.Decompile(node.Script.Bytes, node.Name, SettingsStore.Current.IsMgs3, sites);
                 if (sites.Any(site => site.IsModelPlacement))
                 {
                     return node.Name;
                 }
             }
             return ProcedureNames.FirstOrDefault();
+        }
+    }
+
+    /// <summary>Opens the stage whose models every other stage can use.</summary>
+    public Func<CancellationToken, Task<IWorkspaceCatalog?>>? OpenShared
+    {
+        set => _projectModelLoader.OpenShared = value;
+    }
+
+    /// <summary>The names of the models that every stage can use.</summary>
+    public IReadOnlyDictionary<uint, string> SharedModels => _sharedModels;
+
+    /// <summary>Models that the script places but that could not be found.</summary>
+    public IReadOnlyCollection<uint> MissingModels => _projectModelLoader.MissingModels;
+
+    /// <summary>Shows models of the script that were missing until now.</summary>
+    public void SetSharedModels(IReadOnlyDictionary<uint, string> models)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (models.Count == _sharedModels.Count && models.All(model => _sharedModels.ContainsKey(model.Key)))
+        {
+            return;
+        }
+        _sharedModels = models;
+        OnPropertyChanged(nameof(SharedModels));
+        // A load that is still running opens the shared stage by itself.
+        if (!_isBusy && _documentSession.HasDocument && MissingModels.Any(models.ContainsKey))
+        {
+            _ = RefreshProjectModelsSafelyAsync();
         }
     }
 
@@ -143,41 +167,82 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         return LoadAsync(gcxPath);
     }
 
-    public void SelectScript(GcxScriptNode? scriptNode)
+    /// <summary>The script in the hex editor. Bytes that were typed there are kept when another one is chosen.</summary>
+    public GcxScriptNode? SelectedScript
+    {
+        get => _scriptEditor.SelectedScript;
+        set
+        {
+            // A list clears its selection while its items are replaced.
+            if (value != null && !ReferenceEquals(value, _scriptEditor.SelectedScript))
+            {
+                if (_scriptEditor.CommitHexDocument())
+                {
+                    _ = RefreshStageScriptAsync(CancellationToken.None);
+                    OnPropertyChanged(nameof(IsDirty));
+                }
+                SelectScript(value);
+            }
+        }
+    }
+
+    private void SelectScript(GcxScriptNode? scriptNode)
     {
         _scriptEditor.Select(scriptNode);
         PublishSelection();
     }
 
-    public async Task SaveSelectedScriptAsync(CancellationToken cancellationToken = default)
+    /// <summary>Saves the script with everything that was changed as text, as bytes or on the map.</summary>
+    /// <exception cref="InvalidDataException">The script text has errors.</exception>
+    public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
-        if (!_scriptEditor.HasSelectedScript || !_documentSession.HasDocument)
+        if (!_documentSession.HasDocument)
         {
             return;
         }
 
-        _scriptEditor.CommitHexDocument();
-        await RefreshDecompilationAsync(_scriptEditor.SelectedScript, cancellationToken);
-        PublishSelection();
+        await CommitHexAsync(cancellationToken);
+        if (!await Text.ApplyAsync(cancellationToken))
+        {
+            throw new InvalidDataException(Text.ApplyError);
+        }
         await _documentSession.SaveAsync(cancellationToken);
         UpdateMetadata();
         OnPropertyChanged(nameof(IsDirty));
     }
 
-    public async Task AddProcAsync(CancellationToken cancellationToken = default)
+    /// <summary>Takes over bytes that were typed into the hex editor.</summary>
+    public async Task CommitHexAsync(CancellationToken cancellationToken = default)
     {
-        var node = _scriptEditor.AddProcedure();
-        if (node == null)
+        if (!_scriptEditor.CommitHexDocument())
         {
             return;
         }
-
-        await RefreshDecompilationAsync(node, cancellationToken);
-        ScriptItems.Add(node);
+        await RefreshStageScriptAsync(cancellationToken);
         PublishSelection();
         UpdateMetadata();
-        OnPropertyChanged(nameof(ScriptItems));
         OnPropertyChanged(nameof(IsDirty));
+    }
+
+    /// <summary>Puts a compiled script in place of the open one and shows its objects on the map.</summary>
+    private void ApplyCompiled(byte[] bytes)
+    {
+        var selected = _scriptEditor.SelectedScript?.Name;
+        _documentSession.Replace(bytes);
+        PublishLoadedDocument();
+        if (ScriptItems.FirstOrDefault(node => node.Name == selected) is { } node)
+        {
+            SelectScript(node);
+        }
+        _ = RefreshProjectModelsSafelyAsync();
+    }
+
+    private void OnTextPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GclEditorViewModel.HasPendingEdits))
+        {
+            OnPropertyChanged(nameof(IsDirty));
+        }
     }
 
     public async Task UpdateSelectedProcSizeAsync(CancellationToken cancellationToken = default)
@@ -187,410 +252,27 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        await RefreshDecompilationAsync(_scriptEditor.SelectedScript, cancellationToken);
+        await RefreshStageScriptAsync(cancellationToken);
         PublishSelection();
         OnPropertyChanged(nameof(IsDirty));
     }
 
-    public async Task InsertCommandBytesAsync(
-        byte[] commandBytes,
-        bool insertAtStart = false,
-        CancellationToken cancellationToken = default)
+    /// <summary>Takes over edits of the script text, so that a change on the map does not conflict with them.</summary>
+    /// <exception cref="InvalidDataException">The text has errors.</exception>
+    public async Task ApplyTextAsync(CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(commandBytes);
-        if (!_scriptEditor.InsertCommandBytes(commandBytes, insertAtStart))
+        if (!Text.HasPendingEdits)
         {
             return;
         }
-
-        await RefreshDecompilationAsync(_scriptEditor.SelectedScript, cancellationToken);
-        PublishSelection();
-        OnPropertyChanged(nameof(IsDirty));
+        if (!await Text.ApplyAsync(cancellationToken))
+        {
+            throw new InvalidDataException(Text.ApplyError);
+        }
+        CancelPendingModelScan();
     }
 
-    public string? UpdatePlacementPosition(PlacedModelReference placement, OpenTK.Mathematics.Vector3 position)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        var binding = placement.Binding;
-        if (binding == null)
-        {
-            return "This placement has no writable GCX source site.";
-        }
-
-        try
-        {
-            var storedPosition = new OpenTK.Mathematics.Vector3(
-                MathF.Round(position.X),
-                MathF.Round(position.Y),
-                MathF.Round(position.Z));
-            var previousSite = binding.Site;
-            var result = GcxPlacementWriter.WritePosition(binding.Script.Bytes, previousSite, storedPosition);
-            var refreshedSites = new List<GcxPlacementSite>();
-            var text = GcxDecompiler.Decompile(result.Bytes, binding.ScriptName, SettingsStore.Current.IsMgs3, refreshedSites);
-            var refreshedSite = refreshedSites
-                .Where(site => site.CommandHash == previousSite.CommandHash &&
-                    site.ModelHash == previousSite.ModelHash)
-                .OrderBy(site => Math.Abs(site.CommandOffset - previousSite.CommandOffset))
-                .FirstOrDefault();
-            if (refreshedSite == null)
-            {
-                throw new InvalidDataException("The rewritten placement could not be found in the GCX script.");
-            }
-
-            _scriptEditor.ReplaceScriptBytes(binding.Script, result.Bytes);
-            binding.Site = refreshedSite;
-            placement.Position = storedPosition;
-            _decompiledScripts[binding.ScriptName] = text;
-            _documentSession.MarkDirty();
-            UpdateMetadata();
-            PublishSelection();
-            OnPropertyChanged(nameof(IsDirty));
-            return null;
-        }
-        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
-        {
-            return exception.Message;
-        }
-    }
-
-    public string? UpdatePlacementModelHash(PlacedModelReference placement, uint modelHash)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        var binding = placement.Binding;
-        if (binding == null)
-        {
-            return "This placement has no writable GCX source site.";
-        }
-
-        try
-        {
-            var previousSite = binding.Site;
-            var previousModelSite = binding.ModelSite;
-            var affectedPlacements = _projectReferences.PlacedModels
-                .Where(candidate => SharesModelSite(candidate, binding.Script, previousModelSite))
-                .Distinct()
-                .ToList();
-            if (!affectedPlacements.Contains(placement))
-            {
-                affectedPlacements.Add(placement);
-            }
-            var result = GcxPlacementWriter.WriteModelHash(
-                binding.Script.Bytes,
-                previousModelSite,
-                modelHash);
-            var refreshedSites = new List<GcxPlacementSite>();
-            var text = GcxDecompiler.Decompile(result.Bytes, binding.ScriptName, SettingsStore.Current.IsMgs3, refreshedSites);
-            var refreshedSite = refreshedSites
-                .Where(site => site.CommandHash == previousSite.CommandHash)
-                .OrderBy(site => Math.Abs(site.CommandOffset - previousSite.CommandOffset))
-                .FirstOrDefault();
-            if (refreshedSite == null)
-            {
-                throw new InvalidDataException("The rewritten placement could not be found in the GCX script.");
-            }
-
-            _scriptEditor.ReplaceScriptBytes(binding.Script, result.Bytes);
-            foreach (var affected in affectedPlacements)
-            {
-                var affectedBinding = affected.Binding;
-                if (affectedBinding == null)
-                {
-                    continue;
-                }
-
-                var oldModelSite = affectedBinding.ModelSite;
-                affectedBinding.Site = refreshedSite;
-                affectedBinding.ModelSite = refreshedSite.Model ??
-                    refreshedSite.ForeachModelSites.FirstOrDefault(site =>
-                        site?.ValueOffset == oldModelSite?.ValueOffset) ??
-                    (oldModelSite is { } site
-                        ? site with { Value = modelHash }
-                        : null);
-                affected.ModelHash = modelHash;
-            }
-            _decompiledScripts[binding.ScriptName] = text;
-            _documentSession.MarkDirty();
-            UpdateMetadata();
-            PublishSelection();
-            OnPropertyChanged(nameof(IsDirty));
-            _ = RefreshPlacementModelsSafelyAsync(affectedPlacements);
-            return null;
-        }
-        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
-        {
-            return exception.Message;
-        }
-    }
-
-    public string? UpdatePlacementCollisionReference(
-        PlacedModelReference placement,
-        uint? collisionReferenceHash)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        var binding = placement.Binding;
-        if (binding == null)
-        {
-            return "This placement has no writable GCX source site.";
-        }
-
-        try
-        {
-            var previousSite = binding.Site;
-            var collisionSite = binding.CollisionReferenceSite;
-            var isForeachDataSite = collisionSite != null &&
-                previousSite.CollisionReference?.ValueOffset != collisionSite.ValueOffset;
-            if (isForeachDataSite)
-            {
-                if (collisionReferenceHash is not { } nestedHash || nestedHash == 0)
-                {
-                    throw new InvalidOperationException(
-                        "A foreach collision reference can be changed, but it cannot be removed safely.");
-                }
-
-                var affectedRows = _projectReferences.PlacedModels
-                    .Where(candidate => SharesCollisionReferenceSite(
-                        candidate,
-                        binding.Script,
-                        collisionSite))
-                    .Distinct()
-                    .ToList();
-                if (!affectedRows.Contains(placement))
-                {
-                    affectedRows.Add(placement);
-                }
-                var nestedResult = GcxPlacementWriter.WriteCollisionReference(
-                    binding.Script.Bytes,
-                    collisionSite!,
-                    nestedHash);
-                var nestedText = GcxDecompiler.Decompile(
-                    nestedResult.Bytes,
-                    binding.ScriptName,
-                    SettingsStore.Current.IsMgs3);
-                _scriptEditor.ReplaceScriptBytes(binding.Script, nestedResult.Bytes);
-                foreach (var affected in affectedRows)
-                {
-                    affected.CollisionReferenceHash = nestedHash;
-                    if (affected.Binding?.CollisionReferenceSite is { } affectedSite)
-                    {
-                        affected.Binding.CollisionReferenceSite = affectedSite with { Value = nestedHash };
-                    }
-                }
-                _decompiledScripts[binding.ScriptName] = nestedText;
-                _documentSession.MarkDirty();
-                UpdateMetadata();
-                PublishSelection();
-                OnPropertyChanged(nameof(IsDirty));
-                return null;
-            }
-
-            var affectedPlacements = _projectReferences.PlacedModels
-                .Where(candidate => SharesCollisionReferenceSite(
-                    candidate,
-                    binding.Script,
-                    previousSite.CollisionReference))
-                .Distinct()
-                .ToList();
-            if (!affectedPlacements.Contains(placement))
-            {
-                affectedPlacements.Add(placement);
-            }
-            var result = GcxPlacementWriter.WriteCollisionReference(
-                binding.Script.Bytes,
-                previousSite,
-                collisionReferenceHash);
-            var refreshedSites = new List<GcxPlacementSite>();
-            var text = GcxDecompiler.Decompile(result.Bytes, binding.ScriptName, SettingsStore.Current.IsMgs3, refreshedSites);
-            var refreshedSite = refreshedSites
-                .Where(site => site.CommandHash == previousSite.CommandHash &&
-                    site.ModelHash == previousSite.ModelHash)
-                .OrderBy(site => Math.Abs(site.CommandOffset - previousSite.CommandOffset))
-                .FirstOrDefault();
-            if (refreshedSite == null)
-            {
-                throw new InvalidDataException("The rewritten placement could not be found in the GCX script.");
-            }
-
-            _scriptEditor.ReplaceScriptBytes(binding.Script, result.Bytes);
-            foreach (var affected in affectedPlacements)
-            {
-                if (affected.Binding != null)
-                {
-                    affected.Binding.Site = refreshedSite;
-                    affected.Binding.CollisionReferenceSite = refreshedSite.CollisionReference;
-                    affected.Binding.TransformSourceSite = refreshedSite.Effect ??
-                        refreshedSite.PropertyPosition;
-                }
-                affected.CollisionReferenceHash = collisionReferenceHash is > 0
-                    ? collisionReferenceHash
-                    : null;
-            }
-            _decompiledScripts[binding.ScriptName] = text;
-            _documentSession.MarkDirty();
-            UpdateMetadata();
-            PublishSelection();
-            OnPropertyChanged(nameof(IsDirty));
-            return null;
-        }
-        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
-        {
-            return exception.Message;
-        }
-    }
-
-    public async Task<PlacedModelReference?> AddObjectAsync(
-        byte[] commandBytes,
-        string targetProcedure,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(commandBytes);
-        if (commandBytes.Length == 0)
-        {
-            return null;
-        }
-        var document = _documentSession.Document;
-        var target = ScriptItems.FirstOrDefault(node =>
-            !node.IsAggregate &&
-            node.Script != null &&
-            node.Name.Equals(targetProcedure, StringComparison.OrdinalIgnoreCase));
-        if (document == null || target?.Script == null)
-        {
-            return null;
-        }
-
-        BeginProgress("Adding map object...", indeterminate: true);
-        try
-        {
-            _scriptEditor.Select(target);
-            if (!_scriptEditor.InsertCommandBytes(commandBytes))
-            {
-                return null;
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            var isMgs3 = SettingsStore.Current.IsMgs3;
-            var analysis = await Task.Run(() =>
-            {
-                var decompiled = _decompilationService.DecompileDocument(document, isMgs3, cancellationToken);
-                var references = _modelReferenceScanner.Scan(
-                    document,
-                    _geometry,
-                    isMgs3,
-                    cancellationToken);
-                return new DocumentAnalysis(decompiled, references);
-            }, cancellationToken);
-            _decompiledScripts = new Dictionary<string, string>(
-                analysis.DecompiledScripts,
-                StringComparer.OrdinalIgnoreCase);
-            PublishSelection();
-            UpdateMetadata();
-            OnPropertyChanged(nameof(IsDirty));
-            await LoadProjectModelsAsync(analysis.References, cancellationToken);
-
-            return analysis.References.PlacedModels
-                .Where(placement => ReferenceEquals(placement.Binding?.Script, target.Script))
-                .OrderByDescending(placement => placement.Binding?.Site.CommandOffset ?? -1)
-                .FirstOrDefault();
-        }
-        finally
-        {
-            EndProgress();
-        }
-    }
-
-    public async Task<PlacedModelReference?> DuplicatePlacementAsync(
-        PlacedModelReference placement,
-        uint? replacementTransformHash = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        var binding = placement.Binding ?? throw new InvalidOperationException(
-            "This placement has no writable GCX source site.");
-        var document = _documentSession.Document;
-        var target = ScriptItems.FirstOrDefault(node =>
-            !node.IsAggregate && ReferenceEquals(node.Script, binding.Script));
-        if (document == null || target?.Script == null)
-        {
-            return null;
-        }
-
-        BeginProgress("Duplicating map placement...", indeterminate: true);
-        try
-        {
-            var sourceSite = binding.Site;
-            var sourceForeachRow = binding.ForeachRowIndex;
-            var result = GcxPlacementWriter.DuplicatePlacement(
-                binding.Script.Bytes,
-                sourceSite,
-                sourceForeachRow,
-                binding.TransformSourceSite,
-                replacementTransformHash);
-            _scriptEditor.Select(target);
-            _scriptEditor.ReplaceScriptBytes(binding.Script, result.Bytes);
-            _documentSession.MarkDirty();
-
-            cancellationToken.ThrowIfCancellationRequested();
-            var isMgs3 = SettingsStore.Current.IsMgs3;
-            var analysis = await Task.Run(() =>
-            {
-                var decompiled = _decompilationService.DecompileDocument(document, isMgs3, cancellationToken);
-                var references = _modelReferenceScanner.Scan(
-                    document,
-                    _geometry,
-                    isMgs3,
-                    cancellationToken);
-                return new DocumentAnalysis(decompiled, references);
-            }, cancellationToken);
-            _decompiledScripts = new Dictionary<string, string>(
-                analysis.DecompiledScripts,
-                StringComparer.OrdinalIgnoreCase);
-            PublishSelection();
-            UpdateMetadata();
-            OnPropertyChanged(nameof(IsDirty));
-            await LoadProjectModelsAsync(analysis.References, cancellationToken);
-
-            var candidates = analysis.References.PlacedModels.Where(candidate =>
-                candidate.Binding is { } candidateBinding &&
-                ReferenceEquals(candidateBinding.Script, target.Script) &&
-                candidateBinding.Site.CommandHash == sourceSite.CommandHash &&
-                candidate.ModelHash == placement.ModelHash);
-            if (sourceForeachRow is { } rowIndex && sourceSite.Foreach is { } sourceForeach)
-            {
-                return candidates.FirstOrDefault(candidate =>
-                    candidate.Binding!.ForeachRowIndex == rowIndex + 1 &&
-                    candidate.Binding.Site.Foreach?.CommandOffset == sourceForeach.CommandOffset);
-            }
-
-            var duplicateOffset = sourceSite.CommandOffset + sourceSite.CommandLength;
-            return candidates.FirstOrDefault(candidate =>
-                candidate.Binding!.Site.CommandOffset == duplicateOffset);
-        }
-        finally
-        {
-            EndProgress();
-        }
-    }
-
-    public bool TryFindNextInDecompilation(
-        string query,
-        out int matchIndex,
-        out int matchLength,
-        out GcxScriptNode? matchedNode)
-    {
-        var match = _searchService.FindNext(query, ScriptItems, GetSearchText);
-        if (match == null)
-        {
-            matchIndex = -1;
-            matchLength = 0;
-            matchedNode = null;
-            return false;
-        }
-
-        SelectScript(match.Node);
-        matchIndex = match.Index;
-        matchLength = match.Length;
-        matchedNode = match.Node;
-        return true;
-    }
+    public byte[] CopyDocument() => _documentSession.ToBytes() ?? [];
 
     public IReadOnlyList<string> GetProcSizeErrors()
     {
@@ -611,6 +293,8 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _disposed = true;
+        Text.PropertyChanged -= OnTextPropertyChanged;
+        Text.Dispose();
         var activeOperation = _operationCancellation;
         _operationCancellation = null;
         activeOperation?.Cancel();
@@ -620,6 +304,9 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Raised before all objects on the map are replaced by those of a new scan of the script.</summary>
+    public event Action? PlacementsReplaced;
 
     private async Task LoadAsync(WorkspacePath? path)
     {
@@ -637,12 +324,8 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
             }
 
             cancellation.Token.ThrowIfCancellationRequested();
-            var analysis = await AnalyzeDocumentAsync(
-                forceDecompilation: true,
-                cancellationToken: cancellation.Token);
-            _decompiledScripts = new Dictionary<string, string>(analysis.DecompiledScripts, StringComparer.OrdinalIgnoreCase);
+            var references = await ScanReferencesAsync(cancellation.Token);
             PublishLoadedDocument();
-            var references = analysis.References;
             await LoadProjectModelsAsync(references, cancellation.Token);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -665,12 +348,7 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         var cancellation = BeginOperation();
         try
         {
-            var analysis = await AnalyzeDocumentAsync(
-                forceDecompilation: false,
-                cancellationToken: cancellation.Token);
-            _decompiledScripts = new Dictionary<string, string>(analysis.DecompiledScripts, StringComparer.OrdinalIgnoreCase);
-            var references = analysis.References;
-            await LoadProjectModelsAsync(references, cancellation.Token);
+            await LoadProjectModelsAsync(await ScanReferencesAsync(cancellation.Token), cancellation.Token);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -691,38 +369,19 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private Task<DocumentAnalysis> AnalyzeDocumentAsync(
-        bool forceDecompilation,
-        CancellationToken cancellationToken)
+    private Task<GcxModelReferences> ScanReferencesAsync(CancellationToken cancellationToken)
     {
-        var document = _documentSession.Document;
-        if (document == null)
+        if (_documentSession.Document is not { } document)
         {
-            return Task.FromResult(new DocumentAnalysis(
-                new Dictionary<string, string>(),
-                GcxModelReferences.Empty));
+            return Task.FromResult(GcxModelReferences.Empty);
         }
 
         var geometry = _geometry;
         var isMgs3 = SettingsStore.Current.IsMgs3;
-        var cachedDecompilation = forceDecompilation || _decompiledScripts.Count == 0
-            ? null
-            : new Dictionary<string, string>(_decompiledScripts, StringComparer.OrdinalIgnoreCase);
         BeginProgress("Scanning GCX model references...", indeterminate: true);
-        return Task.Run(() =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var decompiled = cachedDecompilation ?? _decompilationService.DecompileDocument(
-                document,
-                isMgs3,
-                cancellationToken);
-            var references = _modelReferenceScanner.Scan(
-                document,
-                geometry,
-                isMgs3,
-                cancellationToken);
-            return new DocumentAnalysis(decompiled, references);
-        }, cancellationToken);
+        return Task.Run(
+            () => _modelReferenceScanner.Scan(document, geometry, isMgs3, cancellationToken, Names),
+            cancellationToken);
     }
 
     private async Task LoadProjectModelsAsync(
@@ -730,13 +389,19 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         CancellationToken cancellationToken)
     {
         _projectReferences = references;
+        _isSceneCurrent = false;
         if (!SettingsStore.Current.LoadSceneFromGcx ||
             _workspace == null ||
             _workspaceSnapshot == null ||
             !references.RequiredModelHashes().Any())
         {
             await Dispatcher.UIThread.InvokeAsync(() =>
-                _sceneHost.ClearLayer(SceneLayer.VisualModels));
+            {
+                PlacementsReplaced?.Invoke();
+                _sceneHost.ClearLayer(SceneLayer.VisualModels);
+                _isSceneCurrent = true;
+                OnPropertyChanged(nameof(StageScript));
+            });
             return;
         }
 
@@ -752,9 +417,11 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
             cancellationToken);
     }
 
+    /// <summary>Loads the models of some objects. The rest of the scene stays as it is.</summary>
     private async Task RefreshPlacementModelsSafelyAsync(
-        IReadOnlyList<PlacedModelReference> placements)
+        IReadOnlyCollection<PlacedModelReference> placements)
     {
+        var wasCurrent = _isSceneCurrent;
         var cancellation = BeginOperation();
         try
         {
@@ -764,20 +431,21 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
             {
                 await Dispatcher.UIThread.InvokeAsync(() =>
                     _sceneHost.ReplacePlacementModels(placements, []));
+                _isSceneCurrent = wasCurrent;
                 return;
             }
 
             BeginProgress(
                 placements.Count == 1
-                    ? "Reloading placed model..."
-                    : $"Reloading {placements.Count} placed models...",
+                    ? "Loading placed model..."
+                    : $"Loading {placements.Count} placed models...",
                 indeterminate: false);
             var references = new GcxModelReferences(
                 new HashSet<uint>(),
-                placements);
+                placements.ToArray());
             var progress = new Progress<ProjectModelLoadProgress>(value =>
                 UpdateProgress(value.Value, value.Text));
-            await _projectModelLoader.LoadAsync(
+            var status = await _projectModelLoader.LoadAsync(
                 references,
                 _workspace,
                 _workspaceSnapshot,
@@ -787,10 +455,17 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
                     {
                         token.ThrowIfCancellationRequested();
                         _sceneHost.ReplacePlacementModels(placements, batches);
+                        _isSceneCurrent = wasCurrent;
+                        OnPropertyChanged(nameof(MissingModels));
                     });
                 },
                 progress,
-                cancellation.Token);
+                cancellation.Token,
+                isPartial: true);
+            if (status == ProjectModelLoadStatus.NoModels)
+            {
+                _isSceneCurrent = wasCurrent;
+            }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -818,12 +493,17 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            PlacementsReplaced?.Invoke();
             _sceneHost.ReplaceModels(batches);
+            _isSceneCurrent = true;
+            OnPropertyChanged(nameof(MissingModels));
         });
     }
 
     private CancellationTokenSource BeginOperation()
     {
+        // What the operation before this one did not finish is done again when it is needed.
+        _isSceneCurrent = false;
         _operationCancellation?.Cancel();
         _projectModelLoader.Cancel();
         _operationCancellation = new CancellationTokenSource();
@@ -833,9 +513,8 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     private void ResetEditorState()
     {
         ScriptItems.Clear();
+        Text.Reset();
         _scriptEditor.Reset();
-        _searchService.Reset();
-        _decompiledScripts.Clear();
         _projectReferences = GcxModelReferences.Empty;
         ResetMetadata();
         OnPropertyChanged(nameof(ScriptItems));
@@ -845,26 +524,7 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(HasDocument));
         OnPropertyChanged(nameof(ProcedureNames));
         OnPropertyChanged(nameof(DefaultPlacementProcedureName));
-    }
-
-    private static bool SharesModelSite(
-        PlacedModelReference placement,
-        GcxScript script,
-        GcxStringCodeSite? modelSite)
-    {
-        return modelSite != null &&
-            ReferenceEquals(placement.Binding?.Script, script) &&
-            placement.Binding.ModelSite?.ValueOffset == modelSite.ValueOffset;
-    }
-
-    private static bool SharesCollisionReferenceSite(
-        PlacedModelReference placement,
-        GcxScript script,
-        GcxStringCodeSite? collisionReference)
-    {
-        return collisionReference != null &&
-            ReferenceEquals(placement.Binding?.Script, script) &&
-            placement.Binding.CollisionReferenceSite?.ValueOffset == collisionReference.ValueOffset;
+        OnPropertyChanged(nameof(StageScript));
     }
 
     private void PublishLoadedDocument()
@@ -876,7 +536,6 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
 
         ScriptItems.Clear();
-        ScriptItems.Add(GcxScriptNode.CreateAggregate("entire script"));
         ScriptItems.Add(new GcxScriptNode("main", document.MainScript));
         for (var index = 0; index < document.ScriptDefinitions.Count; index++)
         {
@@ -896,86 +555,25 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
 
     private void PublishSelection()
     {
-        var selected = _scriptEditor.SelectedScript;
-        if (selected == null)
-        {
-            _selectedScriptInfo = "Selected: None";
-            _decompilationText = "No script selected.";
-        }
-        else if (selected.IsAggregate)
-        {
-            _selectedScriptInfo = "Selected: Entire Script";
-            _decompilationText = BuildEntireScriptDecompilation();
-        }
-        else if (selected.Script == null)
-        {
-            _selectedScriptInfo = "Selected: None";
-            _decompilationText = "No script selected.";
-        }
-        else
-        {
-            var bytes = selected.Script.Bytes ?? Array.Empty<byte>();
-            _selectedScriptInfo = $"Selected: {selected.Name} ({bytes.Length} bytes)";
-            _decompilationText = _decompiledScripts.GetValueOrDefault(selected.Name, "// Decompilation unavailable.");
-        }
-
-        OnPropertyChanged(nameof(SelectedScriptInfo));
-        OnPropertyChanged(nameof(DecompilationText));
+        OnPropertyChanged(nameof(SelectedScript));
         OnPropertyChanged(nameof(HexDocument));
         OnPropertyChanged(nameof(HasSelectedScript));
     }
 
-    private string BuildEntireScriptDecompilation()
+    /// <summary>Reads again what the script sets up, after bytes of it were typed.</summary>
+    private async Task RefreshStageScriptAsync(CancellationToken cancellationToken)
     {
-        if (_documentSession.Document == null)
-        {
-            return "No script selected.";
-        }
-
-        var builder = new StringBuilder();
-        AppendScript(builder, "main");
-        for (var index = 0; index < _documentSession.Document.ScriptDefinitions.Count; index++)
-        {
-            AppendScript(builder, $"proc{index + 1}");
-        }
-
-        return builder.ToString().TrimEnd();
-    }
-
-    private void AppendScript(StringBuilder builder, string name)
-    {
-        builder.AppendLine(_decompiledScripts.GetValueOrDefault(name, "// Decompilation unavailable."));
-        builder.AppendLine();
-    }
-
-    private string GetSearchText(GcxScriptNode node)
-    {
-        var text = _decompiledScripts.GetValueOrDefault(node.Name, string.Empty);
-        return text.StartsWith("// Decompilation error:", StringComparison.Ordinal)
-            ? string.Empty
-            : text;
-    }
-
-    private async Task RefreshDecompilationAsync(
-        GcxScriptNode? node,
-        CancellationToken cancellationToken)
-    {
-        if (node?.Script == null || node.IsAggregate)
+        if (SettingsStore.Current.IsMgs3 || _documentSession.Document is not { } document)
         {
             return;
         }
 
-        var bytes = (node.Script.Bytes ?? Array.Empty<byte>()).ToArray();
-        var name = node.Name;
-        var isMgs3 = SettingsStore.Current.IsMgs3;
-        var text = await Task.Run(
-            () => _decompilationService.Decompile(bytes, name, isMgs3),
-            cancellationToken);
+        var script = await Task.Run(() => StageScript.Read(document, Names, cancellationToken), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        if (node.Script.Bytes.AsSpan().SequenceEqual(bytes))
+        if (ReferenceEquals(document, _documentSession.Document))
         {
-            _decompiledScripts[name] = text;
-            OnPropertyChanged(nameof(SystemLighting));
+            _projectReferences = _projectReferences.With(script);
+            OnPropertyChanged(nameof(StageScript));
         }
     }
 
@@ -989,35 +587,24 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _gcxFileName = _documentSession.CurrentPath?.FileName ?? "No GCX loaded";
-        _gcxTimestamp = document.Timestamp.ToString();
-        _gcxCryptoSeed = document.CryptoSeed.ToString();
         _gcxScriptCount = document.ScriptDefinitions.Count.ToString();
-        _gcxMainSize = (document.MainScript?.Bytes?.Length ?? 0).ToString();
         NotifyMetadataChanged();
     }
 
     private void ResetMetadata()
     {
         _gcxFileName = "No GCX loaded";
-        _gcxTimestamp = "-";
-        _gcxCryptoSeed = "-";
         _gcxScriptCount = "-";
-        _gcxMainSize = "-";
-        _selectedScriptInfo = "Selected: None";
-        _decompilationText = "No script selected.";
         NotifyMetadataChanged();
-        OnPropertyChanged(nameof(SelectedScriptInfo));
-        OnPropertyChanged(nameof(DecompilationText));
     }
 
     private void NotifyMetadataChanged()
     {
         OnPropertyChanged(nameof(GcxFileName));
-        OnPropertyChanged(nameof(GcxTimestamp));
-        OnPropertyChanged(nameof(GcxCryptoSeed));
         OnPropertyChanged(nameof(GcxScriptCount));
-        OnPropertyChanged(nameof(GcxMainSize));
     }
+
+    private static GclNames Names => GclLanguageStore.Current.Names;
 
     private void BeginProgress(string text, bool indeterminate)
     {
@@ -1061,8 +648,4 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
-
-    private sealed record DocumentAnalysis(
-        IReadOnlyDictionary<string, string> DecompiledScripts,
-        GcxModelReferences References);
 }

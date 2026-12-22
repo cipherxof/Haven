@@ -15,10 +15,13 @@ using Avalonia.Threading;
 using HavenStudio.Editors;
 using HavenStudio.Rendering;
 using HavenStudio.Services;
+using HavenStudio.Services.Game;
 using HavenStudio.Services.Workspace;
 using Serilog;
 
 namespace HavenStudio;
+
+public sealed record RecentStage(string Name, string Folder);
 
 public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 {
@@ -31,10 +34,25 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public CollisionEditorViewModel CollisionEditor { get; }
     public MapEditorViewModel MapEditor { get; }
     public MinimapViewModel Minimap { get; } = new();
+    public SceneTreeViewModel SceneTree { get; }
+    public CommandPaletteViewModel Palette { get; }
+    public GameLibrary Library { get; } = new();
+    public PrefabTrayViewModel Prefabs { get; }
+    public GameBrowserViewModel GameBrowser { get; }
     public IWorkspaceCatalog? Workspace => _workspaceSession.Catalog;
     public WorkspaceSnapshot? WorkspaceSnapshot => Workspace?.Snapshot ?? _workspaceSession.Snapshot;
 
-    private int _selectedTabIndex;
+    private const int UnsavedCheckInterval = 4;
+
+    private EditorMode _mode = EditorMode.Scene;
+    private EditorMode _lastMapMode = EditorMode.Scene;
+    private bool _isInspectorVisible = !SettingsStore.Current.IsInspectorMinimized;
+    private bool _isScenePanelVisible = true;
+    private bool _isOverhead;
+    private bool _isPrefabTrayOpen;
+    private MinimapPlane? _minimapPlane;
+    private int _statusTicks;
+    private IReadOnlyList<string> _unsavedDocuments = [];
     private string _rootFolderName = string.Empty;
     private string? _rootFolderPath;
     private readonly WorkspaceSession _workspaceSession = new();
@@ -44,37 +62,255 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private DispatcherTimer? _statusTimer;
     private bool _disposed;
 
-    public int SelectedTabIndex
+    public EditorMode Mode
     {
-        get => _selectedTabIndex;
+        get => _mode;
         set
         {
-            if (_selectedTabIndex == value)
+            if (_mode == value)
             {
                 return;
             }
 
-            _selectedTabIndex = value;
+            _mode = value;
+            if (value != EditorMode.Scripting)
+            {
+                _lastMapMode = value;
+                if (MapEditor.Mode != value)
+                {
+                    MapEditor.Mode = value;
+                    SceneTree.ShowMode(value);
+                }
+            }
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedModeIndex));
             OnPropertyChanged(nameof(IsMapSelected));
             OnPropertyChanged(nameof(IsScriptingSelected));
+            OnPropertyChanged(nameof(IsInspectorShown));
+            OnPropertyChanged(nameof(IsInspectorMinimized));
+            OnPropertyChanged(nameof(IsPrefabTrayShown));
         }
     }
 
-    public bool IsMapSelected => SelectedTabIndex == 0;
-    public bool IsScriptingSelected => SelectedTabIndex == 1;
+    public int SelectedModeIndex
+    {
+        get => (int)_mode;
+        set
+        {
+            if (Enum.IsDefined((EditorMode)value))
+            {
+                Mode = (EditorMode)value;
+            }
+        }
+    }
 
-    public string StatusLeftText => BuildStatusLeftText();
+    public bool IsMapSelected => _mode != EditorMode.Scripting;
+    public bool IsScriptingSelected => _mode == EditorMode.Scripting;
+
+    /// <summary>The strip of models belongs to the Scene mode, so opening it goes there.</summary>
+    public bool IsPrefabTrayShown
+    {
+        get => _isPrefabTrayOpen && _mode == EditorMode.Scene;
+        set
+        {
+            _isPrefabTrayOpen = value;
+            if (value)
+            {
+                Mode = EditorMode.Scene;
+                RefreshPlacementTargets();
+            }
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsScenePanelVisible
+    {
+        get => _isScenePanelVisible;
+        set
+        {
+            _isScenePanelVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsInspectorVisible
+    {
+        get => _isInspectorVisible;
+        set
+        {
+            _isInspectorVisible = value;
+            SettingsStore.Current.IsInspectorMinimized = !value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsInspectorShown));
+            OnPropertyChanged(nameof(IsInspectorMinimized));
+        }
+    }
+
+    public bool IsInspectorShown => _isInspectorVisible && IsMapSelected;
+
+    /// <summary>A narrow strip stays in its place to open it again.</summary>
+    public bool IsInspectorMinimized => !_isInspectorVisible && IsMapSelected;
+
+    public bool IsOverhead
+    {
+        get => _isOverhead;
+        set
+        {
+            SceneHost.SetOverhead(value);
+            RefreshOverhead();
+        }
+    }
+
+    public bool IsPerspective
+    {
+        get => !_isOverhead;
+        set => IsOverhead = !value;
+    }
+
+    public int UnsavedCount => _unsavedDocuments.Count;
+    public bool HasUnsavedChanges => _unsavedDocuments.Count > 0;
+    public string SaveToolTip => HasUnsavedChanges
+        ? $"Save {string.Join(", ", _unsavedDocuments)} (Ctrl+S)"
+        : "No unsaved changes";
+
+    public string CameraText => BuildCameraText();
     public string RootFolderName => _rootFolderName;
+    public bool HasStage => !string.IsNullOrEmpty(_rootFolderPath);
+    public string StageName => string.IsNullOrEmpty(_rootFolderName) ? "Open a stage" : _rootFolderName;
     public string? RootFolderPath => _rootFolderPath;
     public bool IsWorkspaceScanning => _isWorkspaceScanning;
     public WorkspaceScanProgress? WorkspaceScanProgress => _workspaceScanProgress;
     public MainWindowViewModel()
     {
+        // Loads the saved game choice. Until it is read, files are parsed with the wrong byte order.
+        _ = SettingsStore.Current;
         GcxEditor = new GcxEditorViewModel(SceneHost);
         CollisionEditor = new CollisionEditorViewModel(SceneHost);
         MapEditor = new MapEditorViewModel(SceneHost, CollisionEditor, GcxEditor);
+        SceneTree = new SceneTreeViewModel(MapEditor);
+        Palette = new CommandPaletteViewModel(SceneTree, OpenMatch);
+        Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails(() => Library.Index?.SharedStage));
+        GcxEditor.PropertyChanged += OnGcxEditorChanged;
+        GameBrowser = new GameBrowserViewModel(Library);
+        GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);
+        Library.PropertyChanged += OnLibraryChanged;
+        SettingsStore.Current.PropertyChanged += OnSettingsChanged;
+        Minimap.PropertyChanged += OnMinimapChanged;
+        ViewportControl.ViewChanged += ShowCameraOnMinimap;
         StartStatusTimer();
+    }
+
+    public IReadOnlyList<RecentStage> RecentStages => SettingsStore.Current.RecentStages
+        .Where(Directory.Exists)
+        .Select(folder => new RecentStage(Path.GetFileName(folder), folder))
+        .ToArray();
+    public bool HasRecentStages => RecentStages.Count > 0;
+
+    private void OnMinimapChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MinimapViewModel.CurrentLevel))
+        {
+            _minimapPlane = Minimap.CurrentLevel is { } level
+                ? MinimapSpawns.GetPlane(CollisionEditor.GeomFile?.GeoEffects ?? [], level.Projection)
+                : null;
+            ShowCameraOnMinimap();
+        }
+    }
+
+    private void ShowCameraOnMinimap() => Minimap.Camera = _minimapPlane is { } plane
+        ? MinimapCamera.Create(SceneHost.Scene.Camera, plane, Minimap.AspectRatio)
+        : null;
+
+    /// <summary>Lists the selected game in the background.</summary>
+    public Task LoadGameAsync() =>
+        Library.LoadAsync(SettingsStore.Current.GameDirectory, Extensions.EndianBinaryReader.DefaultEndianness);
+
+    private void OnLibraryChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!Library.IsLoading)
+        {
+            GcxEditor.SetSharedModels(Library.Prefabs
+                .Where(prefab => prefab.IsShared)
+                .ToDictionary(prefab => prefab.Hash, prefab => prefab.Title));
+            MapEditor.SetCollisionMeshNames(GameMesh.GetNames(Library.Prefabs));
+        }
+    }
+
+    private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsStore.GameDirectory))
+        {
+            _ = LoadGameAsync();
+        }
+        else if (e.PropertyName == nameof(SettingsStore.RecentStages))
+        {
+            OnPropertyChanged(nameof(RecentStages));
+            OnPropertyChanged(nameof(HasRecentStages));
+        }
+    }
+
+    /// <summary>Shows files that were added to the open stage.</summary>
+    public void RefreshWorkspaceFiles()
+    {
+        if (Workspace is { Snapshot: { } snapshot } workspace)
+        {
+            GcxEditor.SetWorkspace(workspace, snapshot);
+            RefreshWorkspaceTree();
+            ShowStagePrefabs(workspace.RootPath, snapshot);
+        }
+    }
+
+    private void ShowStagePrefabs(string folder, WorkspaceSnapshot snapshot) => Prefabs.SetStage(
+        Library.FindStage(folder) ?? new GameStage(Path.GetFileName(folder), folder, string.Empty),
+        GcxEditor.GetProjectModelPaths(),
+        snapshot);
+
+    private void OnGcxEditorChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GcxEditorViewModel.ProcedureNames))
+        {
+            RefreshPlacementTargets();
+        }
+    }
+
+    private void RefreshPlacementTargets()
+    {
+        // Finding the default script reads all scripts, so it waits until the list is visible.
+        if (_isPrefabTrayOpen)
+        {
+            Prefabs.SetProcedures(GcxEditor.ProcedureNames, GcxEditor.DefaultPlacementProcedureName);
+        }
+    }
+
+    /// <summary>Returns from Scripting to the map mode used last.</summary>
+    public void ShowMap() => Mode = _lastMapMode;
+
+    private void OpenMatch(SceneTreeMatch match)
+    {
+        ShowMap();
+        MapEditor.SelectedOutlineItem = match.Item;
+        MapEditor.FocusSelected();
+    }
+
+    public void RefreshUnsaved()
+    {
+        var documents = MapEditor.UnsavedDocuments;
+        if (documents.SequenceEqual(_unsavedDocuments))
+        {
+            return;
+        }
+        _unsavedDocuments = documents;
+        OnPropertyChanged(nameof(UnsavedCount));
+        OnPropertyChanged(nameof(HasUnsavedChanges));
+        OnPropertyChanged(nameof(SaveToolTip));
+    }
+
+    private void RefreshOverhead()
+    {
+        // Turning the camera leaves the overhead view, so the switch follows the camera.
+        _isOverhead = SceneHost.IsOverhead;
+        OnPropertyChanged(nameof(IsOverhead));
+        OnPropertyChanged(nameof(IsPerspective));
     }
 
     private void StartStatusTimer()
@@ -90,19 +326,26 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnStatusTimerTick(object? sender, EventArgs e)
     {
-        OnPropertyChanged(nameof(StatusLeftText));
+        OnPropertyChanged(nameof(CameraText));
+        if (_isOverhead != SceneHost.IsOverhead)
+        {
+            RefreshOverhead();
+        }
+        if (++_statusTicks % UnsavedCheckInterval == 0)
+        {
+            RefreshUnsaved();
+        }
     }
 
-    private string BuildStatusLeftText()
+    private string BuildCameraText()
     {
-        const string baseText = "";
         if (!IsMapSelected)
         {
-            return baseText;
+            return string.Empty;
         }
 
         var pos = SceneHost.Scene.Camera.Position;
-        return $"{baseText}{pos.X:0.00}, {pos.Y:0.00}, {pos.Z:0.00}";
+        return $"{pos.X:0.00}, {pos.Y:0.00}, {pos.Z:0.00}";
     }
 
     public void AddModel(string modelType)
@@ -134,6 +377,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task LoadFromFolderAsync(string folderPath)
     {
+        MapEditor.BeginNavigationWorkspaceChange();
+        folderPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
         var rootDirectory = new DirectoryInfo(folderPath);
         var loadGeneration = Interlocked.Increment(ref _workspaceLoadGeneration);
         _isWorkspaceScanning = true;
@@ -143,7 +388,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
         var catalog = new WorkspaceCatalog(
             folderPath,
-            Extensions.EndianBinaryReader.DefaultEndianness);
+            Extensions.EndianBinaryReader.DefaultEndianness,
+            () => Library.Originals);
         var progress = new Progress<WorkspaceScanProgress>(value =>
         {
             if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration))
@@ -186,9 +432,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         _rootFolderName = rootDirectory.Name;
         _rootFolderPath = folderPath;
         OnPropertyChanged(nameof(RootFolderName));
+        OnPropertyChanged(nameof(StageName));
+        OnPropertyChanged(nameof(HasStage));
+
+        SettingsStore.Current.AddRecentStage(folderPath);
 
         GcxEditor.SetWorkspace(catalog, snapshot);
         CollisionEditor.SetWorkspace(catalog);
+        ShowStagePrefabs(catalog.RootPath, snapshot);
         OnPropertyChanged(nameof(Workspace));
         OnPropertyChanged(nameof(WorkspaceSnapshot));
 
@@ -215,6 +466,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
         var stageStem = Path.GetFileNameWithoutExtension(geomPath?.FileName ?? gcxPath?.FileName);
         await MapEditor.DiscoverLightsAsync(catalog, stageStem);
+        if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration)) return;
+        await MapEditor.DiscoverNavigationAsync(catalog, stageStem, anchor: geomPath ?? gcxPath);
+        if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration)) return;
 
         _ = LoadMinimapAsync(catalog, loadGeneration);
     }
@@ -285,14 +539,28 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task LoadGeomFromFilePathAsync(string geomPath)
     {
+        MapEditor.BeginNavigationWorkspaceChange();
+        long generation = Interlocked.Increment(ref _workspaceLoadGeneration);
         await CollisionEditor.LoadFromFilePathAsync(geomPath);
+        if (generation != Volatile.Read(ref _workspaceLoadGeneration)) return;
         GcxEditor.SetGeomFile(CollisionEditor.GeomFile);
+        var path = WorkspacePath.Physical(geomPath);
+        var catalog = new WorkspaceCatalog(Path.GetDirectoryName(path.PhysicalPath)!, Extensions.EndianBinaryReader.DefaultEndianness);
+        await catalog.ScanAsync();
+        if (generation != Volatile.Read(ref _workspaceLoadGeneration)) return;
+        await MapEditor.DiscoverNavigationAsync(catalog, Path.GetFileNameWithoutExtension(path.FileName), anchor: path);
     }
 
     public async Task LoadGeomFromWorkspacePathAsync(WorkspacePath geomPath)
     {
+        MapEditor.BeginNavigationWorkspaceChange();
+        long generation = Interlocked.Increment(ref _workspaceLoadGeneration);
+        var workspace = Workspace;
         await CollisionEditor.LoadFromWorkspacePathAsync(geomPath);
+        if (generation != Volatile.Read(ref _workspaceLoadGeneration)) return;
         GcxEditor.SetGeomFile(CollisionEditor.GeomFile);
+        if (workspace != null)
+            await MapEditor.DiscoverNavigationAsync(workspace, Path.GetFileNameWithoutExtension(geomPath.FileName), anchor: geomPath);
     }
 
     public Task LoadLightsFromWorkspacePathAsync(
@@ -301,6 +569,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         CancellationToken cancellationToken = default)
     {
         return MapEditor.LoadLightsFromWorkspacePathAsync(path, workspace, cancellationToken);
+    }
+
+    public Task LoadNavigationFromWorkspacePathAsync(
+        WorkspacePath path,
+        IWorkspaceCatalog workspace,
+        CancellationToken cancellationToken = default)
+    {
+        return MapEditor.LoadNavigationFileAsync(path, workspace, cancellationToken);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -384,6 +660,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             _statusTimer = null;
         }
 
+        ViewportControl.ViewChanged -= ShowCameraOnMinimap;
+        SettingsStore.Current.PropertyChanged -= OnSettingsChanged;
+        GcxEditor.PropertyChanged -= OnGcxEditorChanged;
+        Library.PropertyChanged -= OnLibraryChanged;
+        Prefabs.Dispose();
+        GameBrowser.Dispose();
+        Library.Dispose();
+        SceneTree.Dispose();
         GcxEditor.Dispose();
         MapEditor.Dispose();
         Minimap.Dispose();
