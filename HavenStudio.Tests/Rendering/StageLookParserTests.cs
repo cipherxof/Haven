@@ -1,6 +1,7 @@
 using Avalonia3DControl.Rendering;
 using HavenStudio.Formats.Lit;
 using HavenStudio.Rendering;
+using HavenStudio.Tests.TestSupport;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Rendering;
@@ -25,7 +26,13 @@ public sealed class StageLookParserTests
         var file = new LitFile { Color = new LitColor(255, 0, 51, 2), Direction = new Vector4(0, 0, 5, 0) };
 
         var fromScript = StageLookParser.Parse(
-            ["command NewSystemLightSet -dir 0 -1000 0 -color 1500 1000 500 -chara_color 100 200 300"], file).Sun;
+            ScriptText.Commands("""
+                command [71e7d6] \
+                    -dir 0 -1000 0 \
+                    -color 1500 1000 500 \
+                    -chara_color 100 200 300
+                """),
+            file).Sun;
         var fromFile = StageLookParser.Parse([], file).Sun;
 
         Assert.Equal(-Vector3.UnitY, fromScript.Direction);
@@ -39,17 +46,18 @@ public sealed class StageLookParserTests
     public void First_command_sets_the_stage_up_and_names_can_be_hashes()
     {
         var look = StageLookParser.Parse(
-            [
-                """
-                chara [66B099] [66B099] \
+            ScriptText.Commands("""
+                chara [66b099] [66b099] \
                     -near 100 \
                     -far 400000 \
                     -rgb 745 756 509 \
                     -limit 0 371
-                command [71E7D6] -d[019D92] 0 0 1000 -c[693E58] 1000 1000 1000
-                command [71E7D6] -d[019D92] 1000 0 0
-                """
-            ],
+                command [71e7d6] \
+                    -d[019d92] 0 0 1000 \
+                    -c[693e58] 1000 1000 1000
+                command [71e7d6] \
+                    -d[019d92] 1000 0 0
+                """),
             null);
 
         Assert.Equal(new StageFog(100, 400000, new Vector3(0.745f, 0.756f, 0.509f), 0, 0.371f), look.Fog);
@@ -61,7 +69,8 @@ public sealed class StageLookParserTests
     [InlineData(300, 3f)]
     public void Glow_is_wide_only_from_half_a_pixel_on(int value, float? expected)
     {
-        var look = StageLookParser.Parse([$"command [736D11] -t[DD2735] 800 -g[F08179] {value}"], null);
+        var look = StageLookParser.Parse(
+            ScriptText.Commands($"command [736d11] \\\n -t[dd2735] 800 \\\n -g[f08179] {value}"), null);
 
         Assert.Equal(0.8f, look.Bloom.Threshold);
         Assert.Equal(expected, look.Bloom.Width);

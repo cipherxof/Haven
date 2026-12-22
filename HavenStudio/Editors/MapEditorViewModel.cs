@@ -2456,7 +2456,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     private void OnGcxEditorPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
-        if (eventArgs.PropertyName == nameof(GcxEditorViewModel.SystemLighting))
+        if (eventArgs.PropertyName == nameof(GcxEditorViewModel.StageScript))
         {
             ApplyGameLighting();
             return;
@@ -2534,7 +2534,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         CancelLightingBake();
         var primary = PrimaryLightDocument;
-        var sceneLighting = _gcxEditor.SystemLighting;
+        var sceneLighting = GcxSystemLightParser.Parse(_gcxEditor.StageScript.Commands);
         var samples = new Dictionary<PlacedModelReference, SampledLighting>(ReferenceEqualityComparer.Instance);
         var stageModels = new List<(Model3D Model, LightVertexBaker.SpatialBakeInput Input)>();
         var usesStageLook = UsesStageLook;
@@ -2695,7 +2695,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                     LightSampler.Sample(
                         PrimaryLightDocument.Document,
                         model.Position,
-                        _gcxEditor.SystemLighting));
+                        GcxSystemLightParser.Parse(_gcxEditor.StageScript.Commands)));
             }
         }
         _sceneHost.ViewportControl.RequestNextFrameRendering();

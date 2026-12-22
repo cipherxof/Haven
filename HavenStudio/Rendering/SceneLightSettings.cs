@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HavenStudio.Editors.GcxEditing;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Rendering;
@@ -14,27 +15,27 @@ public sealed record SceneLightSettings(
 
 public static class GcxSystemLightParser
 {
-    public static SceneLightSettings? Parse(IEnumerable<string> decompiledScripts)
+    public static SceneLightSettings? Parse(IEnumerable<ScriptCommand> commands)
     {
-        ArgumentNullException.ThrowIfNull(decompiledScripts);
-        return ScriptCommandReader
-            .Find(decompiledScripts, StageLookParser.SunCommand, Utils.String.HashString("NewSystemLightSet"))
+        ArgumentNullException.ThrowIfNull(commands);
+        return commands
+            .Where(command => command.Names.Contains(StageLookParser.SunCommand))
             .Select(Read)
             .FirstOrDefault(settings => settings != null);
     }
 
-    private static SceneLightSettings? Read(ScriptCommandReader command)
+    private static SceneLightSettings? Read(ScriptCommand command)
     {
-        if (command.Read(Hash("dir"), 3) is not { } direction ||
-            command.Read(Hash("color"), 3) is not { } color ||
+        if (command.ReadNumbers(Hash("dir"), 3) is not { } direction ||
+            command.ReadNumbers(Hash("color"), 3) is not { } color ||
             ToVector(direction).LengthSquared <= 0.000001f)
         {
             return null;
         }
 
         Vector3? ambient = null;
-        if (command.Read(Hash("hemispherelight_frontcolor"), 4) is { } front &&
-            command.Read(Hash("hemispherelight_backcolor"), 4) is { } back)
+        if (command.ReadNumbers(Hash("hemispherelight_frontcolor"), 4) is { } front &&
+            command.ReadNumbers(Hash("hemispherelight_backcolor"), 4) is { } back)
         {
             ambient = ToVector(front) / 1000 * MathF.Max(0, front[3] / 1000) +
                 ToVector(back) / 1000 * MathF.Max(0, back[3] / 1000);

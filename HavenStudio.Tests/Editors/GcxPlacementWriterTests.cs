@@ -414,7 +414,7 @@ public sealed class GcxPlacementWriterTests
     }
 
     [Fact]
-    public void Scanner_resolves_foreach_model_arguments_without_treating_data_as_stage_models()
+    public void Scanner_resolves_foreach_model_arguments()
     {
         const string decompiled = """
             command foreach \
@@ -437,32 +437,7 @@ public sealed class GcxPlacementWriterTests
                 HavenStudio.Utils.String.HashString("model_b")
             ],
             references.PlacedModels.Select(placement => placement.ModelHash));
-        Assert.Empty(references.StageModelHashes);
         Assert.All(references.PlacedModels, placement => Assert.NotNull(placement.PropertyPositionHash));
-    }
-
-    [Fact]
-    public void Scanner_resolves_only_stage_model_argument_from_stage_foreach_data()
-    {
-        const string decompiled = """
-            command foreach \
-                -argc 2 \
-                -repeat 2 \
-                -data stage_1 stage_model_a stage_2 stage_model_b \
-                -exec proc {
-                    chara NewPutStageModelSet $arg1 \
-                        -model $arg2
-                }
-            """;
-
-        var references = new GcxModelReferenceScanner().ScanDecompiledScripts([decompiled]);
-
-        Assert.True(references.StageModelHashes.SetEquals(
-        [
-            HavenStudio.Utils.String.HashString("stage_model_a"),
-            HavenStudio.Utils.String.HashString("stage_model_b")
-        ]));
-        Assert.Empty(references.PlacedModels);
     }
 
     [Fact]
@@ -524,7 +499,6 @@ public sealed class GcxPlacementWriterTests
         Assert.Contains(references.PlacedModels, placement =>
             placement.ModelHash == HavenStudio.Utils.String.HashString("prop_model") &&
             placement.EffectHash == HavenStudio.Utils.String.HashString("prop_anchor"));
-        Assert.DoesNotContain(HavenStudio.Utils.String.HashString("prop_model"), references.StageModelHashes);
     }
 
     [Fact]

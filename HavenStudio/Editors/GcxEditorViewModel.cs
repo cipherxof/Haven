@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using AvaloniaHex.Document;
 using HavenStudio.Editors.GcxEditing;
+using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
@@ -30,7 +31,6 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     private readonly GcxModelReferenceScanner _modelReferenceScanner;
     private readonly ProjectModelLoader _projectModelLoader;
     private readonly GcxValidationService _validationService;
-    private readonly GcxDecompilationService _decompilationService;
 
     private IWorkspaceCatalog? _workspace;
     private WorkspaceSnapshot? _workspaceSnapshot;
@@ -43,7 +43,6 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     private double _progressValue;
     private string _progressText = string.Empty;
     private bool _disposed;
-    private Dictionary<string, string> _decompiledScripts = new(StringComparer.OrdinalIgnoreCase);
     private GcxModelReferences _projectReferences = GcxModelReferences.Empty;
     /// <summary>Whether the map shows the objects of the open script.</summary>
     private bool _isSceneCurrent;
@@ -57,7 +56,6 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         _modelReferenceScanner = new GcxModelReferenceScanner();
         _projectModelLoader = new ProjectModelLoader();
         _validationService = new GcxValidationService();
-        _decompilationService = new GcxDecompilationService();
         Text = new GclEditorViewModel(_documentSession, GclLanguageStore.Current, ApplyCompiled);
         Text.PropertyChanged += OnTextPropertyChanged;
     }
@@ -77,8 +75,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     public double ProgressValue => _progressValue;
     public string ProgressText => _progressText;
     public bool HasDocument => _documentSession.HasDocument;
-    public IReadOnlyCollection<string> DecompiledScripts => _decompiledScripts.Values;
-    public SceneLightSettings? SystemLighting => GcxSystemLightParser.Parse(_decompiledScripts.Values);
+    /// <summary>What the script loads and sets up for the whole stage.</summary>
+    public StageScript StageScript => _projectReferences.Script;
     public IReadOnlyList<string> ProcedureNames => ScriptItems
         .Select(node => node.Name)
         .ToArray();
@@ -180,7 +178,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
             {
                 if (_scriptEditor.CommitHexDocument())
                 {
-                    _ = RefreshDecompilationAsync(_scriptEditor.SelectedScript, CancellationToken.None);
+                    _ = RefreshStageScriptAsync(CancellationToken.None);
                     OnPropertyChanged(nameof(IsDirty));
                 }
                 SelectScript(value);
@@ -220,7 +218,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         {
             return;
         }
-        await RefreshDecompilationAsync(_scriptEditor.SelectedScript, cancellationToken);
+        await RefreshStageScriptAsync(cancellationToken);
         PublishSelection();
         UpdateMetadata();
         OnPropertyChanged(nameof(IsDirty));
@@ -231,7 +229,6 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     {
         var selected = _scriptEditor.SelectedScript?.Name;
         _documentSession.Replace(bytes);
-        _decompiledScripts.Clear();
         PublishLoadedDocument();
         if (ScriptItems.FirstOrDefault(node => node.Name == selected) is { } node)
         {
@@ -255,7 +252,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
             return;
         }
 
-        await RefreshDecompilationAsync(_scriptEditor.SelectedScript, cancellationToken);
+        await RefreshStageScriptAsync(cancellationToken);
         PublishSelection();
         OnPropertyChanged(nameof(IsDirty));
     }
@@ -327,12 +324,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
             }
 
             cancellation.Token.ThrowIfCancellationRequested();
-            var analysis = await AnalyzeDocumentAsync(
-                forceDecompilation: true,
-                cancellationToken: cancellation.Token);
-            _decompiledScripts = new Dictionary<string, string>(analysis.DecompiledScripts, StringComparer.OrdinalIgnoreCase);
+            var references = await ScanReferencesAsync(cancellation.Token);
             PublishLoadedDocument();
-            var references = analysis.References;
             await LoadProjectModelsAsync(references, cancellation.Token);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -355,12 +348,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         var cancellation = BeginOperation();
         try
         {
-            var analysis = await AnalyzeDocumentAsync(
-                forceDecompilation: false,
-                cancellationToken: cancellation.Token);
-            _decompiledScripts = new Dictionary<string, string>(analysis.DecompiledScripts, StringComparer.OrdinalIgnoreCase);
-            var references = analysis.References;
-            await LoadProjectModelsAsync(references, cancellation.Token);
+            await LoadProjectModelsAsync(await ScanReferencesAsync(cancellation.Token), cancellation.Token);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -381,38 +369,19 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
-    private Task<DocumentAnalysis> AnalyzeDocumentAsync(
-        bool forceDecompilation,
-        CancellationToken cancellationToken)
+    private Task<GcxModelReferences> ScanReferencesAsync(CancellationToken cancellationToken)
     {
-        var document = _documentSession.Document;
-        if (document == null)
+        if (_documentSession.Document is not { } document)
         {
-            return Task.FromResult(new DocumentAnalysis(
-                new Dictionary<string, string>(),
-                GcxModelReferences.Empty));
+            return Task.FromResult(GcxModelReferences.Empty);
         }
 
         var geometry = _geometry;
         var isMgs3 = SettingsStore.Current.IsMgs3;
-        var cachedDecompilation = forceDecompilation || _decompiledScripts.Count == 0
-            ? null
-            : new Dictionary<string, string>(_decompiledScripts, StringComparer.OrdinalIgnoreCase);
         BeginProgress("Scanning GCX model references...", indeterminate: true);
-        return Task.Run(() =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var decompiled = cachedDecompilation ?? _decompilationService.DecompileDocument(
-                document,
-                isMgs3,
-                cancellationToken);
-            var references = _modelReferenceScanner.Scan(
-                document,
-                geometry,
-                isMgs3,
-                cancellationToken);
-            return new DocumentAnalysis(decompiled, references);
-        }, cancellationToken);
+        return Task.Run(
+            () => _modelReferenceScanner.Scan(document, geometry, isMgs3, cancellationToken, Names),
+            cancellationToken);
     }
 
     private async Task LoadProjectModelsAsync(
@@ -431,6 +400,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
                 PlacementsReplaced?.Invoke();
                 _sceneHost.ClearLayer(SceneLayer.VisualModels);
                 _isSceneCurrent = true;
+                OnPropertyChanged(nameof(StageScript));
             });
             return;
         }
@@ -545,7 +515,6 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         ScriptItems.Clear();
         Text.Reset();
         _scriptEditor.Reset();
-        _decompiledScripts.Clear();
         _projectReferences = GcxModelReferences.Empty;
         ResetMetadata();
         OnPropertyChanged(nameof(ScriptItems));
@@ -555,6 +524,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(HasDocument));
         OnPropertyChanged(nameof(ProcedureNames));
         OnPropertyChanged(nameof(DefaultPlacementProcedureName));
+        OnPropertyChanged(nameof(StageScript));
     }
 
     private void PublishLoadedDocument()
@@ -590,26 +560,20 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(HasSelectedScript));
     }
 
-    private async Task RefreshDecompilationAsync(
-        GcxScriptNode? node,
-        CancellationToken cancellationToken)
+    /// <summary>Reads again what the script sets up, after bytes of it were typed.</summary>
+    private async Task RefreshStageScriptAsync(CancellationToken cancellationToken)
     {
-        if (node == null)
+        if (SettingsStore.Current.IsMgs3 || _documentSession.Document is not { } document)
         {
             return;
         }
 
-        var bytes = (node.Script.Bytes ?? Array.Empty<byte>()).ToArray();
-        var name = node.Name;
-        var isMgs3 = SettingsStore.Current.IsMgs3;
-        var text = await Task.Run(
-            () => _decompilationService.Decompile(bytes, name, isMgs3),
-            cancellationToken);
+        var script = await Task.Run(() => StageScript.Read(document, Names, cancellationToken), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        if (node.Script.Bytes.AsSpan().SequenceEqual(bytes))
+        if (ReferenceEquals(document, _documentSession.Document))
         {
-            _decompiledScripts[name] = text;
-            OnPropertyChanged(nameof(SystemLighting));
+            _projectReferences = _projectReferences.With(script);
+            OnPropertyChanged(nameof(StageScript));
         }
     }
 
@@ -639,6 +603,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(GcxFileName));
         OnPropertyChanged(nameof(GcxScriptCount));
     }
+
+    private static GclNames Names => GclLanguageStore.Current.Names;
 
     private void BeginProgress(string text, bool indeterminate)
     {
@@ -682,8 +648,4 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
-
-    private sealed record DocumentAnalysis(
-        IReadOnlyDictionary<string, string> DecompiledScripts,
-        GcxModelReferences References);
 }

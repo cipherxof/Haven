@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia3DControl.Rendering;
+using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Lit;
 using OpenTK.Mathematics;
 
@@ -28,11 +29,10 @@ public static class StageLookParser
     private static readonly uint Scale = Name("scale");
 
     /// <param name="lights">The file with the lights of the stage. It has a sun too, which only some scripts use.</param>
-    public static StageLook Parse(IEnumerable<string> scripts, LitFile? lights)
+    public static StageLook Parse(IReadOnlyList<ScriptCommand> commands, LitFile? lights)
     {
-        ArgumentNullException.ThrowIfNull(scripts);
-        var texts = scripts.ToArray();
-        var sun = Find(SunCommand, Name("NewSystemLightSet"));
+        ArgumentNullException.ThrowIfNull(commands);
+        var sun = Find(SunCommand);
         return new StageLook
         {
             Sun = ReadSun(sun, lights, Find(ShadowCommand)?.ReadNumber(0xC26C0A, 50000) ?? 50000),
@@ -44,10 +44,10 @@ public static class StageLookParser
             ColorFilter = Find(ColorFilterCommand) is { } filter ? ReadColorFilter(filter) : new StageColorFilter()
         };
 
-        ScriptCommandReader? Find(params uint[] names) => ScriptCommandReader.Find(texts, names).FirstOrDefault();
+        ScriptCommand? Find(uint name) => commands.FirstOrDefault(command => command.Names.Contains(name));
     }
 
-    private static StageSun ReadSun(ScriptCommandReader? command, LitFile? lights, float shadowDistance)
+    private static StageSun ReadSun(ScriptCommand? command, LitFile? lights, float shadowDistance)
     {
         var sun = new StageSun { ShadowDistance = shadowDistance, Color = Vector3.Zero, ObjectColor = Vector3.Zero };
         if (lights != null && (command == null || command.Has(Name("l"))))
@@ -59,22 +59,22 @@ public static class StageLookParser
         {
             return sun;
         }
-        var direction = command.Read(Name("dir"), 3) is { } values
+        var direction = command.ReadNumbers(Name("dir"), 3) is { } values
             ? Direction(ToVector(values), sun.Direction)
             : sun.Direction;
-        var stage = command.Read(Color, 3) is { } stageColor ? ToVector(stageColor) / 1000 : sun.Color;
-        var objects = command.Read(Name("chara_color"), 3) is { } objectColor ? ToVector(objectColor) / 1000 : stage;
+        var stage = command.ReadNumbers(Color, 3) is { } stageColor ? ToVector(stageColor) / 1000 : sun.Color;
+        var objects = command.ReadNumbers(Name("chara_color"), 3) is { } objectColor ? ToVector(objectColor) / 1000 : stage;
         return sun with { Direction = direction, Color = stage, ObjectColor = objects };
     }
 
-    private static StageHemisphere ReadHemisphere(ScriptCommandReader? command)
+    private static StageHemisphere ReadHemisphere(ScriptCommand? command)
     {
         var light = new StageHemisphere();
         if (command == null)
         {
             return light;
         }
-        if (command.Read(Name("hemispherelight_rot"), 2) is { } turn)
+        if (command.ReadNumbers(Name("hemispherelight_rot"), 2) is { } turn)
         {
             var (x, y) = (MathHelper.DegreesToRadians(turn[0]), MathHelper.DegreesToRadians(turn[1]));
             light = light with
@@ -89,9 +89,9 @@ public static class StageLookParser
         };
     }
 
-    private static StageFog ReadFog(ScriptCommandReader command)
+    private static StageFog ReadFog(ScriptCommand command)
     {
-        var limit = command.Read(Limit, 2);
+        var limit = command.ReadNumbers(Limit, 2);
         return new StageFog(
             command.ReadNumber(Name("near"), 0f),
             command.ReadNumber(Name("far"), 10000f),
@@ -100,7 +100,7 @@ public static class StageLookParser
             limit == null ? 1 : limit[1] / 1000);
     }
 
-    private static StageExposure ReadExposure(ScriptCommandReader command)
+    private static StageExposure ReadExposure(ScriptCommand command)
     {
         var otherwise = new StageExposure();
         return new StageExposure
@@ -116,7 +116,7 @@ public static class StageLookParser
         };
     }
 
-    private static StageBloom ReadBloom(ScriptCommandReader command)
+    private static StageBloom ReadBloom(ScriptCommand command)
     {
         var otherwise = new StageBloom();
         var width = command.ReadNumber(0xF08179, 0f) / 100;
@@ -129,9 +129,9 @@ public static class StageLookParser
         };
     }
 
-    private static StageGlare ReadGlare(ScriptCommandReader command)
+    private static StageGlare ReadGlare(ScriptCommand command)
     {
-        var color = command.Read(Color, 4) ?? [200, 200, 100, 128];
+        var color = command.ReadNumbers(Color, 4) ?? [200, 200, 100, 128];
         return new StageGlare
         {
             Color = ToVector(color) / 255,
@@ -141,12 +141,12 @@ public static class StageLookParser
         };
     }
 
-    private static StageColorFilter ReadColorFilter(ScriptCommandReader command)
+    private static StageColorFilter ReadColorFilter(ScriptCommand command)
     {
         return new StageColorFilter
         {
             Gray = command.ReadNumber(Name("mono"), 0f) / 100,
-            Scale = command.Read(Scale, 3) is { } scale ? ToVector(scale) / 100 : Vector3.One,
+            Scale = command.ReadNumbers(Scale, 3) is { } scale ? ToVector(scale) / 100 : Vector3.One,
             Brightness = command.ReadNumber(Name("bright"), 0f) / 100,
             Contrast = command.ReadNumber(0x7DC777, 0f) / 100,
             Darkest = ReadColor(command, 0x8A67B4, Vector3.Zero),
@@ -154,8 +154,8 @@ public static class StageLookParser
         };
     }
 
-    private static Vector3 ReadColor(ScriptCommandReader command, uint option, Vector3 otherwise) =>
-        command.Read(option, 3) is { } values ? ToVector(values) / 1000 : otherwise;
+    private static Vector3 ReadColor(ScriptCommand command, uint option, Vector3 otherwise) =>
+        command.ReadNumbers(option, 3) is { } values ? ToVector(values) / 1000 : otherwise;
 
     private static Vector3 ToVector(float[] values) => new(values[0], values[1], values[2]);
 

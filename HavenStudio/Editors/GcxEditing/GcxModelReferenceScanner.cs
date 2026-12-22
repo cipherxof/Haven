@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
+using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Utils;
@@ -90,14 +91,24 @@ public sealed class GcxModelReferences
 
     public GcxModelReferences(
         IReadOnlySet<uint> stageModelHashes,
-        IReadOnlyList<PlacedModelReference> placedModels)
+        IReadOnlyList<PlacedModelReference> placedModels,
+        StageScript? script = null)
     {
         StageModelHashes = stageModelHashes;
         PlacedModels = placedModels;
+        Script = script ?? StageScript.Empty;
     }
 
     public IReadOnlySet<uint> StageModelHashes { get; }
     public IReadOnlyList<PlacedModelReference> PlacedModels { get; }
+
+    /// <summary>What else the script loads and sets up.</summary>
+    public StageScript Script { get; }
+
+    public GcxModelReferences With(IReadOnlyList<PlacedModelReference> placedModels) =>
+        new(StageModelHashes, placedModels, Script);
+
+    public GcxModelReferences With(StageScript script) => new(StageModelHashes, PlacedModels, script);
 
     public IEnumerable<uint> RequiredModelHashes()
     {
@@ -185,7 +196,8 @@ public sealed class GcxModelReferenceScanner
         Gcx document,
         GeomFile? geometry,
         bool isMgs3,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        GclNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         var scripts = new List<RecordedScript>();
@@ -197,7 +209,10 @@ public sealed class GcxModelReferenceScanner
             ScanScript(document.ScriptDefinitions[index].Script, $"proc{index + 1}");
         }
 
-        var stageHashes = new HashSet<uint>();
+        var stageScript = isMgs3
+            ? StageScript.Empty
+            : StageScript.Read(document, names ?? GclNames.Empty, cancellationToken);
+        var stageHashes = stageScript.StageModels.Select(model => model.Hash).ToHashSet();
         var placedModels = new List<PlacedModelReference>();
         var effects = BuildEffectLookup(geometry);
         foreach (var recorded in scripts)
@@ -207,7 +222,6 @@ public sealed class GcxModelReferenceScanner
                 [recorded.Decompiled],
                 effects,
                 cancellationToken);
-            stageHashes.UnionWith(localReferences.StageModelHashes);
             BindRecordedSites(
                 localReferences.PlacedModels,
                 recorded.Script,
@@ -215,7 +229,7 @@ public sealed class GcxModelReferenceScanner
                 recorded.Sites);
             placedModels.AddRange(localReferences.PlacedModels);
         }
-        return new GcxModelReferences(stageHashes, placedModels);
+        return new GcxModelReferences(stageHashes, placedModels, stageScript);
 
         void ScanScript(GcxScript? script, string scriptName)
         {
@@ -232,6 +246,7 @@ public sealed class GcxModelReferenceScanner
         }
     }
 
+    /// <summary>Finds the placed objects in the text of scripts. The models of the stage need the whole script.</summary>
     public GcxModelReferences ScanDecompiledScripts(
         IEnumerable<string> decompiledScripts,
         GeomFile? geometry = null,
@@ -262,7 +277,6 @@ public sealed class GcxModelReferenceScanner
         EffectLookup effects,
         CancellationToken cancellationToken)
     {
-        var stageHashes = new HashSet<uint>();
         var placedModels = new List<PlacedModelReference>();
         foreach (var decompiled in decompiledScripts)
         {
@@ -272,74 +286,11 @@ public sealed class GcxModelReferenceScanner
                 continue;
             }
 
-            ScanStageModels(decompiled, stageHashes, cancellationToken);
             ScanPlacedModels(decompiled, placedModels, effects, cancellationToken);
             ScanForeachModels(decompiled, placedModels, effects, cancellationToken);
         }
 
-        return new GcxModelReferences(stageHashes, placedModels);
-    }
-
-    private static void ScanStageModels(
-        string decompiled,
-        ISet<uint> stageHashes,
-        CancellationToken cancellationToken)
-    {
-        var foreachBodies = FindForeachBodyRanges(decompiled).ToList();
-        foreach (var commandBlock in EnumerateCommandBlocks(decompiled, "NewPutStageModelSet", trackBraces: false))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (foreachBodies.Any(range => commandBlock.Index > range.Start && commandBlock.Index < range.End))
-            {
-                continue;
-            }
-            if (EffectParameter.IsMatch(commandBlock.Content) || PositionParameter.IsMatch(commandBlock.Content))
-            {
-                continue;
-            }
-            foreach (Match match in ModelParameter.Matches(commandBlock.Content))
-            {
-                AddHash(stageHashes, match.Groups[1].Value);
-            }
-        }
-
-        foreach (var foreachBlock in EnumerateForeachBlocks(decompiled))
-        {
-            foreach (var commandBlock in EnumerateCommandBlocks(
-                foreachBlock.ExecBody,
-                "NewPutStageModelSet",
-                trackBraces: true))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (EffectParameter.IsMatch(commandBlock.Content) ||
-                    PositionParameter.IsMatch(commandBlock.Content) ||
-                    PropertyPositionParameter.IsMatch(commandBlock.Content) ||
-                    PropertyParameter.IsMatch(commandBlock.Content))
-                {
-                    continue;
-                }
-
-                var modelMatch = ModelParameter.Match(commandBlock.Content);
-                if (!modelMatch.Success)
-                {
-                    continue;
-                }
-                for (var dataIndex = 0;
-                    dataIndex + foreachBlock.ArgumentCount <= foreachBlock.Values.Count;
-                    dataIndex += foreachBlock.ArgumentCount)
-                {
-                    var hash = ResolveArgumentHash(
-                        modelMatch.Groups[1].Value,
-                        foreachBlock.Values,
-                        dataIndex,
-                        foreachBlock.ArgumentCount);
-                    if (hash != 0)
-                    {
-                        stageHashes.Add(hash);
-                    }
-                }
-            }
-        }
+        return new GcxModelReferences(new HashSet<uint>(), placedModels);
     }
 
     private static void ScanPlacedModels(

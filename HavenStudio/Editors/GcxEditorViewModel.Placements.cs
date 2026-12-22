@@ -201,7 +201,6 @@ public sealed partial class GcxEditorViewModel
             {
                 return null;
             }
-            _decompiledScripts[node.Name] = Decompile(source, node.Script.Bytes, []);
             NotifyScriptChanged();
             if (await FindNewPlacementsAsync(document, cancellationToken) is not { } added)
             {
@@ -253,7 +252,7 @@ public sealed partial class GcxEditorViewModel
         _isSceneCurrent = false;
         var isMgs3 = SettingsStore.Current.IsMgs3;
         var found = await Task.Run(
-            () => _modelReferenceScanner.Scan(document, _geometry, isMgs3, cancellationToken), cancellationToken);
+            () => _modelReferenceScanner.Scan(document, _geometry, isMgs3, cancellationToken, Names), cancellationToken);
         if (!wasCurrent || KeepKnownPlacements(found) is not { } added)
         {
             await LoadProjectModelsAsync(found, cancellationToken);
@@ -308,7 +307,8 @@ public sealed partial class GcxEditorViewModel
         {
             placement.Binding = binding;
         }
-        _projectReferences = new GcxModelReferences(found.StageModelHashes, placements);
+        _projectReferences = found.With(placements);
+        OnPropertyChanged(nameof(StageScript));
         return added;
     }
 
@@ -336,8 +336,7 @@ public sealed partial class GcxEditorViewModel
     public GcxModelReferences ForgetPlacements(IReadOnlySet<PlacedModelReference> placements)
     {
         var before = _projectReferences;
-        _projectReferences = new GcxModelReferences(
-            before.StageModelHashes,
+        _projectReferences = before.With(
             before.PlacedModels.Where(candidate => !placements.Contains(candidate)).ToArray());
         return before;
     }
@@ -370,7 +369,7 @@ public sealed partial class GcxEditorViewModel
         {
             throw new InvalidOperationException(ChangedScript);
         }
-        ReplaceScript(state.Source, state.Bytes, Decompile(state.Source, state.Bytes, []));
+        ReplaceScript(state.Source, state.Bytes);
         var otherModels = new List<PlacedModelReference>();
         foreach (var item in state.Placements)
         {
@@ -423,7 +422,7 @@ public sealed partial class GcxEditorViewModel
         var before = new List<GcxPlacementSite>();
         Decompile(edited, edited.Script.Bytes, before);
         var after = new List<GcxPlacementSite>();
-        var text = Decompile(edited, bytes, after);
+        Decompile(edited, bytes, after);
         var kept = removed == null ? before : before.Where(site => !IsDeleted(site, removed)).ToList();
         if (!kept.Select(site => site.CommandHash).SequenceEqual(after.Select(site => site.CommandHash)))
         {
@@ -431,7 +430,7 @@ public sealed partial class GcxEditorViewModel
         }
 
         var sites = kept.Zip(after).ToDictionary(pair => pair.First.CommandOffset, pair => pair.Second);
-        ReplaceScript(edited, bytes, text);
+        ReplaceScript(edited, bytes);
         foreach (var placement in Placements)
         {
             if (placement.Binding is { } binding &&
@@ -454,14 +453,13 @@ public sealed partial class GcxEditorViewModel
         }
     }
 
-    private void ReplaceScript(ScriptSource source, byte[] bytes, string text)
+    private void ReplaceScript(ScriptSource source, byte[] bytes)
     {
         if (!ScriptItems.Any(node => ReferenceEquals(node.Script, source.Script)))
         {
             throw new InvalidOperationException("The script was opened again. Select the object once more.");
         }
         _scriptEditor.ReplaceScriptBytes(source.Script, bytes);
-        _decompiledScripts[source.Name] = text;
         _documentSession.MarkDirty();
     }
 

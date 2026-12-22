@@ -97,11 +97,9 @@ public sealed class GcxEditingTests
     }
 
     [Fact]
-    public void Model_reference_scanner_extracts_stage_and_placed_models_from_decompiled_text()
+    public void Model_reference_scanner_extracts_placed_models_from_decompiled_text()
     {
         const string decompiled = """
-            NewPutStageModelSet \
-                -model stage_model
             NewPutObject \
                 -model placed_model
                 -pos 10 30 20
@@ -121,7 +119,6 @@ public sealed class GcxEditingTests
 
         var references = scanner.ScanDecompiledScripts([decompiled]);
 
-        Assert.Contains(StringHash("stage_model"), references.StageModelHashes);
         Assert.Equal(2, references.PlacedModels.Count);
         var placed = references.PlacedModels.Single(model => model.ModelHash == StringHash("placed_model"));
         Assert.Equal(new Vector3(10, 20, 30), placed.Position);

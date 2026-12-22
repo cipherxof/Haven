@@ -49,9 +49,9 @@ public sealed partial class MapEditorViewModel
 
     private void StartStageLook(IReadOnlyList<Model3D> models)
     {
-        var scripts = _gcxEditor.DecompiledScripts;
-        _stageModelLights = StageModelLights.Parse(scripts);
-        var look = StageLookParser.Parse(scripts, PrimaryLightDocument!.Document);
+        var commands = _gcxEditor.StageScript.Commands;
+        _stageModelLights = StageModelLights.Parse(commands);
+        var look = StageLookParser.Parse(commands, PrimaryLightDocument!.Document);
         if (HasExposure)
         {
             // The light that the models have stays until the new one is ready.

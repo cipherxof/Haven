@@ -49,6 +49,10 @@ public sealed class GclDecompiler
         return string.Join('\n', nodes.Select(node => decompiler.Statement(node, depth)));
     }
 
+    /// <summary>Prints one value, such as the condition of an if.</summary>
+    public static string DecompileValue(GclNode node, GclNames names) => new GclDecompiler(names).Value(node, 0);
+
+
     private string PrintScript(GclContainer container, CancellationToken cancellationToken)
     {
         var output = new StringBuilder();
