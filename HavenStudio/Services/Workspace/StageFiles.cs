@@ -49,19 +49,17 @@ public sealed class StageFiles
 
     private string? FindKey(string directory)
     {
-        if (!Directory.Exists(directory))
-        {
-            // The first file of a new folder is encrypted like those in the other folder of the stage.
-            return StageFolders.Find(directory).All.FirstOrDefault(Directory.Exists) is { } other ? FindKey(other) : null;
-        }
-        var files = new DirectoryInfo(directory).GetFiles();
-        var samples = files
-            .Where(file => file.Length > 0)
-            .OrderBy(file => file.Length)
-            .Take(SampleCount)
-            .Select(file => File.ReadAllBytes(file.FullName))
+        // The other folder of the stage helps when this one has no files yet, or no GEOM that is named after the stage.
+        var folders = StageFolders.Find(directory).All.Prepend(directory).Distinct()
+            .Where(Directory.Exists)
+            .Select(folder => new DirectoryInfo(folder).GetFiles())
             .ToArray();
-        return KeyCandidates(directory, files).FirstOrDefault(key =>
+        var samples = folders
+            .Select(files => files.Where(file => file.Length > 0).OrderBy(file => file.Length).Take(SampleCount).ToArray())
+            .FirstOrDefault(files => files.Length > 0)?
+            .Select(file => File.ReadAllBytes(file.FullName))
+            .ToArray() ?? [];
+        return KeyCandidates(directory, folders.SelectMany(files => files)).FirstOrDefault(key =>
             samples.Any(sample => _crypto.TryDecrypt(sample, key) != null));
     }
 

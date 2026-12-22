@@ -129,6 +129,40 @@ public sealed class StageFoldersTests
     }
 
     [Fact]
+    public async Task A_new_file_is_encrypted_when_the_released_folder_is_empty()
+    {
+        using var temp = new TempDirectory();
+        WriteStages(temp);
+        Directory.Delete(temp.GetPath(Released), recursive: true);
+        Directory.CreateDirectory(temp.GetPath(Released));
+        File.WriteAllBytes(temp.GetPath(List), BuildUpdateList($"stage/{Name}/data.cnf"));
+        var stage = await OpenAsync(temp.GetPath(Updated));
+
+        stage.Create(PathOf(stage, "own.dld"), "my textures"u8);
+
+        Assert.Equal(
+            "my textures"u8.ToArray(),
+            new CryptoService().TryDecrypt(File.ReadAllBytes(temp.GetPath($"{Released}/own.dld")), $"stage/{Name}"));
+    }
+
+    [Fact]
+    public async Task Both_folders_can_be_renamed_when_one_has_the_collision()
+    {
+        using var temp = new TempDirectory();
+        WriteStages(temp);
+        Directory.Move(temp.GetPath(Released), temp.GetPath("game/o/stage/mymap"));
+        Directory.Move(temp.GetPath(Updated), temp.GetPath("game/o/dl/p/stage/mymap"));
+        var stage = await OpenAsync(temp.GetPath("game/o/stage/mymap"));
+        var script = PathOf(stage, "scenerio.gcx");
+        Assert.Equal("updated script", Read(stage, "scenerio.gcx"));
+
+        stage.Replace(script, "my script"u8);
+
+        Assert.Equal(
+            "my script"u8.ToArray(), new CryptoService().TryDecrypt(File.ReadAllBytes(script.PhysicalPath), $"stage/{Name}"));
+    }
+
+    [Fact]
     public async Task The_released_file_is_back_when_the_updated_one_is_deleted()
     {
         using var temp = new TempDirectory();
