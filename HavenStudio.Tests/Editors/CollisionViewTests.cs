@@ -1,5 +1,7 @@
 using HavenStudio.Editors;
 using HavenStudio.Extensions;
+using HavenStudio.Formats.Geo;
+using HavenStudio.Rendering;
 using HavenStudio.Tests.TestSupport;
 
 namespace HavenStudio.Tests.Editors;
@@ -26,6 +28,34 @@ public sealed class CollisionViewTests
 
         polygon.ParentPrim.IsVisible = true;
         Assert.Equal(all, model.Indices.Length);
+    });
+
+    [Fact]
+    public void Legend_counts_each_polygon_under_one_kind_and_hides_it() => Run(collision =>
+    {
+        var bullets = Assert.Single(collision.Legend);
+        Assert.Equal(CollisionCategory.Of(GeoCollisionAttributes.Bullet), bullets.Category);
+        var block = collision.Blocks.First(candidate => Polygons(candidate).Count > 1);
+        var model = collision.FindBlockModel(block)!;
+        var all = model.Indices.Length;
+        var prim = Polygons(block)[0].ParentPrim;
+
+        prim.AttributeText = $"0x{GeoCollisionAttributes.Water:X}";
+
+        var water = collision.Legend[0];
+        Assert.Equal(CollisionCategory.Of(GeoCollisionAttributes.Water), water.Category);
+        Assert.Equal(prim.Children.Count, water.Count);
+
+        water.IsShown = false;
+        Assert.Equal(all - 6 * prim.Children.Count, model.Indices.Length);
+
+        collision.ShowOnly(water);
+        Assert.Equal(6 * prim.Children.Count, model.Indices.Length);
+        Assert.False(bullets.IsShown);
+
+        collision.ShowOnly(water);
+        Assert.Equal(all, model.Indices.Length);
+        Assert.True(bullets.IsShown);
     });
 
     private static List<CollisionGeoPrimViewModel> Polygons(CollisionBlockViewModel block) =>

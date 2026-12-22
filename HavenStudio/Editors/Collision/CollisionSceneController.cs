@@ -54,6 +54,7 @@ public sealed class CollisionSceneController
     private CollisionPrimViewModel? _selectedPrim;
     private CollisionGeoPrimViewModel? _selectedGeoPrim;
     private ulong? _attributeFilter;
+    private IReadOnlySet<CollisionCategory> _hiddenCategories = new HashSet<CollisionCategory>();
     private ICollisionPainter? _painter;
     private bool _isPaintingHeld;
 
@@ -349,6 +350,21 @@ public sealed class CollisionSceneController
         ApplyPrimHighlight();
     }
 
+    public void SetHiddenCategories(IReadOnlySet<CollisionCategory> categories)
+    {
+        _hiddenCategories = categories;
+        foreach (var model in _blockModelLookup.Keys)
+        {
+            ApplyTriangleFilter(model);
+        }
+        ApplyPrimHighlight();
+    }
+
+    /// <summary>False if the legend or the flag filter keeps all polygons of a primitive out of the view.</summary>
+    public bool IsDrawn(CollisionPrimViewModel prim) =>
+        !_hiddenCategories.Contains(CollisionCategory.Of(prim.Prim.Attribute)) &&
+        GeoCollisionAttributes.MatchesFilter(prim.Prim.Attribute, _attributeFilter);
+
     /// <summary>Paints all blocks again, after what the painter looks at has changed.</summary>
     public void Repaint()
     {
@@ -544,6 +560,7 @@ public sealed class CollisionSceneController
         }
         var prim = block.Prims[primitive];
         return prim.IsVisible &&
+            !_hiddenCategories.Contains(CollisionCategory.Of(prim.Prim.Attribute)) &&
             (polygon < 0 || polygon >= prim.Children.Count || prim.Children[polygon].IsVisible);
     }
 

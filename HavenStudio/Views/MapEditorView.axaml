@@ -16,6 +16,9 @@
             <Setter Property="Margin" Value="5,7"/>
             <Setter Property="Background" Value="#2B2E34"/>
         </Style>
+        <Style Selector="Button.legendEntry.off">
+            <Setter Property="Opacity" Value="0.35"/>
+        </Style>
         <Style Selector="ListBox.legend ListBoxItem">
             <Setter Property="Width" Value="86"/>
             <Setter Property="MinHeight" Value="0"/>
@@ -92,37 +95,61 @@
         <!-- Controls that belong to the current mode -->
         <Border x:Name="ModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14">
             <Panel>
-                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding MapEditor.IsCollisionMode}">
-                    <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.IsCamoView}"
-                                  IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
-                                  ToolTip.Tip="Show and edit what OctoCamo copies from the collision">
-                        <TextBlock Text="OctoCamo"/>
-                    </ToggleButton>
-                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCamoView}">
-                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Cloth"
-                                     IsChecked="{Binding MapEditor.IsCamoCloth}" ToolTip.Tip="The colour of the cloth. Magenta where the stage has no value for it"/>
-                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Muscle suit"
-                                     IsChecked="{Binding MapEditor.IsCamoPattern}" ToolTip.Tip="The pattern of the muscle suit. Magenta where there is no picture of it"/>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Content="Choose patterns…"
-                                IsVisible="{Binding MapEditor.CamoNeedsPatternFile}" Click="OnChoosePatterns"/>
+                <StackPanel IsVisible="{Binding MapEditor.IsCollisionMode}" Spacing="5">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.IsCamoView}"
+                                      IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
+                                      ToolTip.Tip="Show and edit what OctoCamo copies from the collision">
+                            <TextBlock Text="OctoCamo"/>
+                        </ToggleButton>
+                        <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCamoView}">
+                            <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Cloth"
+                                         IsChecked="{Binding MapEditor.IsCamoCloth}" ToolTip.Tip="The colour of the cloth. Magenta where the stage has no value for it"/>
+                            <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Muscle suit"
+                                         IsChecked="{Binding MapEditor.IsCamoPattern}" ToolTip.Tip="The pattern of the muscle suit. Magenta where there is no picture of it"/>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Content="Choose patterns…"
+                                    IsVisible="{Binding MapEditor.CamoNeedsPatternFile}" Click="OnChoosePatterns"/>
+                        </StackPanel>
+                        <TextBlock Classes="label" Margin="9,0,2,0" Text="Show"/>
+                        <ComboBox Width="174"
+                                  ToolTip.Tip="Show only collision primitives that have this attribute"
+                                  ItemsSource="{Binding CollisionEditor.CollisionFlagFilters}"
+                                  SelectedItem="{Binding CollisionEditor.SelectedCollisionFlagFilter}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="editors:CollisionFlagFilterOption">
+                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
+                                      IsChecked="{Binding CollisionEditor.WireframeMode}"
+                                      IsEnabled="{Binding MapEditor.CollisionVisible}"
+                                      ToolTip.Tip="Draw only the collision as wireframe">
+                            <LucideIcon Kind="VectorSquare"/>
+                        </ToggleButton>
                     </StackPanel>
-                    <TextBlock Classes="label" Margin="9,0,2,0" Text="Show"/>
-                    <ComboBox Width="174"
-                              ToolTip.Tip="Show only collision primitives that have this attribute"
-                              ItemsSource="{Binding CollisionEditor.CollisionFlagFilters}"
-                              SelectedItem="{Binding CollisionEditor.SelectedCollisionFlagFilter}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="editors:CollisionFlagFilterOption">
-                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
-                                  IsChecked="{Binding CollisionEditor.WireframeMode}"
-                                  IsEnabled="{Binding MapEditor.CollisionVisible}"
-                                  ToolTip.Tip="Draw only the collision as wireframe">
-                        <LucideIcon Kind="VectorSquare"/>
-                    </ToggleButton>
+                    <!-- The legend. It is as wide as the controls above it. -->
+                    <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled"
+                                  IsVisible="{Binding !MapEditor.IsCamoView}">
+                        <ItemsControl ItemsSource="{Binding CollisionEditor.Legend}" Width="380">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="editors:CollisionLegendEntry">
+                                    <Button Theme="{StaticResource QuietButtonTheme}" Classes="legendEntry" Width="190" Padding="7,4"
+                                            HorizontalContentAlignment="Stretch" Classes.off="{Binding !IsShown}"
+                                            ToolTip.Tip="{Binding ToolTip}" Click="OnToggleKind" PointerReleased="OnShowOnlyKind">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                            <Border Width="11" Height="11" CornerRadius="3" VerticalAlignment="Center" Background="{Binding Brush}"/>
+                                            <TextBlock Grid.Column="1" FontSize="13.5" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                                            <TextBlock Grid.Column="2" Classes="muted" FontSize="12.5" VerticalAlignment="Center" Text="{Binding CountText}"/>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </StackPanel>
                 <StackPanel Width="352" IsVisible="{Binding MapEditor.IsNavigationMode}">
                     <Grid ColumnDefinitions="*,Auto">

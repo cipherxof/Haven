@@ -2,8 +2,10 @@ using System;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using HavenStudio.Editors;
 using HavenStudio.Services.FileExplorer;
 using HavenStudio.Utils;
 using HavenStudio.Windows;
@@ -161,6 +163,22 @@ public partial class MapEditorView : UserControl
         {
             await viewModel.MapEditor.LoadCamoPatternsAsync(path);
             await viewModel.MapEditor.ShowCamoPatternsAsync(true);
+        }
+    }
+
+    private void OnToggleKind(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: CollisionLegendEntry entry })
+        {
+            entry.IsShown = !entry.IsShown;
+        }
+    }
+
+    private void OnShowOnlyKind(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton == MouseButton.Right && sender is Control { DataContext: CollisionLegendEntry entry })
+        {
+            ViewModel?.CollisionEditor.ShowOnly(entry);
         }
     }
 

@@ -41,6 +41,9 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     private readonly SceneHost _sceneHost;
     private readonly GeomDocumentSession _documentSession;
     private readonly CollisionSceneController _sceneController;
+    private readonly Dictionary<CollisionPrimViewModel, CollisionCategory> _primCategories = new();
+    private readonly HashSet<CollisionCategory> _hiddenCategories = [];
+    private bool _isChangingLegend;
     private GeoEffectChunkLayout? _effectLayout;
     private CollisionBlockViewModel? _selectedBlock;
     private CollisionPrimViewModel? _selectedPrim;
@@ -77,6 +80,9 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     public ObservableCollection<CollisionEffectViewModel> Effects { get; } = [];
     public ObservableCollection<CollisionEffectViewModel> FilteredEffects { get; } = [];
     public IReadOnlyList<CollisionFlagFilterOption> CollisionFlagFilters { get; }
+
+    /// <summary>The kinds of collision that have polygons, in the order in which they claim a surface.</summary>
+    public ObservableCollection<CollisionLegendEntry> Legend { get; } = [];
 
     public string GeomFileName => _documentSession.CurrentPath?.FileName ?? "No GEOM loaded";
     public string GeomPath => _documentSession.CurrentPath?.ToLegacyString() ?? string.Empty;
@@ -190,7 +196,21 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             _selectedCollisionFlagFilter = value;
             _sceneController.SetAttributeFilter(value.Flag);
             OnPropertyChanged();
+            ClearSelectionIfHidden();
         }
+    }
+
+    /// <summary>Shows only one kind of collision. Shows all kinds again if it already was the only one.</summary>
+    public void ShowOnly(CollisionLegendEntry entry)
+    {
+        var isAlone = Legend.All(other => other.IsShown == (other == entry));
+        ChangeLegend(() =>
+        {
+            foreach (var other in Legend)
+            {
+                other.IsShown = isAlone || other == entry;
+            }
+        });
     }
 
     public CollisionBlockViewModel? SelectedBlock
@@ -293,6 +313,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         Prims.Clear();
         Effects.Clear();
         FilteredEffects.Clear();
+        Legend.Clear();
+        _primCategories.Clear();
         ClearSelectionFields();
         _sceneController.Clear();
         NotifyDocumentChanged();
@@ -602,6 +624,10 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         foreach (var block in removed)
         {
             Blocks.Remove(block);
+            foreach (var prim in block.Prims)
+            {
+                UncountPrim(prim);
+            }
         }
         _sceneController.RemoveBlocks(removed);
         CommitBlockStructure();
@@ -696,6 +722,97 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         ApplyEffectFilter();
     }
 
+    /// <summary>Puts the polygons of a primitive into the legend, under the kind that it is now.</summary>
+    private void CountPrim(CollisionPrimViewModel prim)
+    {
+        var polygons = prim.Children.Count(child => child.Poly != null);
+        if (polygons == 0)
+        {
+            return;
+        }
+
+        var category = CollisionCategory.Of(prim.Prim.Attribute);
+        if (_primCategories.TryGetValue(prim, out var previous))
+        {
+            if (previous == category)
+            {
+                return;
+            }
+            UncountPrim(prim);
+        }
+        _primCategories[prim] = category;
+        var entry = Legend.FirstOrDefault(candidate => candidate.Category == category);
+        if (entry == null)
+        {
+            entry = new CollisionLegendEntry(category, OnLegendChanged)
+            {
+                IsShown = !_hiddenCategories.Contains(category)
+            };
+            var order = CollisionCategory.All.ToList();
+            var at = Legend.Count(other => order.IndexOf(other.Category) < order.IndexOf(category));
+            Legend.Insert(at, entry);
+        }
+        entry.Count += polygons;
+    }
+
+    private void UncountPrim(CollisionPrimViewModel prim)
+    {
+        if (!_primCategories.Remove(prim, out var category) ||
+            Legend.FirstOrDefault(candidate => candidate.Category == category) is not { } entry)
+        {
+            return;
+        }
+        entry.Count -= prim.Children.Count(child => child.Poly != null);
+        if (entry.Count == 0)
+        {
+            Legend.Remove(entry);
+        }
+    }
+
+    private void ChangeLegend(Action changes)
+    {
+        _isChangingLegend = true;
+        try
+        {
+            changes();
+        }
+        finally
+        {
+            _isChangingLegend = false;
+        }
+        OnLegendChanged();
+    }
+
+    private void OnLegendChanged()
+    {
+        if (_isChangingLegend)
+        {
+            return;
+        }
+        // A kind that has no polygons at the moment keeps being hidden.
+        foreach (var entry in Legend)
+        {
+            if (entry.IsShown)
+            {
+                _hiddenCategories.Remove(entry.Category);
+            }
+            else
+            {
+                _hiddenCategories.Add(entry.Category);
+            }
+        }
+        _sceneController.SetHiddenCategories(_hiddenCategories);
+        ClearSelectionIfHidden();
+    }
+
+    private void ClearSelectionIfHidden()
+    {
+        if (_selectedPrim != null && !_sceneController.IsDrawn(_selectedPrim))
+        {
+            ClearSelection();
+        }
+    }
+
     private CollisionBlockViewModel BuildBlockViewModel(GeomFile geometry, GeoBlock block, int index)
     {
         var prims = BuildPrimViewModels(geometry, block);
@@ -703,6 +820,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         foreach (var prim in prims)
         {
             prim.ParentBlock = viewModel;
+            CountPrim(prim);
         }
         return viewModel;
     }
@@ -722,6 +840,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
                 MarkDirty();
                 if (viewModel?.ParentBlock is { } parentBlock)
                 {
+                    CountPrim(viewModel);
                     _sceneController.RefreshBlockAppearance(parentBlock);
                 }
             });
