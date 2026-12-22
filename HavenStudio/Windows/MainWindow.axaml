@@ -53,6 +53,7 @@
                                 <MenuItem Header="-"/>
                                 <MenuItem Header="Save map" InputGesture="Ctrl+S" Click="OnSaveMap"/>
                                 <MenuItem Header="Restore original files…" IsEnabled="{Binding HasStage}" Click="OnRestoreOriginals"/>
+                                <MenuItem Header="Export to another game…" IsEnabled="{Binding HasStage}" Click="OnExportStage"/>
                                 <MenuItem Header="-"/>
                                 <MenuItem Header="Choose game folder…" Click="OnChooseGameFolder"/>
                                 <MenuItem Header="-"/>

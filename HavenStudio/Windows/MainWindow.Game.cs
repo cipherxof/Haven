@@ -330,6 +330,48 @@ public partial class MainWindow
             : text;
     }
 
+    private async void OnExportStage(object? sender, RoutedEventArgs e) => await ExportStageAsync();
+
+    private async Task ExportStageAsync()
+    {
+        var game = SettingsStore.Current.SelectedGame;
+        if (_viewModel.RootFolderPath is not { } stage)
+        {
+            MessageDialog.Info("No stage is open", "Open the stage that you want to export first.");
+            return;
+        }
+        if (StageExporter.TargetOf(game) is not { } target)
+        {
+            MessageDialog.Info(
+                "This stage cannot be exported",
+                "Stages can be exported between Metal Gear Online 2 and Metal Gear Arcade. " +
+                "Choose the game of the stage in the preferences.");
+            return;
+        }
+        // The export reads the files of the stage, so unsaved changes would be missing.
+        if (!await ConfirmLeavingStageAsync())
+        {
+            return;
+        }
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = $"Choose where to put the stage for {target.GetName()}",
+            AllowMultiple = false
+        });
+        if (folders.FirstOrDefault()?.Path.LocalPath is not { } output)
+        {
+            return;
+        }
+        var targetGame = SettingsStore.Current.GetGameDirectory(target);
+        await RunWithGameAsync(async token =>
+        {
+            var result = await Task.Run(() => StageExporter.Export(stage, game, output, targetGame, token), token);
+            MessageDialog.Info(
+                $"Exported for {target.GetName()}",
+                string.Join("\n\n", [$"The stage is in {result.Folder}.", .. result.Warnings]));
+        });
+    }
+
     private bool IsGameStage =>
         _viewModel.RootFolderPath is { } folder && _viewModel.Library.FindStage(folder) != null;
 

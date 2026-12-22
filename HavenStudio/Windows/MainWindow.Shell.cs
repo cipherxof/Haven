@@ -281,6 +281,7 @@ public partial class MainWindow
             new("Choose the game folder", string.Empty, () => _ = ChooseGameFolderAsync()),
             new("Restore original files", string.Empty, () => OnRestoreOriginals(this, new RoutedEventArgs())),
             new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),
+            new("Export to another game", string.Empty, () => _ = ExportStageAsync()),
             new("Frame selection", "F", map.FocusSelected),
             new("Delete selection", "Del", map.DeleteSelected),
             new("Toggle overhead view", "V", () => _viewModel.IsOverhead = !_viewModel.IsOverhead),
