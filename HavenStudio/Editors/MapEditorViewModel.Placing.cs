@@ -81,39 +81,36 @@ public sealed partial class MapEditorViewModel
         try
         {
             await _gcxEditor.ApplyTextAsync(cancellationToken);
-            var before = _gcxEditor.CopyDocument();
-            var placement = await _gcxEditor.AddObjectAsync(
+            var result = await _gcxEditor.AddObjectAsync(
                 GcxCommandBuilder.BuildPlacement(modelHash, position, collision?.Hash), procedure, cancellationToken);
-            var after = _gcxEditor.CopyDocument();
             if (mesh != null)
             {
                 _collisionEditor.AddReferenceMesh(mesh);
             }
-            _lastPlaced = placement;
-            if (placement != null && _placements.TryGetValue(placement, out added))
+            _lastPlaced = result?.Placement;
+            if (_lastPlaced != null && _placements.TryGetValue(_lastPlaced, out added))
             {
                 _addObjectStatus = string.Empty;
                 SelectPlacement(added);
             }
             else
             {
-                _addObjectStatus = placement == null
+                _addObjectStatus = _lastPlaced == null
                     ? $"{title} was added to {procedure}, but the script does not show it as a placed object."
                     : $"{title} was added to {procedure}, but its model could not be loaded.";
             }
-            _history.RecordApplied(
+            RecordAdded(
                 $"place {title}",
-                () =>
+                result,
+                undo: () =>
                 {
-                    _gcxEditor.RestoreDocument(after, before);
                     if (mesh != null)
                     {
                         _collisionEditor.RemoveReferenceMesh(mesh);
                     }
                 },
-                () =>
+                redo: () =>
                 {
-                    _gcxEditor.RestoreDocument(before, after);
                     if (mesh != null)
                     {
                         _collisionEditor.AddReferenceMesh(mesh);
@@ -128,6 +125,36 @@ public sealed partial class MapEditorViewModel
         OnPropertyChanged(nameof(HasAddObjectStatus));
         NotifyNoticeChanged();
         return added != null;
+    }
+
+    /// <summary>Lets the user take back a new object.</summary>
+    /// <param name="undo">Removes what else was added for it.</param>
+    private void RecordAdded(string description, AddedPlacement? added, Action undo, Action redo)
+    {
+        if (added?.Change is not { } change)
+        {
+            return;
+        }
+        IReadOnlyList<RemovedPlacementModel> models = [];
+        _history.RecordApplied(
+            description,
+            () =>
+            {
+                ReturnToScript(change.After, change.Before);
+                if (_selectedEntity is PlacementEntity { Placement: var selected } && change.Added.Contains(selected))
+                {
+                    SetSelectedEntity(null, null);
+                }
+                models = _sceneHost.RemovePlacements(change.Added);
+                undo();
+            },
+            () =>
+            {
+                ReturnToScript(change.Before, change.After);
+                redo();
+                _sceneHost.RestorePlacements(models);
+                Select(added.Placement);
+            });
     }
 
     /// <summary>Whether objects of this stage can use a collision mesh. Null when the stage has no collision at all.</summary>

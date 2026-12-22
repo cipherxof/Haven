@@ -45,6 +45,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     private bool _disposed;
     private Dictionary<string, string> _decompiledScripts = new(StringComparer.OrdinalIgnoreCase);
     private GcxModelReferences _projectReferences = GcxModelReferences.Empty;
+    /// <summary>Whether the map shows the objects of the open script.</summary>
+    private bool _isSceneCurrent;
     private IReadOnlyDictionary<uint, string> _sharedModels = new Dictionary<uint, string>();
 
     public GcxEditorViewModel(SceneHost sceneHost)
@@ -274,149 +276,6 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
 
     public byte[] CopyDocument() => _documentSession.ToBytes() ?? [];
 
-    /// <summary>Returns to an earlier version of the script.</summary>
-    /// <exception cref="InvalidOperationException">The script was changed since then.</exception>
-    public void RestoreDocument(byte[] expected, byte[] bytes)
-    {
-        if (Text.HasPendingEdits || !CopyDocument().AsSpan().SequenceEqual(expected))
-        {
-            throw new InvalidOperationException(ChangedScript);
-        }
-        ApplyCompiled(bytes);
-    }
-
-    public async Task<PlacedModelReference?> AddObjectAsync(
-        byte[] commandBytes,
-        string targetProcedure,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(commandBytes);
-        if (commandBytes.Length == 0)
-        {
-            return null;
-        }
-        var document = _documentSession.Document;
-        var target = ScriptItems.FirstOrDefault(node =>
-            node.Name.Equals(targetProcedure, StringComparison.OrdinalIgnoreCase));
-        if (document == null || target == null)
-        {
-            return null;
-        }
-
-        BeginProgress("Adding map object...", indeterminate: true);
-        try
-        {
-            _scriptEditor.Select(target);
-            if (!_scriptEditor.InsertCommandBytes(commandBytes))
-            {
-                return null;
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            var isMgs3 = SettingsStore.Current.IsMgs3;
-            var analysis = await Task.Run(() =>
-            {
-                var decompiled = _decompilationService.DecompileDocument(document, isMgs3, cancellationToken);
-                var references = _modelReferenceScanner.Scan(
-                    document,
-                    _geometry,
-                    isMgs3,
-                    cancellationToken);
-                return new DocumentAnalysis(decompiled, references);
-            }, cancellationToken);
-            _decompiledScripts = new Dictionary<string, string>(
-                analysis.DecompiledScripts,
-                StringComparer.OrdinalIgnoreCase);
-            PublishSelection();
-            UpdateMetadata();
-            OnPropertyChanged(nameof(IsDirty));
-            await LoadProjectModelsAsync(analysis.References, cancellationToken);
-
-            return analysis.References.PlacedModels
-                .Where(placement => ReferenceEquals(placement.Binding?.Script, target.Script))
-                .OrderByDescending(placement => placement.Binding?.Site.CommandOffset ?? -1)
-                .FirstOrDefault();
-        }
-        finally
-        {
-            EndProgress();
-        }
-    }
-
-    public async Task<PlacedModelReference?> DuplicatePlacementAsync(
-        PlacedModelReference placement,
-        uint? replacementTransformHash = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        var binding = placement.Binding ?? throw new InvalidOperationException(
-            "This placement has no writable GCX source site.");
-        var document = _documentSession.Document;
-        var target = ScriptItems.FirstOrDefault(node =>
-            ReferenceEquals(node.Script, binding.Script));
-        if (document == null || target == null)
-        {
-            return null;
-        }
-
-        BeginProgress("Duplicating map placement...", indeterminate: true);
-        try
-        {
-            var sourceSite = binding.Site;
-            var sourceForeachRow = binding.ForeachRowIndex;
-            var result = GcxPlacementWriter.DuplicatePlacement(
-                binding.Script.Bytes,
-                sourceSite,
-                sourceForeachRow,
-                binding.TransformSourceSite,
-                replacementTransformHash);
-            _scriptEditor.Select(target);
-            _scriptEditor.ReplaceScriptBytes(binding.Script, result.Bytes);
-            _documentSession.MarkDirty();
-
-            cancellationToken.ThrowIfCancellationRequested();
-            var isMgs3 = SettingsStore.Current.IsMgs3;
-            var analysis = await Task.Run(() =>
-            {
-                var decompiled = _decompilationService.DecompileDocument(document, isMgs3, cancellationToken);
-                var references = _modelReferenceScanner.Scan(
-                    document,
-                    _geometry,
-                    isMgs3,
-                    cancellationToken);
-                return new DocumentAnalysis(decompiled, references);
-            }, cancellationToken);
-            _decompiledScripts = new Dictionary<string, string>(
-                analysis.DecompiledScripts,
-                StringComparer.OrdinalIgnoreCase);
-            PublishSelection();
-            UpdateMetadata();
-            OnPropertyChanged(nameof(IsDirty));
-            await LoadProjectModelsAsync(analysis.References, cancellationToken);
-
-            var candidates = analysis.References.PlacedModels.Where(candidate =>
-                candidate.Binding is { } candidateBinding &&
-                ReferenceEquals(candidateBinding.Script, target.Script) &&
-                candidateBinding.Site.CommandHash == sourceSite.CommandHash &&
-                candidate.ModelHash == placement.ModelHash);
-            if (sourceForeachRow is { } rowIndex && sourceSite.Foreach is { } sourceForeach)
-            {
-                return candidates.FirstOrDefault(candidate =>
-                    candidate.Binding!.ForeachRowIndex == rowIndex + 1 &&
-                    candidate.Binding.Site.Foreach?.CommandOffset == sourceForeach.CommandOffset);
-            }
-
-            var duplicateOffset = sourceSite.CommandOffset + sourceSite.CommandLength;
-            return candidates.FirstOrDefault(candidate =>
-                candidate.Binding!.Site.CommandOffset == duplicateOffset);
-        }
-        finally
-        {
-            EndProgress();
-        }
-    }
-
-
     public IReadOnlyList<string> GetProcSizeErrors()
     {
         return _validationService.GetProcedureSizeErrors(_documentSession.Document);
@@ -447,6 +306,9 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Raised before all objects on the map are replaced by those of a new scan of the script.</summary>
+    public event Action? PlacementsReplaced;
 
     private async Task LoadAsync(WorkspacePath? path)
     {
@@ -557,13 +419,18 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         CancellationToken cancellationToken)
     {
         _projectReferences = references;
+        _isSceneCurrent = false;
         if (!SettingsStore.Current.LoadSceneFromGcx ||
             _workspace == null ||
             _workspaceSnapshot == null ||
             !references.RequiredModelHashes().Any())
         {
             await Dispatcher.UIThread.InvokeAsync(() =>
-                _sceneHost.ClearLayer(SceneLayer.VisualModels));
+            {
+                PlacementsReplaced?.Invoke();
+                _sceneHost.ClearLayer(SceneLayer.VisualModels);
+                _isSceneCurrent = true;
+            });
             return;
         }
 
@@ -579,9 +446,11 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
             cancellationToken);
     }
 
+    /// <summary>Loads the models of some objects. The rest of the scene stays as it is.</summary>
     private async Task RefreshPlacementModelsSafelyAsync(
-        IReadOnlyList<PlacedModelReference> placements)
+        IReadOnlyCollection<PlacedModelReference> placements)
     {
+        var wasCurrent = _isSceneCurrent;
         var cancellation = BeginOperation();
         try
         {
@@ -591,20 +460,21 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
             {
                 await Dispatcher.UIThread.InvokeAsync(() =>
                     _sceneHost.ReplacePlacementModels(placements, []));
+                _isSceneCurrent = wasCurrent;
                 return;
             }
 
             BeginProgress(
                 placements.Count == 1
-                    ? "Reloading placed model..."
-                    : $"Reloading {placements.Count} placed models...",
+                    ? "Loading placed model..."
+                    : $"Loading {placements.Count} placed models...",
                 indeterminate: false);
             var references = new GcxModelReferences(
                 new HashSet<uint>(),
-                placements);
+                placements.ToArray());
             var progress = new Progress<ProjectModelLoadProgress>(value =>
                 UpdateProgress(value.Value, value.Text));
-            await _projectModelLoader.LoadAsync(
+            var status = await _projectModelLoader.LoadAsync(
                 references,
                 _workspace,
                 _workspaceSnapshot,
@@ -614,10 +484,17 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
                     {
                         token.ThrowIfCancellationRequested();
                         _sceneHost.ReplacePlacementModels(placements, batches);
+                        _isSceneCurrent = wasCurrent;
+                        OnPropertyChanged(nameof(MissingModels));
                     });
                 },
                 progress,
-                cancellation.Token);
+                cancellation.Token,
+                isPartial: true);
+            if (status == ProjectModelLoadStatus.NoModels)
+            {
+                _isSceneCurrent = wasCurrent;
+            }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -645,13 +522,17 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            PlacementsReplaced?.Invoke();
             _sceneHost.ReplaceModels(batches);
+            _isSceneCurrent = true;
             OnPropertyChanged(nameof(MissingModels));
         });
     }
 
     private CancellationTokenSource BeginOperation()
     {
+        // What the operation before this one did not finish is done again when it is needed.
+        _isSceneCurrent = false;
         _operationCancellation?.Cancel();
         _projectModelLoader.Cancel();
         _operationCancellation = new CancellationTokenSource();

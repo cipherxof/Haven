@@ -40,6 +40,118 @@ public sealed class PlacingTests
     });
 
     [Fact]
+    public void Adding_an_object_keeps_the_others_and_what_can_be_undone() => Run(async (map, gcx) =>
+    {
+        async Task<PlacementEntity> Place(float x)
+        {
+            Assert.True(await Pump(map.PlaceModelAsync(GameFixtures.Hash("crate"), "crate", new Vector3(x, 0, 0), "proc1")));
+            return Assert.IsType<PlacementEntity>(map.SelectedEntity);
+        }
+        var empty = gcx.CopyDocument();
+        var first = await Place(100);
+        var model = Assert.Single(first.Models);
+        first.PositionX = 150;
+        var second = await Place(200);
+        await Pump(map.DuplicatePlacementAsync(first));
+        var copy = Assert.IsType<PlacementEntity>(map.SelectedEntity);
+        Assert.False(map.HasNotice, map.Notice);
+        var full = gcx.CopyDocument();
+
+        Assert.NotSame(first.Placement, copy.Placement);
+        Assert.Equal([first.Placement, copy.Placement, second.Placement], gcx.Placements);
+        Assert.Same(model, Assert.Single(first.Models));
+        Assert.Equal(new Vector3(150, 0, 0), copy.Placement.Position);
+        // Every object still knows its own command.
+        copy.PositionX = 160;
+        second.PositionX = 210;
+        await Pump(gcx.Text.RefreshAsync());
+        Assert.Matches(@"(?s)-pos 150:.*-pos 160:.*-pos 210:", gcx.Text.Script.Text);
+        map.Undo();
+        map.Undo();
+        Assert.Equal(full, gcx.CopyDocument());
+
+        Assert.Equal("Undo duplicate crate (Ctrl+Z)", map.UndoToolTip);
+        map.Undo();
+        Assert.Equal([first.Placement, second.Placement], gcx.Placements);
+        for (var step = 0; step < 3; step++)
+        {
+            map.Undo();
+        }
+        Assert.Empty(gcx.Placements);
+        Assert.False(map.CanUndo);
+        Assert.Equal(empty, gcx.CopyDocument());
+
+        for (var step = 0; step < 4; step++)
+        {
+            map.Redo();
+        }
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Equal(full, gcx.CopyDocument());
+        Assert.Equal([first.Placement, copy.Placement, second.Placement], gcx.Placements);
+        Assert.Same(copy.Placement, Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement);
+    });
+
+    [Fact]
+    public void Copies_at_the_same_place_keep_their_own_rotation() => Run(async (map, gcx) =>
+    {
+        await Pump(map.PlaceModelAsync(GameFixtures.Hash("crate"), "crate", Vector3.One, "proc1"));
+        var first = Assert.IsType<PlacementEntity>(map.SelectedEntity);
+        await Pump(map.DuplicatePlacementAsync(first));
+        var turned = Assert.IsType<PlacementEntity>(map.SelectedEntity);
+        turned.RotationY = 90;
+
+        await Pump(map.DuplicatePlacementAsync(first));
+
+        var copy = Assert.IsType<PlacementEntity>(map.SelectedEntity);
+        Assert.Equal([first.Placement, copy.Placement, turned.Placement], gcx.Placements);
+        Assert.Equal(0, copy.RotationY);
+        Assert.Equal(90, turned.RotationY);
+    });
+
+    [Fact]
+    public void A_copy_is_selected_when_the_size_of_the_script_needs_another_byte() => MapFixture.Run(
+        $"proc 1 {{\n    chara [07a516] [111111] -model crate -pos 1 2 3 -name \"{new string('x', 160)}\"\n}}\nmain {{\n    @proc1\n}}\n",
+        GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111),
+        async (map, gcx, _) =>
+    {
+        var original = Assert.Single(gcx.Placements);
+        var offset = original.Binding!.Site.CommandOffset;
+
+        await Pump(map.DuplicatePlacementAsync(Objects(map).Single()));
+
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Equal(offset + 1, original.Binding.Site.CommandOffset);
+        Assert.Same(gcx.Placements[1], Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement);
+    });
+
+    [Fact]
+    public void Undoing_a_copy_takes_its_marker_away() => MapFixture.Run(
+        "proc 1 {\n    chara [07a516] [111111] -model crate -eft [00aaaa]\n}\nmain {\n    @proc1\n}\n",
+        GeomFixtures.BuildWithMarkers(
+            EndianBinaryReader.DefaultEndianness, GeomFixtures.Marker(0xAAAA, 4098, new Vector3(10, 20, 30))),
+        async (map, gcx, collision) =>
+    {
+        var before = gcx.CopyDocument();
+        var original = Assert.Single(gcx.Placements);
+        await Pump(map.DuplicatePlacementAsync(Objects(map).Single()));
+        Assert.False(map.HasNotice, map.Notice);
+        var after = gcx.CopyDocument();
+        Assert.Equal(2, collision.Effects.Count);
+
+        map.Undo();
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.Same(original, Assert.Single(gcx.Placements));
+        Assert.Single(collision.Effects);
+
+        map.Redo();
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Equal(after, gcx.CopyDocument());
+        Assert.Equal(2, collision.Effects.Count);
+        Assert.Same(collision.Effects[1].Effect, gcx.Placements[1].SourceEffect);
+    });
+
+    [Fact]
     public void Undo_does_not_overwrite_a_script_that_was_edited_since() => Run(async (map, gcx) =>
     {
         await Pump(map.PlaceModelAsync(GameFixtures.Hash("crate"), "crate", Vector3.Zero, "proc1"));
@@ -125,6 +237,9 @@ public sealed class PlacingTests
         Assert.False(map.HasNotice, map.Notice);
         Assert.True(map.HasCollisionMesh(hash));
     });
+
+    private static IEnumerable<PlacementEntity> Objects(MapEditorViewModel map) =>
+        map.Outline.Single(group => group.Layer == OutlineLayer.Placements).Children.Cast<PlacementEntity>();
 
     private static void Run(Func<MapEditorViewModel, GcxEditorViewModel, Task> test) =>
         Run((map, gcx, _) => test(map, gcx));

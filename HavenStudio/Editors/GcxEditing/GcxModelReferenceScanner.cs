@@ -26,6 +26,9 @@ public sealed class PlacedModelReference
     internal int? ForeachGroupIndex { get; set; }
 }
 
+/// <summary>A script with the name that it is listed under.</summary>
+public readonly record struct ScriptSource(GcxScript Script, string Name);
+
 /// <summary>Where a script places an object. A change of the script needs a new one.</summary>
 public sealed class GcxPlacementBinding
 {
@@ -49,6 +52,7 @@ public sealed class GcxPlacementBinding
 
     public GcxScript Script { get; }
     public string ScriptName { get; }
+    public ScriptSource Source => new(Script, ScriptName);
     public GcxPlacementSite Site { get; }
     public GcxStringCodeSite? ModelSite { get; }
     public GcxStringCodeSite? TransformSourceSite { get; }

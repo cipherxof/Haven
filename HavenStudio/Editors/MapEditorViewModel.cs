@@ -448,6 +448,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _collisionEditor.PropertyChanged += OnCollisionEditorPropertyChanged;
         _collisionEditor.EffectChanged += SynchronizePlacementsFromEffect;
         _gcxEditor.PropertyChanged += OnGcxEditorPropertyChanged;
+        _gcxEditor.PlacementsReplaced += OnPlacementsReplaced;
         RefreshOutline();
     }
 
@@ -1492,12 +1493,13 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 var duplicate = await _gcxEditor.DuplicatePlacementAsync(
                     placement.Placement,
                     effectDuplicate?.Hash,
-                    cancellationToken);
-                if (duplicate == null)
+                    cancellationToken) ??
+                    throw new InvalidOperationException("The script of this object is no longer open.");
+                if (duplicate.Placement is not { } copy)
                 {
                     _addObjectStatus = "The placement was duplicated, but the copy could not be resolved.";
                 }
-                else if (_placements.TryGetValue(duplicate, out var duplicateEntity))
+                else if (_placements.TryGetValue(copy, out var duplicateEntity))
                 {
                     _addObjectStatus = string.Empty;
                     SelectPlacement(duplicateEntity);
@@ -1506,6 +1508,24 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 {
                     _addObjectStatus = "The placement was duplicated, but its MDN could not be loaded from the workspace.";
                 }
+                var marker = effectDuplicate?.Change;
+                RecordAdded(
+                    $"duplicate {placement.ModelName}",
+                    duplicate,
+                    undo: () =>
+                    {
+                        if (marker != null)
+                        {
+                            _collisionEditor.RemoveEffect(marker, null);
+                        }
+                    },
+                    redo: () =>
+                    {
+                        if (marker != null)
+                        {
+                            _collisionEditor.RestoreEffect(marker, null);
+                        }
+                    });
             }
         }
         catch (Exception exception) when (
@@ -1583,6 +1603,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _collisionEditor.PropertyChanged -= OnCollisionEditorPropertyChanged;
         _collisionEditor.EffectChanged -= SynchronizePlacementsFromEffect;
         _gcxEditor.PropertyChanged -= OnGcxEditorPropertyChanged;
+        _gcxEditor.PlacementsReplaced -= OnPlacementsReplaced;
         _history.Changed -= OnHistoryChanged;
         foreach (var session in _lightDocuments)
         {
@@ -2080,12 +2101,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             return "The command that places this object was not found.";
         }
-        var before = _gcxEditor.CaptureScript(source);
+        var before = _gcxEditor.CaptureScript(source.Source);
         if (edit() is { } error)
         {
             return error;
         }
-        var after = _gcxEditor.CaptureScript(source);
+        var after = _gcxEditor.CaptureScript(source.Source);
         if (!after.Bytes.AsSpan().SequenceEqual(before.Bytes))
         {
             _history.RecordApplied(description, () => ReturnToScript(after, before), () => ReturnToScript(before, after));
@@ -2387,18 +2408,17 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         if (layer == SceneLayer.VisualModels)
         {
-            var placements = _sceneHost.GetPlacements();
-            var placementSetChanged = placements.Count != _placements.Count ||
-                placements.Any(placement => !_placements.ContainsKey(placement));
-            if (placementSetChanged && !_keepsHistory)
-            {
-                CancelManipulation();
-                _history.Clear();
-            }
             RefreshPlacements();
             ApplyGameLighting();
         }
         NotifyLayerVisibility(layer);
+    }
+
+    /// <summary>The steps of the history belong to the objects from before.</summary>
+    private void OnPlacementsReplaced()
+    {
+        CancelManipulation();
+        _history.Clear();
     }
 
     private void OnCollisionEditorPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)

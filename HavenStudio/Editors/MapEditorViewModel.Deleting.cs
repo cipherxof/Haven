@@ -12,9 +12,6 @@ namespace HavenStudio.Editors;
 /// <summary>Deleting what is selected on the map.</summary>
 public sealed partial class MapEditorViewModel
 {
-    /// <summary>Objects are taken away or put back by an edit that can be undone.</summary>
-    private bool _keepsHistory;
-
     public bool CanDeleteSelection => _selectedEntity is PlacementEntity or EffectEntity or LightEntity { CanEditStructure: true };
 
     /// <summary>Deletes the selected object, effect or light. Undo brings it back.</summary>
@@ -70,9 +67,9 @@ public sealed partial class MapEditorViewModel
             throw new InvalidOperationException("The command that places this object was not found. Delete it in Scripting.");
         }
 
-        var before = _gcxEditor.CaptureScript(source);
+        var before = _gcxEditor.CaptureScript(source.Source);
         var removed = _gcxEditor.RemovePlacement(placement);
-        var after = _gcxEditor.CaptureScript(source);
+        var after = _gcxEditor.CaptureScript(source.Source);
         SetSelectedEntity(null, null);
         var models = Remove();
         _history.RecordApplied(
@@ -80,7 +77,7 @@ public sealed partial class MapEditorViewModel
             () =>
             {
                 ReturnToScript(after, before);
-                ChangeScene(() => _sceneHost.RestorePlacements(models));
+                _sceneHost.RestorePlacements(models);
                 Select(placement);
             },
             () =>
@@ -90,7 +87,7 @@ public sealed partial class MapEditorViewModel
             });
         ReportDeleted(removed.Count);
 
-        IReadOnlyList<RemovedPlacementModel> Remove() => ChangeScene(() => _sceneHost.RemovePlacements(removed));
+        IReadOnlyList<RemovedPlacementModel> Remove() => _sceneHost.RemovePlacements(removed);
     }
 
     /// <param name="selectAfterUndo">The object that was selected instead of its marker.</param>
@@ -108,21 +105,21 @@ public sealed partial class MapEditorViewModel
 
         SetSelectedEntity(null, null);
         var references = _gcxEditor.ForgetPlacements(gone);
-        var models = ChangeScene(() => _sceneHost.RemovePlacements(gone));
+        var models = _sceneHost.RemovePlacements(gone);
         _history.RecordApplied(
             description,
             () =>
             {
                 _collisionEditor.RestoreEffect(change, selectAfterUndo == null ? change.Effect : null);
                 _gcxEditor.RestorePlacements(references);
-                ChangeScene(() => _sceneHost.RestorePlacements(models));
+                _sceneHost.RestorePlacements(models);
                 Select(selectAfterUndo);
             },
             () =>
             {
                 _collisionEditor.RemoveEffect(change, null);
                 _gcxEditor.ForgetPlacements(gone);
-                models = ChangeScene(() => _sceneHost.RemovePlacements(gone));
+                models = _sceneHost.RemovePlacements(gone);
             });
 
         if (standing.Length > gone.Count)
@@ -149,26 +146,6 @@ public sealed partial class MapEditorViewModel
     private static bool StandsOnPropertyChild(PlacedModelReference placement) =>
         placement is { EffectHash: null, PropertyPositionHash: { } property, SourceEffect: { } marker } &&
         unchecked((uint)marker.Name) != property;
-
-    /// <summary>Takes objects out of the scene or puts them back. Unlike a new scene, this keeps the history.</summary>
-    private T ChangeScene<T>(Func<T> change)
-    {
-        _keepsHistory = true;
-        try
-        {
-            return change();
-        }
-        finally
-        {
-            _keepsHistory = false;
-        }
-    }
-
-    private void ChangeScene(Action change) => ChangeScene<object?>(() =>
-    {
-        change();
-        return null;
-    });
 
     private void Select(PlacedModelReference? placement)
     {

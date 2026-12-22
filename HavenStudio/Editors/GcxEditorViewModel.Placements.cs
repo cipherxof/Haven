@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Gcx;
 using OpenTK.Mathematics;
@@ -10,7 +12,7 @@ namespace HavenStudio.Editors;
 
 /// <summary>A script at one point in time, with the objects that it places.</summary>
 public sealed record ScriptState(
-    GcxPlacementBinding Source,
+    ScriptSource Source,
     byte[] Bytes,
     GcxModelReferences References,
     IReadOnlyList<PlacementState> Placements);
@@ -23,6 +25,14 @@ public sealed record PlacementState(
     uint ModelHash,
     uint? CollisionReferenceHash);
 
+/// <summary>An object that was added to a script.</summary>
+/// <param name="Placement">Null when the script does not show the new command as an object.</param>
+/// <param name="Change">Undoes it. Null when all objects had to be loaded again.</param>
+public sealed record AddedPlacement(PlacedModelReference? Placement, ScriptChange? Change);
+
+/// <param name="Added">The objects that are new in the script.</param>
+public sealed record ScriptChange(ScriptState Before, ScriptState After, IReadOnlySet<PlacedModelReference> Added);
+
 /// <summary>Changes the commands that place objects.</summary>
 public sealed partial class GcxEditorViewModel
 {
@@ -33,7 +43,7 @@ public sealed partial class GcxEditorViewModel
         EditPlacement(placement, binding =>
         {
             var stored = new Vector3(MathF.Round(position.X), MathF.Round(position.Y), MathF.Round(position.Z));
-            StoreScript(binding, GcxPlacementWriter.WritePosition(binding.Script.Bytes, binding.Site, stored).Bytes);
+            StoreScript(binding.Source, GcxPlacementWriter.WritePosition(binding.Script.Bytes, binding.Site, stored).Bytes);
             placement.Position = stored;
         });
 
@@ -41,7 +51,7 @@ public sealed partial class GcxEditorViewModel
     public string? UpdatePlacementRotation(PlacedModelReference placement, Vector3? rotation) =>
         EditPlacement(placement, binding =>
         {
-            StoreScript(binding, GcxPlacementWriter.WriteDirection(binding.Script.Bytes, binding.Site, rotation).Bytes);
+            StoreScript(binding.Source, GcxPlacementWriter.WriteDirection(binding.Script.Bytes, binding.Site, rotation).Bytes);
             placement.Rotation = rotation is { } exact ? GcxPlacementWriter.RoundRotation(exact) : null;
         });
 
@@ -49,7 +59,7 @@ public sealed partial class GcxEditorViewModel
         EditPlacement(placement, binding =>
         {
             var affected = FindSharing(placement, binding, candidate => candidate.ModelSite);
-            StoreScript(binding, GcxPlacementWriter.WriteModelHash(binding.Script.Bytes, binding.ModelSite, modelHash).Bytes);
+            StoreScript(binding.Source, GcxPlacementWriter.WriteModelHash(binding.Script.Bytes, binding.ModelSite, modelHash).Bytes);
             foreach (var changed in affected)
             {
                 changed.ModelHash = modelHash;
@@ -66,7 +76,7 @@ public sealed partial class GcxEditorViewModel
             // In a loop, the reference can be a value of its data.
             var isData = binding.CollisionReferenceSite is { } site &&
                 site.ValueOffset != binding.Site.CollisionReference?.ValueOffset;
-            StoreScript(binding, isData
+            StoreScript(binding.Source, isData
                 ? GcxPlacementWriter.WriteCollisionReference(bytes, binding.CollisionReferenceSite!, hash ?? 0).Bytes
                 : GcxPlacementWriter.WriteCollisionReference(bytes, binding.Site, hash).Bytes);
             foreach (var changed in affected)
@@ -89,13 +99,192 @@ public sealed partial class GcxEditorViewModel
             .Append(placement)
             .ToHashSet();
         StoreScript(
-            source,
+            source.Source,
             GcxPlacementWriter.DeletePlacement(source.Script.Bytes, source.Site, source.ForeachRowIndex).Bytes,
             source);
         ForgetPlacements(removed);
         NotifyScriptChanged();
         return removed;
     }
+
+    /// <summary>Adds a command to the end of a script. Returns null when there is no such script.</summary>
+    public async Task<AddedPlacement?> AddObjectAsync(
+        byte[] command,
+        string scriptName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var added = await InsertAsync(
+            () => ScriptItems.FirstOrDefault(node => node.Name.Equals(scriptName, StringComparison.OrdinalIgnoreCase)),
+            node =>
+            {
+                _scriptEditor.Select(node);
+                return _scriptEditor.InsertCommandBytes(command);
+            },
+            cancellationToken);
+        return added == null ? null : new AddedPlacement(
+            // Without a change nothing tells the new object from the others, but its command is the last one.
+            (added.Value.Change?.Added ?? Placements.AsEnumerable())
+                .Where(placement => ReferenceEquals(placement.Binding?.Script, added.Value.Script))
+                .MaxBy(placement => placement.Binding!.Site.CommandOffset),
+            added.Value.Change);
+    }
+
+    /// <summary>Adds a copy of an object directly behind it.</summary>
+    /// <param name="replacementTransformHash">The marker of the copy.</param>
+    public async Task<AddedPlacement?> DuplicatePlacementAsync(
+        PlacedModelReference placement,
+        uint? replacementTransformHash = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        if (placement.Binding == null)
+        {
+            throw new InvalidOperationException("This placement has no writable GCX source site.");
+        }
+        GcxPlacementBinding source = placement.Binding;
+        var headerLength = GcxScriptEditor.GetHeaderLength(source.Script.Bytes);
+        var added = await InsertAsync(
+            () => ScriptItems.FirstOrDefault(node => ReferenceEquals(node.Script, source.Script)),
+            node =>
+            {
+                var copy = GcxPlacementWriter.DuplicatePlacement(
+                    source.Script.Bytes,
+                    source.Site,
+                    source.ForeachRowIndex,
+                    source.TransformSourceSite,
+                    replacementTransformHash);
+                _scriptEditor.Select(node);
+                _scriptEditor.ReplaceScriptBytes(source.Script, copy.Bytes);
+                _documentSession.MarkDirty();
+                return true;
+            },
+            cancellationToken);
+        // The size at the start of the script can need another byte now.
+        var shift = GcxScriptEditor.GetHeaderLength(source.Script.Bytes) - headerLength;
+        return added == null ? null : new AddedPlacement(
+            Placements.FirstOrDefault(candidate =>
+                candidate.Binding is { } binding &&
+                ReferenceEquals(binding.Script, source.Script) &&
+                binding.Site.CommandHash == source.Site.CommandHash &&
+                candidate.ModelHash == placement.ModelHash &&
+                (source is { ForeachRowIndex: { } row, Site.Foreach: { } loop }
+                    ? binding.ForeachRowIndex == row + 1 && binding.Site.Foreach?.CommandOffset == loop.CommandOffset + shift
+                    : binding.Site.CommandOffset == source.Site.CommandOffset + source.Site.CommandLength + shift)),
+            added.Value.Change);
+    }
+
+    /// <summary>
+    /// Runs an edit that adds to a script and shows the new objects. The others stay as they are, because loading all
+    /// models of a stage takes a while.
+    /// </summary>
+    private async Task<(GcxScript Script, ScriptChange? Change)?> InsertAsync(
+        Func<GcxScriptNode?> findScript,
+        Func<GcxScriptNode, bool> insert,
+        CancellationToken cancellationToken)
+    {
+        if (!_isSceneCurrent)
+        {
+            await RefreshProjectModelsSafelyAsync();
+        }
+        if (_documentSession.Document is not { } document || findScript() is not { } node)
+        {
+            return null;
+        }
+
+        BeginProgress("Adding map object...", indeterminate: true);
+        try
+        {
+            var source = new ScriptSource(node.Script, node.Name);
+            var before = CaptureScript(source);
+            if (!insert(node))
+            {
+                return null;
+            }
+            // Until the new objects are known, everything has to be loaded again.
+            var wasCurrent = _isSceneCurrent;
+            _isSceneCurrent = false;
+            _decompiledScripts[node.Name] = Decompile(source, node.Script.Bytes, []);
+            NotifyScriptChanged();
+            var isMgs3 = SettingsStore.Current.IsMgs3;
+            var found = await Task.Run(
+                () => _modelReferenceScanner.Scan(document, _geometry, isMgs3, cancellationToken), cancellationToken);
+
+            if (!wasCurrent || KeepKnownPlacements(found) is not { } added)
+            {
+                await LoadProjectModelsAsync(found, cancellationToken);
+                return (node.Script, null);
+            }
+            _isSceneCurrent = true;
+            var after = CaptureScript(source);
+            // A model that was just copied to the stage can be the one that other objects were waiting for.
+            var incomplete = Placements
+                .Where(placement => added.Contains(placement) || MissingModels.Contains(placement.ModelHash))
+                .ToArray();
+            if (incomplete.Length > 0)
+            {
+                await RefreshPlacementModelsSafelyAsync(incomplete);
+            }
+            return (node.Script, new ScriptChange(before, after, added));
+        }
+        finally
+        {
+            EndProgress();
+        }
+    }
+
+    /// <summary>
+    /// Takes over a new scan, but keeps the objects that are known already, because the map and the undo history use
+    /// them.
+    /// </summary>
+    /// <returns>The new objects, or null when known ones are not where they were.</returns>
+    private IReadOnlySet<PlacedModelReference>? KeepKnownPlacements(GcxModelReferences found)
+    {
+        var known = Placements;
+        var added = new HashSet<PlacedModelReference>();
+        var kept = new List<(PlacedModelReference Placement, GcxPlacementBinding? Binding)>();
+        var placements = new List<PlacedModelReference>(found.PlacedModels.Count);
+        foreach (var placement in found.PlacedModels)
+        {
+            if (kept.Count < known.Count && IsSamePlacement(known[kept.Count], placement))
+            {
+                placements.Add(known[kept.Count]);
+                kept.Add((known[kept.Count], placement.Binding));
+            }
+            else
+            {
+                placements.Add(placement);
+                added.Add(placement);
+            }
+        }
+        if (kept.Count < known.Count || !_projectReferences.StageModelHashes.SetEquals(found.StageModelHashes))
+        {
+            return null;
+        }
+
+        foreach (var (placement, binding) in kept)
+        {
+            placement.Binding = binding;
+        }
+        _projectReferences = new GcxModelReferences(found.StageModelHashes, placements);
+        return added;
+    }
+
+    private static bool IsSamePlacement(PlacedModelReference left, PlacedModelReference right) =>
+        ReferenceEquals(left.Binding?.Script, right.Binding?.Script) &&
+        left.Binding?.Site.CommandHash == right.Binding?.Site.CommandHash &&
+        ReferenceEquals(left.SourceEffect, right.SourceEffect) &&
+        left.ModelHash == right.ModelHash &&
+        left.EffectHash == right.EffectHash &&
+        left.PropertyPositionHash == right.PropertyPositionHash &&
+        left.CollisionReferenceHash.GetValueOrDefault() == right.CollisionReferenceHash.GetValueOrDefault() &&
+        left.Position == right.Position &&
+        IsSameRotation(left.Rotation, right.Rotation) &&
+        left.AdditionalModelHashes.SequenceEqual(right.AdditionalModelHashes);
+
+    private static bool IsSameRotation(Vector3? left, Vector3? right) =>
+        // Half of the smallest angle that a script can store.
+        left is { } from && right is { } to ? (from - to).Length < MathF.PI / 65536 : left == right;
 
     /// <summary>The objects that the script places, whether or not their models could be loaded.</summary>
     public IReadOnlyList<PlacedModelReference> Placements => _projectReferences.PlacedModels;
@@ -114,9 +303,8 @@ public sealed partial class GcxEditorViewModel
     public void RestorePlacements(GcxModelReferences references) => _projectReferences = references;
 
     /// <summary>Remembers a script, so that an edit can be undone to the same bytes.</summary>
-    public ScriptState CaptureScript(GcxPlacementBinding source)
+    public ScriptState CaptureScript(ScriptSource source)
     {
-        ArgumentNullException.ThrowIfNull(source);
         return new ScriptState(source, source.Script.Bytes, _projectReferences, Placements
             .Where(placement => ReferenceEquals(placement.Binding?.Script, source.Script))
             .Select(placement => new PlacementState(
@@ -188,7 +376,7 @@ public sealed partial class GcxEditorViewModel
     /// connected with their commands again.
     /// </summary>
     /// <param name="removed">The object whose command or row of data is not in the new bytes.</param>
-    private void StoreScript(GcxPlacementBinding edited, byte[] bytes, GcxPlacementBinding? removed = null)
+    private void StoreScript(ScriptSource edited, byte[] bytes, GcxPlacementBinding? removed = null)
     {
         var before = new List<GcxPlacementSite>();
         Decompile(edited, edited.Script.Bytes, before);
@@ -224,14 +412,14 @@ public sealed partial class GcxEditorViewModel
         }
     }
 
-    private void ReplaceScript(GcxPlacementBinding binding, byte[] bytes, string text)
+    private void ReplaceScript(ScriptSource source, byte[] bytes, string text)
     {
-        if (!ScriptItems.Any(node => ReferenceEquals(node.Script, binding.Script)))
+        if (!ScriptItems.Any(node => ReferenceEquals(node.Script, source.Script)))
         {
             throw new InvalidOperationException("The script was opened again. Select the object once more.");
         }
-        _scriptEditor.ReplaceScriptBytes(binding.Script, bytes);
-        _decompiledScripts[binding.ScriptName] = text;
+        _scriptEditor.ReplaceScriptBytes(source.Script, bytes);
+        _decompiledScripts[source.Name] = text;
         _documentSession.MarkDirty();
     }
 
@@ -242,8 +430,8 @@ public sealed partial class GcxEditorViewModel
         OnPropertyChanged(nameof(IsDirty));
     }
 
-    private static string Decompile(GcxPlacementBinding binding, byte[] bytes, List<GcxPlacementSite> sites) =>
-        GcxDecompiler.Decompile(bytes, binding.ScriptName, SettingsStore.Current.IsMgs3, sites);
+    private static string Decompile(ScriptSource source, byte[] bytes, List<GcxPlacementSite> sites) =>
+        GcxDecompiler.Decompile(bytes, source.Name, SettingsStore.Current.IsMgs3, sites);
 
     /// <summary>Whether deleting an object deletes this one, too.</summary>
     private static bool IsRemovedWith(GcxPlacementBinding binding, GcxPlacementBinding removed) =>
