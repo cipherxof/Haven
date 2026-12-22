@@ -19,7 +19,7 @@ public sealed class LitDocumentSessionTests
         await workspace.ScanAsync();
         var session = LitDocumentSession.Load(workspace, WorkspacePath.Physical(path));
 
-        session.Save();
+        await session.SaveAsync();
 
         Assert.False(session.IsDirty);
         Assert.Equal(expected, await File.ReadAllBytesAsync(path));
@@ -40,7 +40,7 @@ public sealed class LitDocumentSessionTests
         point.Range = 700f;
         session.MarkDirty();
 
-        session.Save();
+        await session.SaveAsync();
 
         var actual = await File.ReadAllBytesAsync(path);
         var changed = expected.Zip(actual).Select((pair, index) => (pair, index))
@@ -53,6 +53,25 @@ public sealed class LitDocumentSessionTests
         Assert.Equal(700f,
             Assert.IsType<LitPointLight>(Assert.Single(LitFile.Read(rewritten).Groups, candidate => candidate.Type == 1).Lights[0]).Range);
     }
+
+    [Fact]
+    public void The_scene_is_updated_on_the_thread_that_saves() => SingleThreadPump.Run(async () =>
+    {
+        using var temp = new TempDirectory();
+        var path = temp.GetPath("mo_st01_d.lt2");
+        File.Copy(FixturePath("mo_st01_d.lt2"), path);
+        var workspace = new WorkspaceCatalog(temp.Path, Endianness.Little);
+        await workspace.ScanAsync();
+        var session = LitDocumentSession.Load(workspace, WorkspacePath.Physical(path));
+        session.MarkDirty();
+        var threads = new List<int>();
+        session.Changed += () => threads.Add(Environment.CurrentManagedThreadId);
+
+        await session.SaveAsync();
+
+        Assert.Equal([Environment.CurrentManagedThreadId], threads);
+        Assert.False(session.IsDirty);
+    });
 
     private static string FixturePath(string name) =>
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "Lit", name);

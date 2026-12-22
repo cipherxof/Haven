@@ -1418,7 +1418,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         foreach (var session in _lightDocuments.Where(session => session.IsDirty))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await Task.Run(session.Save, cancellationToken);
+            await session.SaveAsync(cancellationToken);
         }
         // A notice that asks for this save is answered now.
         ReportAddObjectStatus(string.Empty);

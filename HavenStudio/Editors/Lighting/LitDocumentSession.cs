@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using HavenStudio.Formats.Lit;
 using HavenStudio.Services.Workspace;
 
@@ -54,12 +56,14 @@ public sealed class LitDocumentSession
 
     public void NotifyChanged() => Changed?.Invoke();
 
-    public void Save()
+    /// <summary>Only the file is written on another thread, because <see cref="Changed"/> updates the scene.</summary>
+    public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
         var bytes = Document.ToArray();
-        Workspace.Replace(Path, bytes);
+        await Task.Run(() => Workspace.Replace(Path, bytes), cancellationToken);
         OriginalBytes = bytes;
-        IsDirty = false;
+        // A light can be edited while the file is written.
+        IsDirty = !Document.ToArray().AsSpan().SequenceEqual(bytes);
         Changed?.Invoke();
     }
 }
