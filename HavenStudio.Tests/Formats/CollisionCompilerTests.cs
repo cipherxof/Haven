@@ -302,7 +302,7 @@ public sealed class CollisionCompilerTests
         return result;
     }
 
-    private static MemoryStream BuildGltf(params Mesh[] meshes) => BuildGltf(meshes, []);
+    internal static MemoryStream BuildGltf(params Mesh[] meshes) => BuildGltf(meshes, []);
 
     private static MemoryStream BuildGltf(Mesh[] meshes, params object[] empties)
     {
@@ -356,7 +356,7 @@ public sealed class CollisionCompilerTests
         return new MemoryStream(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(document)));
     }
 
-    private sealed record Mesh(string Name, string Material, (float, float, float)[] Positions, int[] Indices);
+    internal sealed record Mesh(string Name, string Material, (float, float, float)[] Positions, int[] Indices);
 
     private sealed record StoredPolygon(
         uint Name, ulong Attribute, Vector3 Normal, GeoSurface Surface, Vector3[] Corners);

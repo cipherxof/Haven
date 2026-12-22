@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using HavenStudio.Extensions;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Nv2;
 using HavenStudio.Formats.Zon;
 using HavenStudio.Navigation;
@@ -60,6 +61,22 @@ public sealed class NavigationGenerationTests
         Assert.Equal(
             graph.Edges.SelectMany(edge => new[] { (edge.A, (uint)edge.B), (edge.B, (uint)edge.A) }).Order(),
             Assert.Single(nv2File.Bsps).Cells.SelectMany((cell, index) => cell.Portals.Select(portal => (index, portal.DestinationId))).Order());
+    }
+
+    [Theory]
+    [InlineData("attr_0x34", true)]
+    [InlineData("attr_0x30", false)]
+    public void Only_floors_of_the_collision_are_walked_on(string material, bool isFloor)
+    {
+        using var gltf = CollisionCompilerTests.BuildGltf(new CollisionCompilerTests.Mesh(
+            "floor", material, [(0, 500, 0), (0, 500, 1000), (1000, 500, 1000), (1000, 500, 0)], [0, 1, 2, 0, 2, 3]));
+        using var compiled = new MemoryStream();
+        GeomMeshExchange.ImportAsNew(gltf, compiled, endianness: Endianness.Big);
+
+        var triangles = NavigationSource.Extract(new GeomFile(compiled, Endianness.Big));
+
+        Assert.NotEmpty(triangles);
+        Assert.All(triangles, triangle => Assert.Equal(isFloor, triangle.IsFloor));
     }
 
     [Fact]

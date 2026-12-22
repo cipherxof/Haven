@@ -5,7 +5,7 @@ using HavenStudio.Formats.Geo;
 namespace HavenStudio.Navigation;
 
 /// <summary>
-/// A decoded collision triangle with the low byte of the GEOM primitive attribute word.
+/// A decoded collision triangle with the low byte of the attribute of its part.
 /// 0x10 (player) / 0x20 (enemy) mark navigation surfaces; 0x04 marks floor height.
 /// </summary>
 public readonly record struct NavTriangle(
@@ -57,7 +57,7 @@ public static class NavigationSource
                     position[0], position[1], position[2],
                     position[3], position[4], position[5],
                     position[6], position[7], position[8],
-                    (byte)face.Field014));
+                    (byte)face.Attribute));
             }
         }
 
