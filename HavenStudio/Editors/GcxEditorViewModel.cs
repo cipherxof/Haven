@@ -137,6 +137,19 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
             : ProjectModelLoader.BuildPathLookup(_workspaceSnapshot);
     }
 
+    /// <summary>Whether the map shows a model from this file, or from an entry of it when it is an archive.</summary>
+    public bool ShowsModelFrom(WorkspacePath file)
+    {
+        if (!SettingsStore.Current.LoadSceneFromGcx)
+        {
+            return false;
+        }
+        var paths = GetProjectModelPaths();
+        return _projectReferences.RequiredModelHashes().Any(hash =>
+            paths.TryGetValue(hash, out var path) &&
+            (path == file || !file.IsArchiveEntry && path.PhysicalPath == file.PhysicalPath));
+    }
+
     public void SetWorkspace(IWorkspaceCatalog workspace, WorkspaceSnapshot snapshot)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

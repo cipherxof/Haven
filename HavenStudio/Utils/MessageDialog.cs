@@ -63,10 +63,11 @@ public static class MessageDialog
 
     /// <summary>Asks before something is done. Closing the dialog declines.</summary>
     public static async Task<bool> ConfirmAsync(
-        Window owner, string title, string message, string accept, MessageType type = MessageType.Info) =>
+        Window owner, string title, string message, string accept, MessageType type = MessageType.Info,
+        string decline = "Cancel") =>
         await Build(title, message, type,
         [
-            new Choice("Cancel", null, IsCancel: true),
+            new Choice(decline, null, IsCancel: true),
             new Choice(accept, true, IsAccept: true)
         ]).ShowDialog<object?>(owner) is true;
 

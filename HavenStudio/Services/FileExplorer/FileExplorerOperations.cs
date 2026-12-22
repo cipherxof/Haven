@@ -149,7 +149,10 @@ public sealed class FileExplorerOperations
                 fileNode.ArchivePath,
                 replacementPath,
                 data.Length);
-            MessageDialog.Info("Replace File", $"Replaced '{fileNode.Name}' in {Path.GetFileName(fileNode.ArchivePath)}.");
+            await ReportReplacedAsync(
+                "Replace File",
+                $"Replaced '{fileNode.Name}' in {Path.GetFileName(fileNode.ArchivePath)}.",
+                fileNode.WorkspacePath);
         }
         catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
         {
@@ -157,6 +160,25 @@ public sealed class FileExplorerOperations
         catch (Exception exception)
         {
             PresentFailure("Replace File", exception);
+        }
+    }
+
+    /// <summary>Tells what was replaced, and offers to show it when the scene uses a model of it.</summary>
+    private async Task ReportReplacedAsync(string title, string message, WorkspacePath replaced)
+    {
+        if (!_viewModel.GcxEditor.ShowsModelFrom(replaced))
+        {
+            MessageDialog.Info(title, message);
+        }
+        else if (await MessageDialog.ConfirmAsync(
+            _owner,
+            title,
+            $"{message}\n\nThe scene uses models from it. Reload the scene to show them?",
+            "Reload scene",
+            decline: "Not now"))
+        {
+            _viewModel.RefreshWorkspaceFiles();
+            await _viewModel.GcxEditor.RefreshModelsAsync();
         }
     }
 
@@ -781,15 +803,17 @@ public sealed class FileExplorerOperations
                 workspace.GetArchiveByteOrder(fileNode.WorkspacePath));
             _cancellationToken.ThrowIfCancellationRequested();
             workspace.Replace(fileNode.WorkspacePath, result.Bytes);
-            _viewModel.RefreshWorkspaceTree();
+            // The rebuilt archive can have other entries.
+            _viewModel.RefreshWorkspaceFiles();
             Log.Information(
                 "[Archive] Rebuilt '{ArchivePath}' from '{Folder}' with {EntryCount} entries.",
                 fileNode.FullPath,
                 inputFolder,
                 result.EntryCount);
-            MessageDialog.Info(
+            await ReportReplacedAsync(
                 "Restore from Folder",
-                $"Rebuilt {fileNode.Name} from {result.EntryCount} files.");
+                $"Rebuilt {fileNode.Name} from {result.EntryCount} files.",
+                fileNode.WorkspacePath);
         }
         catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
         {
