@@ -7,12 +7,12 @@
                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Auto">
                     <TreeView ItemsSource="{Binding RootItems}"
-                              Margin="6,0,6,8"
+                              Margin="7,0,7,9"
                               DoubleTapped="OnFileTreeDoubleTapped">
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate DataType="local:FileNode"
                                               ItemsSource="{Binding Children}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
                                     <StackPanel.ContextMenu>
                                         <ContextMenu x:Name="FileTreeContextMenu"
                                                      DataContext="{Binding}"
@@ -71,7 +71,7 @@
                                         </ContextMenu>
                                     </StackPanel.ContextMenu>
                                     <Path Width="{Binding IconWidth}"
-                                          Height="14"
+                                          Height="16"
                                           Data="{Binding IconData}"
                                           Fill="{Binding IconFill}"
                                           Stroke="{Binding IconBrush}"
@@ -86,7 +86,7 @@
                     </TreeView>
                 </ScrollViewer>
                 <TextBlock Classes="muted"
-                           Margin="16,8"
+                           Margin="19,9"
                            TextWrapping="Wrap"
                            IsVisible="{Binding !RootItems.Count}"
                            Text="Open a stage folder to see its files."/>

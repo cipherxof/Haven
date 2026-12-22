@@ -4,10 +4,10 @@
              xmlns:workspace="clr-namespace:HavenStudio.Services.Workspace"
              x:Class="HavenStudio.Views.NavigationEditorView"
              x:DataType="nav:NavigationEditorViewModel">
-    <StackPanel Width="290" Spacing="8">
+    <StackPanel Width="336" Spacing="9">
         <TextBlock Classes="heading" Text="Navigation files"/>
         <TextBlock Classes="muted" Text="{Binding Summary, TargetNullValue=None open}" TextWrapping="Wrap"/>
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
             <ComboBox ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}"
                       ToolTip.Tip="Navigation documents in the active directory. Ambiguous companions require explicit selection.">
                 <ComboBox.ItemTemplate>
@@ -25,8 +25,8 @@
             <Button Content="Export BE…" Click="OnExportBig" ToolTip.Tip="Export a big-endian copy, preserving format version."/>
             <Button Content="Discard and close" Click="OnDiscard" ToolTip.Tip="Close the navigation files and lose their unsaved edits"/>
         </WrapPanel>
-        <TextBlock Classes="heading" Margin="0,8,0,0" Text="Show by height"/>
-        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="6">
+        <TextBlock Classes="heading" Margin="0,9,0,0" Text="Show by height"/>
+        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="7">
             <TextBox Text="{Binding MinimumY}" Watermark="Lowest Y" ToolTip.Tip="Hide nodes and portal bases below this height"/>
             <TextBox Grid.Column="1" Text="{Binding MaximumY}" Watermark="Highest Y" ToolTip.Tip="Hide nodes and portal bases above this height"/>
             <Button Grid.Column="2" Content="Apply" Click="OnFilter"/>

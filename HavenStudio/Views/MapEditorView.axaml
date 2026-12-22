@@ -8,11 +8,11 @@
     <UserControl.Styles>
         <Style Selector="StackPanel.tool">
             <Setter Property="Orientation" Value="Horizontal"/>
-            <Setter Property="Spacing" Value="7"/>
+            <Setter Property="Spacing" Value="8"/>
         </Style>
         <Style Selector="Border.divider">
             <Setter Property="Width" Value="1"/>
-            <Setter Property="Margin" Value="4,6"/>
+            <Setter Property="Margin" Value="5,7"/>
             <Setter Property="Background" Value="#2B2E34"/>
         </Style>
     </UserControl.Styles>
@@ -20,7 +20,7 @@
         <ContentControl Content="{Binding ViewportControl}"/>
 
         <!-- View controls -->
-        <Border x:Name="ViewBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12">
+        <Border x:Name="ViewBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14">
             <StackPanel Orientation="Horizontal" Spacing="2">
                 <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Perspective" IsChecked="{Binding IsPerspective}"/>
                 <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Overhead" IsChecked="{Binding IsOverhead}"
@@ -40,11 +40,11 @@
         </Border>
 
         <!-- Controls that belong to the current mode -->
-        <Border x:Name="ModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12">
+        <Border x:Name="ModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14">
             <Panel>
-                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding MapEditor.IsCollisionMode}">
-                    <TextBlock Classes="label" Margin="8,0,2,0" Text="Show"/>
-                    <ComboBox Width="150"
+                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding MapEditor.IsCollisionMode}">
+                    <TextBlock Classes="label" Margin="9,0,2,0" Text="Show"/>
+                    <ComboBox Width="174"
                               ToolTip.Tip="Show only collision primitives that have this attribute"
                               ItemsSource="{Binding CollisionEditor.CollisionFlagFilters}"
                               SelectedItem="{Binding CollisionEditor.SelectedCollisionFlagFilter}">
@@ -61,8 +61,8 @@
                         <LucideIcon Kind="VectorSquare"/>
                     </ToggleButton>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding MapEditor.IsNavigationMode}">
-                    <ComboBox Width="190"
+                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding MapEditor.IsNavigationMode}">
+                    <ComboBox Width="220"
                               ToolTip.Tip="Highlight one movement zone and dim the others"
                               IsVisible="{Binding MapEditor.HasNavigation}"
                               ItemsSource="{Binding MapEditor.NavigationZoneOptions}"
@@ -73,10 +73,10 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" ToolTip.Tip="Open, save and export navigation files, or filter them by height">
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" ToolTip.Tip="Open, save and export navigation files, or filter them by height">
                         <StackPanel Classes="tool">
                             <TextBlock Text="Files"/>
-                            <LucideIcon Kind="ChevronDown" Size="13"/>
+                            <LucideIcon Kind="ChevronDown" Size="15"/>
                         </StackPanel>
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedRight">
@@ -89,23 +89,23 @@
         </Border>
 
         <!-- First run -->
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsVisible="{Binding !HasStage}">
-            <TextBlock Classes="heading" FontSize="15" HorizontalAlignment="Center" Text="No stage open"/>
-            <TextBlock Classes="muted" FontSize="12.5" HorizontalAlignment="Center" Text="Open an extracted stage folder to start editing."/>
-            <Button Classes="primary" Margin="0,8,0,0" Padding="14,8" HorizontalAlignment="Center" Content="Open stage folder" Click="OnOpenStage"/>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9" IsVisible="{Binding !HasStage}">
+            <TextBlock Classes="heading" FontSize="17.5" HorizontalAlignment="Center" Text="No stage open"/>
+            <TextBlock Classes="muted" FontSize="14.5" HorizontalAlignment="Center" Text="Open an extracted stage folder to start editing."/>
+            <Button Classes="primary" Margin="0,9,0,0" Padding="16,9" HorizontalAlignment="Center" Content="Open stage folder" Click="OnOpenStage"/>
         </StackPanel>
 
         <!-- Bottom: messages, tools and minimap -->
         <views:MinimapView x:Name="Minimap"
-                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14"
                            DataContext="{Binding Minimap}"/>
 
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12" Spacing="8">
-            <Border Classes="floating" MaxWidth="560" HorizontalAlignment="Center" Padding="13,8,6,8" IsVisible="{Binding MapEditor.HasNotice}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="{Binding MapEditor.Notice}"/>
-                    <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" VerticalAlignment="Top" Padding="5" Click="OnDismissNotice" ToolTip.Tip="Dismiss">
-                        <LucideIcon Kind="X" Size="13"/>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="14" Spacing="9">
+            <Border Classes="floating" MaxWidth="650" HorizontalAlignment="Center" Padding="15,9,7,9" IsVisible="{Binding MapEditor.HasNotice}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="14" Text="{Binding MapEditor.Notice}"/>
+                    <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" VerticalAlignment="Top" Padding="6" Click="OnDismissNotice" ToolTip.Tip="Dismiss">
+                        <LucideIcon Kind="X" Size="15"/>
                     </Button>
                 </Grid>
             </Border>
@@ -119,12 +119,12 @@
                     </RadioButton>
 
                     <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsLayoutMode}">
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnAddObject"
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddObject"
                                 IsEnabled="{Binding GcxEditor.HasDocument}"
                                 ToolTip.Tip="{Binding MapEditor.SpawnPositionText}">
                             <StackPanel Classes="tool"><LucideIcon Kind="Box"/><TextBlock Text="Add object"/></StackPanel>
                         </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnAddEffect"
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddEffect"
                                 IsEnabled="{Binding CollisionEditor.CanAddEffect}"
                                 ToolTip.Tip="Add a root effect marker at the camera position">
                             <StackPanel Classes="tool"><LucideIcon Kind="Sparkles"/><TextBlock Text="Add effect"/></StackPanel>
@@ -132,7 +132,7 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCollisionMode}">
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" IsEnabled="{Binding CollisionEditor.HasGeomLoaded}">
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" IsEnabled="{Binding CollisionEditor.HasGeomLoaded}">
                             <StackPanel Classes="tool"><LucideIcon Kind="Upload"/><TextBlock Text="Import"/></StackPanel>
                             <Button.Flyout>
                                 <MenuFlyout Placement="Top">
@@ -142,23 +142,23 @@
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnExportGltf"
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnExportGltf"
                                 IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
                                 ToolTip.Tip="Export this stage's collision as glTF">
                             <StackPanel Classes="tool"><LucideIcon Kind="Download"/><TextBlock Text="Export glTF"/></StackPanel>
                         </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnNewGeom" ToolTip.Tip="Create a new GEOM from a glTF file">
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnNewGeom" ToolTip.Tip="Create a new GEOM from a glTF file">
                             <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="New GEOM"/></StackPanel>
                         </Button>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsLightingMode}">
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnAddLight"
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddLight"
                                 IsEnabled="{Binding MapEditor.CanEditSelectedLightStructure}"
                                 ToolTip.Tip="Add a light to the selected light's group" ToolTip.ShowOnDisabled="True">
                             <StackPanel Classes="tool"><LucideIcon Kind="Sun"/><TextBlock Text="Add light"/></StackPanel>
                         </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnAddLightGroup"
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddLightGroup"
                                 IsEnabled="{Binding MapEditor.CanAddLightGroup}">
                             <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="Add light group"/></StackPanel>
                         </Button>
@@ -177,18 +177,18 @@
                                      ToolTip.Tip="Preview the route from the selected node to the next node you click" ToolTip.ShowOnDisabled="True">
                             <StackPanel Classes="tool"><LucideIcon Kind="Route"/><TextBlock Text="Route to"/></StackPanel>
                         </RadioButton>
-                        <Button x:Name="GenerateButton" Theme="{StaticResource QuietButtonTheme}" Padding="10,6"
+                        <Button x:Name="GenerateButton" Theme="{StaticResource QuietButtonTheme}" Padding="12,7"
                                 IsEnabled="{Binding MapEditor.NavigationEditor.CanGenerate}"
                                 ToolTip.Tip="Generate ZON and NV2 from the loaded GEOM. Save or discard navigation edits first."
                                 ToolTip.ShowOnDisabled="True">
                             <StackPanel Classes="tool"><LucideIcon Kind="WandSparkles"/><TextBlock Text="Generate"/></StackPanel>
                             <Button.Flyout>
                                 <Flyout Placement="Top">
-                                    <StackPanel Width="250" Spacing="9">
+                                    <StackPanel Width="290" Spacing="10">
                                         <TextBlock Classes="heading" Text="Generate navigation"/>
                                         <TextBlock Classes="muted" TextWrapping="Wrap"
                                                    Text="Builds new .gen.zon and .gen.nv2 files from the loaded GEOM and opens them. Existing generated files are replaced."/>
-                                        <Grid ColumnDefinitions="*,90">
+                                        <Grid ColumnDefinitions="*,104">
                                             <TextBlock Classes="label" Text="Node stride"/>
                                             <TextBox Grid.Column="1" Watermark="auto" Text="{Binding MapEditor.NavigationEditor.NodeStride}"
                                                      ToolTip.Tip="Grid cells between generated nodes; higher is sparser. Empty starts at 4 and coarsens to fit the 256-node cap."/>
@@ -200,7 +200,7 @@
                         </Button>
                     </StackPanel>
 
-                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnFrame"
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnFrame"
                             IsEnabled="{Binding MapEditor.CanFrameSelection}" ToolTip.Tip="Move the camera to the selection (F)">
                         <StackPanel Classes="tool"><LucideIcon Kind="Focus"/><TextBlock Text="Frame"/></StackPanel>
                     </Button>

@@ -7,10 +7,10 @@
         x:Class="HavenStudio.Views.GcxEditorView"
         x:DataType="local:MainWindowViewModel">
     <Grid RowDefinitions="Auto,*" Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsScriptingSelected}">
-        <Border Padding="16,12" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                <StackPanel Spacing="4" VerticalAlignment="Center">
-                    <TextBlock Classes="heading" FontSize="14" TextTrimming="CharacterEllipsis" Text="{Binding GcxEditor.GcxFileName}"/>
+        <Border Padding="19,14" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="19">
+                <StackPanel Spacing="5" VerticalAlignment="Center">
+                    <TextBlock Classes="heading" FontSize="16" TextTrimming="CharacterEllipsis" Text="{Binding GcxEditor.GcxFileName}"/>
                     <WrapPanel ItemSpacing="14" LineSpacing="2">
                         <TextBlock Classes="muted" Text="{Binding GcxEditor.GcxScriptCount, StringFormat='{}{0} scripts'}"/>
                         <TextBlock Classes="muted" Text="{Binding GcxEditor.GcxMainSize, StringFormat='Main {0} bytes'}"/>
@@ -18,7 +18,7 @@
                         <TextBlock Classes="muted" Text="{Binding GcxEditor.GcxCryptoSeed, StringFormat='Seed {0}'}"/>
                     </WrapPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                     <Button Content="Add proc" Click="OnAddProc"/>
                     <Button Content="Insert command" IsEnabled="{Binding GcxEditor.HasSelectedScript}" Click="OnInsertCommand"/>
                     <Button Content="Check errors" Click="OnCheckGcxErrors"/>
@@ -27,8 +27,8 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" ColumnDefinitions="272,*">
-            <Border BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0" Padding="6,8">
+        <Grid Grid.Row="1" ColumnDefinitions="316,*">
+            <Border BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0" Padding="7,9">
                 <TreeView x:Name="GcxScriptTreeView"
                           ItemsSource="{Binding GcxEditor.ScriptItems}"
                           DoubleTapped="OnScriptTreeDoubleTapped">
@@ -39,12 +39,12 @@
                     </TreeView.ItemTemplate>
                 </TreeView>
             </Border>
-            <TabControl Grid.Column="1" SelectedIndex="1" Padding="0" Margin="12,8,0,0">
+            <TabControl Grid.Column="1" SelectedIndex="1" Padding="0" Margin="14,9,0,0">
                 <TabItem Header="Hex">
                     <avaloniaHex:HexEditor x:Name="ScriptHexEditor"
                                            Document="{Binding GcxEditor.HexDocument}"
                                            FontFamily="{DynamicResource MonoFont}"
-                                           FontSize="14"
+                                           FontSize="16"
                                            IsHeaderVisible="True"
                                            ColumnPadding="12"
                                            HorizontalScrollBarVisibility="Auto"
@@ -81,7 +81,7 @@
                 <TabItem Header="Decompiled">
                     <avaloniaEdit:TextEditor x:Name="GcxDecompilationEditor"
                                              FontFamily="{DynamicResource MonoFont}"
-                                             FontSize="13"
+                                             FontSize="15"
                                              IsReadOnly="True"
                                              ShowLineNumbers="True"
                                              KeyDown="OnDecompilationEditorKeyDown"

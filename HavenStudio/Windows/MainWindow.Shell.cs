@@ -15,10 +15,11 @@ namespace HavenStudio.Windows;
 /// <summary>Window frame, menus, shortcuts and command palette.</summary>
 public partial class MainWindow
 {
-    private const double MinimumPanelWidth = 230;
-    private const double MaximumPanelWidth = 460;
+    private const double MinimumPanelWidth = 266;
+    private const double MaximumPanelWidth = 534;
     private const double MacTrafficLightWidth = 78;
-    private const double SearchLabelWidth = 1320;
+    private const double SearchLabelWidth = 1530;
+    private const double ModeLabelWidth = 1420;
 
     private void ConfigureWindowChrome()
     {
@@ -54,6 +55,7 @@ public partial class MainWindow
         else if (change.Property == ClientSizeProperty && SearchLabel != null)
         {
             SearchLabel.IsVisible = SearchKeys.IsVisible = ClientSize.Width >= SearchLabelWidth;
+            Classes.Set("narrow", ClientSize.Width < ModeLabelWidth);
         }
     }
 

@@ -10,15 +10,15 @@
         <Style Selector="views|InspectorHeader">
             <Setter Property="Template">
                 <ControlTemplate>
-                    <StackPanel Margin="14,14,14,14" Spacing="12">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource ChipBackgroundBrush}">
-                                <LucideIcon Size="17" HorizontalAlignment="Center"
+                    <StackPanel Margin="16,16,16,16" Spacing="14">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
+                            <Border Width="39" Height="39" CornerRadius="8" Background="{DynamicResource ChipBackgroundBrush}">
+                                <LucideIcon Size="20" HorizontalAlignment="Center"
                                             Kind="{TemplateBinding Layer, Converter={x:Static views:LayerVisuals.Icon}}"
                                             Foreground="{TemplateBinding Layer, Converter={x:Static views:LayerVisuals.Brush}}"/>
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                <TextBlock Classes="heading" FontSize="13.5" TextTrimming="CharacterEllipsis"
+                                <TextBlock Classes="heading" FontSize="15.5" TextTrimming="CharacterEllipsis"
                                            Text="{TemplateBinding Title}" ToolTip.Tip="{TemplateBinding Title}"/>
                                 <TextBlock Classes="muted" TextTrimming="CharacterEllipsis" Text="{TemplateBinding Subtitle}"/>
                             </StackPanel>
@@ -46,28 +46,28 @@
                         </WrapPanel>
                     </views:InspectorHeader>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Transform"/>
-                            <Grid ColumnDefinitions="76,*">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,7,0,0" Text="Position"/>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Position"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
                                     <TextBox Classes="x" Text="{Binding PositionX, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditPosition}"/>
                                     <TextBox Classes="y" Text="{Binding PositionY, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditPosition}"/>
                                     <TextBox Classes="z" Text="{Binding PositionZ, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditPosition}"/>
                                 </StackPanel>
                             </Grid>
-                            <Grid ColumnDefinitions="76,*">
+                            <Grid ColumnDefinitions="88,*">
                                 <TextBlock Classes="label" Text="Rotation"/>
                                 <TextBox Grid.Column="1" IsReadOnly="True" IsEnabled="False" Text="{Binding RotationText, Mode=OneWay}" ToolTip.Tip="Rotation cannot be edited here" ToolTip.ShowOnDisabled="True">
                                     <TextBox.InnerRightContent>
-                                        <LucideIcon Kind="Lock" Size="12" Margin="0,0,9,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                                        <LucideIcon Kind="Lock" Size="14" Margin="0,0,10,0" Foreground="{DynamicResource MutedTextBrush}"/>
                                     </TextBox.InnerRightContent>
                                 </TextBox>
                             </Grid>
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Model"/>
                             <ComboBox IsEnabled="{Binding CanEditModelHash}" ItemsSource="{Binding ProjectModels}" SelectedItem="{Binding SelectedProjectModel, Mode=TwoWay}">
                                 <ComboBox.ItemTemplate>
@@ -77,7 +77,7 @@
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
                             <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasModelEditMessage}" Text="{Binding ModelEditMessage}"/>
-                            <TextBlock Classes="label" Margin="0,4,0,0" Text="Collision mesh"/>
+                            <TextBlock Classes="label" Margin="0,5,0,0" Text="Collision mesh"/>
                             <ComboBox IsEnabled="{Binding CanEditCollisionReference}" ItemsSource="{Binding GeoReferences}" SelectedItem="{Binding SelectedGeoReference, Mode=TwoWay}">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
@@ -89,13 +89,13 @@
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Source"/>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Model hash"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value mono" Text="{Binding ModelHashText}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Effect"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value mono" Text="{Binding EffectText}"/>
                             </Grid>
@@ -114,26 +114,26 @@
                             <Button Content="Delete group" Click="OnDeleteLightGroup" IsVisible="{Binding CanEditStructure}" ToolTip.Tip="Delete this light's whole group"/>
                         </WrapPanel>
                     </views:InspectorHeader>
-                    <Border Classes="warning" Margin="14,0,14,14" IsVisible="{Binding IsOutsideGroupBounds}">
-                        <StackPanel Spacing="8">
-                            <TextBlock TextWrapping="Wrap" FontSize="12" Text="This light is outside its group's bounds, so the game will not draw it."/>
+                    <Border Classes="warning" Margin="16,0,16,16" IsVisible="{Binding IsOutsideGroupBounds}">
+                        <StackPanel Spacing="9">
+                            <TextBlock TextWrapping="Wrap" FontSize="14" Text="This light is outside its group's bounds, so the game will not draw it."/>
                             <Button Content="Grow bounds to fit" Click="OnGrowLightBounds"/>
                         </StackPanel>
                     </Border>
                     <Border Classes="section" IsVisible="{Binding HasTransform}">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Transform"/>
-                            <Grid ColumnDefinitions="76,*" IsVisible="{Binding CanEditPosition}">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,7,0,0" Text="Position"/>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                            <Grid ColumnDefinitions="88,*" IsVisible="{Binding CanEditPosition}">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Position"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
                                     <TextBox Classes="x" Text="{Binding PositionX, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="y" Text="{Binding PositionY, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="z" Text="{Binding PositionZ, UpdateSourceTrigger=LostFocus}"/>
                                 </StackPanel>
                             </Grid>
-                            <Grid ColumnDefinitions="76,*" IsVisible="{Binding CanEditDirection}">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,7,0,0" Text="Direction"/>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                            <Grid ColumnDefinitions="88,*" IsVisible="{Binding CanEditDirection}">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Direction"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
                                     <TextBox Classes="x" Text="{Binding DirectionX, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="y" Text="{Binding DirectionY, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="z" Text="{Binding DirectionZ, UpdateSourceTrigger=LostFocus}"/>
@@ -142,92 +142,92 @@
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Light"/>
-                            <StackPanel Spacing="6" IsVisible="{Binding CanEditColor}">
+                            <StackPanel Spacing="7" IsVisible="{Binding CanEditColor}">
                                 <TextBlock Classes="label" Text="Color"/>
-                                <Grid ColumnDefinitions="28,*,*,*,*" ColumnSpacing="5">
+                                <Grid ColumnDefinitions="32,*,*,*,*" ColumnSpacing="6">
                                     <Border CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource InputBorderBrush}">
                                         <Border.Background><SolidColorBrush Color="{Binding SwatchColor}"/></Border.Background>
                                     </Border>
-                                    <TextBox Grid.Column="1" Padding="7,5,4,5" ToolTip.Tip="Red" Text="{Binding ColorR, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="2" Padding="7,5,4,5" ToolTip.Tip="Green" Text="{Binding ColorG, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="3" Padding="7,5,4,5" ToolTip.Tip="Blue" Text="{Binding ColorB, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="4" Padding="7,5,4,5" ToolTip.Tip="Alpha" Text="{Binding ColorA, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Grid.Column="1" Padding="8,6,5,6" ToolTip.Tip="Red" Text="{Binding ColorR, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Grid.Column="2" Padding="8,6,5,6" ToolTip.Tip="Green" Text="{Binding ColorG, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Grid.Column="3" Padding="8,6,5,6" ToolTip.Tip="Blue" Text="{Binding ColorB, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Grid.Column="4" Padding="8,6,5,6" ToolTip.Tip="Alpha" Text="{Binding ColorA, UpdateSourceTrigger=LostFocus}"/>
                                 </Grid>
                             </StackPanel>
-                            <StackPanel Spacing="6" IsVisible="{Binding CanEditAmbient}">
+                            <StackPanel Spacing="7" IsVisible="{Binding CanEditAmbient}">
                                 <TextBlock Classes="label" Text="Ambient"/>
-                                <Grid ColumnDefinitions="28,*,*,*,*" ColumnSpacing="5">
+                                <Grid ColumnDefinitions="32,*,*,*,*" ColumnSpacing="6">
                                     <Border CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource InputBorderBrush}">
                                         <Border.Background><SolidColorBrush Color="{Binding AmbientSwatchColor}"/></Border.Background>
                                     </Border>
-                                    <TextBox Grid.Column="1" Padding="7,5,4,5" ToolTip.Tip="Red" Text="{Binding AmbientR, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="2" Padding="7,5,4,5" ToolTip.Tip="Green" Text="{Binding AmbientG, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="3" Padding="7,5,4,5" ToolTip.Tip="Blue" Text="{Binding AmbientB, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Grid.Column="4" Padding="7,5,4,5" ToolTip.Tip="Alpha" Text="{Binding AmbientA, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Grid.Column="1" Padding="8,6,5,6" ToolTip.Tip="Red" Text="{Binding AmbientR, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Grid.Column="2" Padding="8,6,5,6" ToolTip.Tip="Green" Text="{Binding AmbientG, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Grid.Column="3" Padding="8,6,5,6" ToolTip.Tip="Blue" Text="{Binding AmbientB, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Grid.Column="4" Padding="8,6,5,6" ToolTip.Tip="Alpha" Text="{Binding AmbientA, UpdateSourceTrigger=LostFocus}"/>
                                 </Grid>
                             </StackPanel>
-                            <Grid ColumnDefinitions="Auto,*,92" ColumnSpacing="10" IsVisible="{Binding HasRange}">
+                            <Grid ColumnDefinitions="Auto,*,107" ColumnSpacing="12" IsVisible="{Binding HasRange}">
                                 <TextBlock Classes="label" Text="Range"/>
                                 <Slider x:Name="RangeSlider" Grid.Column="1" Minimum="0" Maximum="{Binding RangeMaximum}" Value="{Binding RangeValue, Mode=OneWay}"
                                         VerticalAlignment="Center" ToolTip.Tip="The change applies when you let go"/>
                                 <TextBox Grid.Column="2" VerticalAlignment="Center" Text="{Binding RangeValue, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*" IsVisible="{Binding HasExtendedRange}">
+                            <Grid ColumnDefinitions="116,*" IsVisible="{Binding HasExtendedRange}">
                                 <TextBlock Classes="label" Text="Extended range"/>
                                 <TextBox Grid.Column="1" Classes="" Text="{Binding ExtendedRangeValue, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*" IsVisible="{Binding HasUmbra}">
+                            <Grid ColumnDefinitions="116,*" IsVisible="{Binding HasUmbra}">
                                 <TextBlock Classes="label" Text="Umbra"/>
                                 <TextBox Grid.Column="1" Classes="" Text="{Binding UmbraValue, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*" IsVisible="{Binding HasPenumbra}">
+                            <Grid ColumnDefinitions="116,*" IsVisible="{Binding HasPenumbra}">
                                 <TextBlock Classes="label" Text="Penumbra"/>
                                 <TextBox Grid.Column="1" Classes="" Text="{Binding PenumbraValue, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*" IsVisible="{Binding HasForce}">
+                            <Grid ColumnDefinitions="116,*" IsVisible="{Binding HasForce}">
                                 <TextBlock Classes="label" Text="Force"/>
                                 <TextBox Grid.Column="1" Classes="" Text="{Binding ForceValue, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Record"/>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Kind"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding Kind}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Position"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding PositionText}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Direction"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding DirectionText}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Color"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding ColorText}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Ambient"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding AmbientText}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Parameters"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding ParametersText}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Flags and pads"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value mono" Text="{Binding FlagsText}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Group bounds"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding BoundsText}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Unknown bytes"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value mono" Text="{Binding UnknownDataText}"/>
                             </Grid>
@@ -246,14 +246,14 @@
                         <TextBlock Classes="muted" TextWrapping="Wrap" Text="Not drawn in the viewport: this block has no polygon mesh."/>
                     </Border>
                     <Border Classes="section" DataContext="{Binding $parent[views:InspectorView].((local:MainWindowViewModel)DataContext).MapEditor.SelectedAttributes}">
-                        <StackPanel Spacing="9">
+                        <StackPanel Spacing="10">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Classes="heading" Text="Attributes"/>
                                 <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Summary}"/>
                             </Grid>
                             <TextBox Classes="mono" ToolTip.Tip="Raw attribute value" Text="{Binding RawText, UpdateSourceTrigger=LostFocus}">
                                 <TextBox.InnerRightContent>
-                                    <TextBlock Classes="muted" Margin="0,0,9,0" VerticalAlignment="Center" FontFamily="{DynamicResource ContentControlThemeFontFamily}" Text="Raw value"/>
+                                    <TextBlock Classes="muted" Margin="0,0,10,0" VerticalAlignment="Center" FontFamily="{DynamicResource ContentControlThemeFontFamily}" Text="Raw value"/>
                                 </TextBox.InnerRightContent>
                             </TextBox>
                             <ItemsControl ItemsSource="{Binding Flags}">
@@ -270,17 +270,17 @@
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Record"/>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Flag"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Block.FlagText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Vertex offset"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value mono" Text="{Binding Block.VertexOffset}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Text="Face offset"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value mono" Text="{Binding Block.FaceOffset}"/>
                             </Grid>
@@ -299,23 +299,23 @@
                         <TextBlock Classes="muted" TextWrapping="Wrap" Text="Not drawn in the viewport: its block has no polygon mesh."/>
                     </Border>
                     <Border Classes="section" IsVisible="{Binding HasGeoPrim}">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Polygon"/>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Attribute"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding GeoPrim.AttributeText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
                         </StackPanel>
                     </Border>
                     <Border Classes="section" DataContext="{Binding $parent[views:InspectorView].((local:MainWindowViewModel)DataContext).MapEditor.SelectedAttributes}">
-                        <StackPanel Spacing="9">
+                        <StackPanel Spacing="10">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Classes="heading" Text="Attributes"/>
                                 <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Summary}"/>
                             </Grid>
                             <TextBox Classes="mono" ToolTip.Tip="Raw attribute value" Text="{Binding RawText, UpdateSourceTrigger=LostFocus}">
                                 <TextBox.InnerRightContent>
-                                    <TextBlock Classes="muted" Margin="0,0,9,0" VerticalAlignment="Center" FontFamily="{DynamicResource ContentControlThemeFontFamily}" Text="Raw value"/>
+                                    <TextBlock Classes="muted" Margin="0,0,10,0" VerticalAlignment="Center" FontFamily="{DynamicResource ContentControlThemeFontFamily}" Text="Raw value"/>
                                 </TextBox.InnerRightContent>
                             </TextBox>
                             <ItemsControl ItemsSource="{Binding Flags}">
@@ -332,41 +332,41 @@
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Record"/>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Type"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.TypeText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Field 002"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.Field002Text, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Field 003"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.Field003Text, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Next"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.NextText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Previous"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.PrevText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Child"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.ChildText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Name"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.NameText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Field 014"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.Field014Text, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Data"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Prim.DataText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
@@ -384,20 +384,20 @@
                         </WrapPanel>
                     </views:InspectorHeader>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Transform"/>
-                            <Grid ColumnDefinitions="76,*">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,7,0,0" Text="Position"/>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Position"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
                                     <TextBox Classes="x" Text="{Binding Effect.X, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="y" Text="{Binding Effect.Y, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="z" Text="{Binding Effect.Z, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="w" Text="{Binding Effect.W, UpdateSourceTrigger=LostFocus}"/>
                                 </StackPanel>
                             </Grid>
-                            <Grid ColumnDefinitions="76,*">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,7,0,0" Text="Rotation"/>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Rotation"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
                                     <TextBox Classes="x" Text="{Binding Effect.RotationX, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="y" Text="{Binding Effect.RotationY, UpdateSourceTrigger=LostFocus}"/>
                                     <TextBox Classes="z" Text="{Binding Effect.RotationZ, UpdateSourceTrigger=LostFocus}"/>
@@ -406,13 +406,13 @@
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Record"/>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Name"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Effect.NameText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
-                            <Grid ColumnDefinitions="100,*">
+                            <Grid ColumnDefinitions="116,*">
                                 <TextBlock Classes="label" Text="Index"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding Effect.IndexText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
@@ -430,19 +430,19 @@
                         </WrapPanel>
                     </views:InspectorHeader>
                     <Border Classes="section" IsVisible="{Binding CanEditNode}">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Transform"/>
-                            <Grid ColumnDefinitions="76,*">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,7,0,0" Text="Position"/>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Position"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
                                     <TextBox Classes="x node" Text="{Binding X}"/>
                                     <TextBox Classes="y node" Text="{Binding Y}"/>
                                     <TextBox Classes="z node" Text="{Binding Z}"/>
                                 </StackPanel>
                             </Grid>
-                            <Grid ColumnDefinitions="76,*">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,7,0,0" Text="Size"/>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Size"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
                                     <TextBox Classes="x node" Text="{Binding SizeX}"/>
                                     <TextBox Classes="y node" Text="{Binding SizeY}"/>
                                     <TextBox Classes="z node" Text="{Binding SizeZ}"/>
@@ -451,7 +451,7 @@
                         </StackPanel>
                     </Border>
                     <Border Classes="section" IsVisible="{Binding CanEditNode}">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Classes="heading" VerticalAlignment="Center" Text="Links"/>
                                 <Button Grid.Column="1" Content="Connect" Click="OnPickConnection" ToolTip.Tip="Click another node in the viewport to link it"/>
@@ -459,19 +459,19 @@
                             <ItemsControl ItemsSource="{Binding Links}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="nav:NavigationLinkItem">
-                                        <Grid ColumnDefinitions="*,80,Auto" ColumnSpacing="4" Margin="0,0,0,4">
-                                            <Button Theme="{StaticResource QuietButtonTheme}" HorizontalAlignment="Left" Padding="6,4" Margin="-6,0,0,0"
+                                        <Grid ColumnDefinitions="*,93,Auto" ColumnSpacing="5" Margin="0,0,0,5">
+                                            <Button Theme="{StaticResource QuietButtonTheme}" HorizontalAlignment="Left" Padding="7,5" Margin="-7,0,0,0"
                                                     Content="{Binding Name}" Click="OnSelectLinkedNode" ToolTip.Tip="Select this node"/>
                                             <TextBox Grid.Column="1" Classes="distance" Text="{Binding Distance, Mode=OneWay}" ToolTip.Tip="Distance of this link"/>
                                             <Button Grid.Column="2" Theme="{StaticResource QuietButtonTheme}" Click="OnDisconnectNode" ToolTip.Tip="Disconnect">
-                                                <LucideIcon Kind="X" Size="13"/>
+                                                <LucideIcon Kind="X" Size="15"/>
                                             </Button>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Classes="muted" IsVisible="{Binding HasNoLinks}" Text="No outgoing links."/>
-                            <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
+                            <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
                                 <TextBox Text="{Binding TargetNode}" Watermark="Node" ToolTip.Tip="Target node array slot in this zone"/>
                                 <TextBox Grid.Column="1" Text="{Binding Distance}" Watermark="Distance" ToolTip.Tip="Leave empty to use the distance between the nodes"/>
                                 <Button Grid.Column="2" Content="Add link" Click="OnAddLink"/>
@@ -481,23 +481,23 @@
                         </StackPanel>
                     </Border>
                     <Border Classes="section" IsVisible="{Binding CanEditNode}">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Classes="heading" VerticalAlignment="Center" Text="Route"/>
                                 <Button Grid.Column="1" Content="Pick target" Click="OnPickRoute" ToolTip.Tip="Click another node in the viewport to preview the route to it"/>
                             </Grid>
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                 <TextBox Text="{Binding TargetNode}" Watermark="Target node" ToolTip.Tip="Target node array slot in this zone"/>
                                 <Button Grid.Column="1" Content="Preview" Click="OnPreviewRoute"/>
                             </Grid>
-                            <SelectableTextBlock TextWrapping="Wrap" FontSize="12" IsVisible="{Binding HasRoute}" Text="{Binding RouteText}"/>
+                            <SelectableTextBlock TextWrapping="Wrap" FontSize="14" IsVisible="{Binding HasRoute}" Text="{Binding RouteText}"/>
                             <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasRoute}" Text="From the stored costs. This does not test physical clearance."/>
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
-                        <StackPanel Spacing="8">
+                        <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Record"/>
-                            <SelectableTextBlock TextWrapping="Wrap" FontSize="11.5" LineHeight="18" Foreground="{DynamicResource SecondaryTextBrush}" Text="{Binding Inspector}"/>
+                            <SelectableTextBlock TextWrapping="Wrap" FontSize="13.5" LineHeight="18" Foreground="{DynamicResource SecondaryTextBrush}" Text="{Binding Inspector}"/>
                             <Button Content="Locate in NV2" HorizontalAlignment="Left" IsVisible="{Binding CanEditNode}" Click="OnLocateInNv2" ToolTip.Tip="Find the NV2 cells at this position"/>
                         </StackPanel>
                     </Border>
@@ -508,8 +508,8 @@
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding MapEditor.HasInspectorItem}">
             <ContentControl Content="{Binding MapEditor.InspectorItem}" HorizontalContentAlignment="Stretch"/>
         </ScrollViewer>
-        <StackPanel Margin="28,0" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding !MapEditor.HasInspectorItem}">
-            <LucideIcon Kind="MousePointer2" Size="20" HorizontalAlignment="Center" Margin="0,0,0,6" Foreground="{DynamicResource MutedTextBrush}"/>
+        <StackPanel Margin="32,0" Spacing="7" VerticalAlignment="Center" IsVisible="{Binding !MapEditor.HasInspectorItem}">
+            <LucideIcon Kind="MousePointer2" Size="23" HorizontalAlignment="Center" Margin="0,0,0,7" Foreground="{DynamicResource MutedTextBrush}"/>
             <TextBlock Classes="heading" HorizontalAlignment="Center" Text="Nothing selected"/>
             <TextBlock Classes="muted" TextAlignment="Center" TextWrapping="Wrap" Text="Click something in the viewport or the scene list to edit it."/>
         </StackPanel>

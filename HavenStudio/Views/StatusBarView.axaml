@@ -3,23 +3,23 @@
              xmlns:local="clr-namespace:HavenStudio"
              x:Class="HavenStudio.Views.StatusBarView"
              x:DataType="local:MainWindowViewModel">
-    <Grid ColumnDefinitions="*,Auto" Margin="12,0,6,0">
+    <Grid ColumnDefinitions="*,Auto" Margin="14,0,7,0">
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.HintText}"/>
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding IsScriptingSelected}" Text="{Binding GcxEditor.SelectedScriptInfo}"/>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="18">
-            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding GcxEditor.IsBusy}">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="21">
+            <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding GcxEditor.IsBusy}">
                 <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding GcxEditor.ProgressText}"/>
-                <ProgressBar Width="120" MinWidth="0" Height="4" VerticalAlignment="Center" Minimum="0" Maximum="1"
+                <ProgressBar Width="139" MinWidth="0" Height="5" VerticalAlignment="Center" Minimum="0" Maximum="1"
                              IsIndeterminate="{Binding GcxEditor.IsProgressIndeterminate}"
                              Value="{Binding GcxEditor.ProgressValue}"/>
             </StackPanel>
             <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.SceneSummary}"/>
-            <TextBlock Classes="muted" MinWidth="190" TextAlignment="Right" VerticalAlignment="Center"
+            <TextBlock Classes="muted" MinWidth="220" TextAlignment="Right" VerticalAlignment="Center"
                        IsVisible="{Binding IsMapSelected}" Text="{Binding CameraText}" ToolTip.Tip="Camera position"/>
             <Button Theme="{StaticResource QuietButtonTheme}" Padding="3" VerticalAlignment="Center" Click="OnOpenMgoSite" ToolTip.Tip="Open the SaveMGO website">
-                <Border Width="17" Height="17" CornerRadius="4" ClipToBounds="True">
+                <Border Width="20" Height="20" CornerRadius="4" ClipToBounds="True">
                     <Image Source="avares://HavenStudio/Assets/savemgo.jpg" Stretch="UniformToFill"/>
                 </Border>
             </Button>

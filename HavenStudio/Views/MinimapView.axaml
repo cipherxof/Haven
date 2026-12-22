@@ -4,28 +4,28 @@
              x:Class="HavenStudio.Views.MinimapView"
              x:DataType="local:MinimapViewModel"
              IsVisible="{Binding IsVisible}">
-    <Border Classes="floating" Width="196">
+    <Border Classes="floating" Width="227">
         <StackPanel>
-            <Panel x:Name="MapImage" Height="150" Margin="0,0,0,2" Background="Transparent" IsVisible="{Binding #OpenToggle.IsChecked}"
+            <Panel x:Name="MapImage" Height="174" Margin="0,0,0,2" Background="Transparent" IsVisible="{Binding #OpenToggle.IsChecked}"
                    ToolTip.Tip="Double-click to open the large map with spawn groups">
-                <Image Source="{Binding CurrentImage}" Stretch="Uniform" Margin="4"/>
+                <Image Source="{Binding CurrentImage}" Stretch="Uniform" Margin="5"/>
                 <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Text="{Binding StatusText}" IsVisible="{Binding IsLoading}"/>
             </Panel>
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                <TextBlock Margin="7,0,4,0" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                <TextBlock Margin="8,0,5,0" FontSize="13.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            Text="{Binding CurrentLabel, TargetNullValue=Minimap}"/>
-                <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="5" IsVisible="{Binding CanNavigate}" Click="OnPrevious" ToolTip.Tip="Previous map">
-                    <LucideIcon Kind="ChevronLeft" Size="13"/>
+                <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="6" IsVisible="{Binding CanNavigate}" Click="OnPrevious" ToolTip.Tip="Previous map">
+                    <LucideIcon Kind="ChevronLeft" Size="15"/>
                 </Button>
                 <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding CanNavigate}" Text="{Binding CounterText}"/>
-                <Button Grid.Column="3" Theme="{StaticResource QuietButtonTheme}" Padding="5" IsVisible="{Binding CanNavigate}" Click="OnNext" ToolTip.Tip="Next map">
-                    <LucideIcon Kind="ChevronRight" Size="13"/>
+                <Button Grid.Column="3" Theme="{StaticResource QuietButtonTheme}" Padding="6" IsVisible="{Binding CanNavigate}" Click="OnNext" ToolTip.Tip="Next map">
+                    <LucideIcon Kind="ChevronRight" Size="15"/>
                 </Button>
-                <ToggleButton Grid.Column="4" x:Name="OpenToggle" Theme="{StaticResource ChipTheme}" Classes="bare" Padding="6" IsChecked="True" ToolTip.Tip="Show or hide the minimap">
+                <ToggleButton Grid.Column="4" x:Name="OpenToggle" Theme="{StaticResource ChipTheme}" Classes="bare" Padding="7" IsChecked="True" ToolTip.Tip="Show or hide the minimap">
                     <Panel>
-                        <LucideIcon Kind="ChevronDown" Size="14" IsVisible="{Binding #OpenToggle.IsChecked}"/>
-                        <LucideIcon Kind="ChevronUp" Size="14" IsVisible="{Binding !#OpenToggle.IsChecked}"/>
+                        <LucideIcon Kind="ChevronDown" Size="16" IsVisible="{Binding #OpenToggle.IsChecked}"/>
+                        <LucideIcon Kind="ChevronUp" Size="16" IsVisible="{Binding !#OpenToggle.IsChecked}"/>
                     </Panel>
                 </ToggleButton>
             </Grid>

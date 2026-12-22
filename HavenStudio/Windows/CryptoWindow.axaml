@@ -6,26 +6,26 @@
         mc:Ignorable="d" d:DesignWidth="440" d:DesignHeight="220"
         x:Class="HavenStudio.Windows.CryptoWindow"
         x:DataType="local:CryptoWindowViewModel"
-        Width="440"
-        Height="220"
-        MinWidth="420"
-        MinHeight="200"
+        Width="510"
+        Height="255"
+        MinWidth="487"
+        MinHeight="232"
         Title="Encrypt / Decrypt"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource PanelBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
-    <Border Padding="16"
+    <Border Padding="19"
             Background="{DynamicResource PanelBackgroundBrush}"
             BorderBrush="{DynamicResource PanelBorderBrush}"
             BorderThickness="1">
         <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="Auto,*">
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding PathTypeLabel}" Margin="0,0,8,8"/>
-            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding FileName}" Margin="0,0,0,8"/>
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding PathTypeLabel}" Margin="0,0,9,9"/>
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding FileName}" Margin="0,0,0,9"/>
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="Key:" Margin="0,0,8,8"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Key:" Margin="0,0,9,9"/>
             <TextBox Grid.Row="1" Grid.Column="1"
                      Text="{Binding KeyText}"
-                     Margin="0,0,0,8"/>
+                     Margin="0,0,0,9"/>
 
             <TextBlock Grid.Row="2" Grid.ColumnSpan="2"
                        Foreground="{DynamicResource MutedTextBrush}"
@@ -34,7 +34,7 @@
             <StackPanel Grid.Row="3" Grid.ColumnSpan="2"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right"
-                        Spacing="8">
+                        Spacing="9">
                 <Button Content="Decrypt" Click="OnDecrypt"/>
                 <Button Content="Encrypt" Click="OnEncrypt"/>
             </StackPanel>

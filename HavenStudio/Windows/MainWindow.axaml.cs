@@ -688,7 +688,7 @@ public partial class MainWindow : Window
     {
         var input = new TextBox
         {
-            Width = 260,
+            Width = 300,
             Watermark = "Find text..."
         };
 
@@ -710,7 +710,7 @@ public partial class MainWindow : Window
         var window = new Window
         {
             Title = "Find",
-            Width = 420,
+            Width = 470,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             CanResize = false,

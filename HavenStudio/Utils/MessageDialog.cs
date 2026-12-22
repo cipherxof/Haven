@@ -37,7 +37,7 @@ public static class MessageDialog
         var text = new StackPanel { Spacing = 6 };
         if (!string.IsNullOrEmpty(title))
         {
-            var heading = new TextBlock { Text = title, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+            var heading = new TextBlock { Text = title, FontSize = 16, TextWrapping = TextWrapping.Wrap };
             heading.Classes.Add("heading");
             text.Children.Add(heading);
         }
@@ -48,7 +48,7 @@ public static class MessageDialog
             Content = "OK",
             HorizontalAlignment = HorizontalAlignment.Right,
             HorizontalContentAlignment = HorizontalAlignment.Center,
-            MinWidth = 80,
+            MinWidth = 92,
             IsDefault = true,
             IsCancel = true
         };
@@ -67,14 +67,14 @@ public static class MessageDialog
         var dialog = new Window
         {
             Title = windowTitle,
-            Width = 450,
+            Width = 520,
             MaxHeight = 640,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             CanResize = false,
             Content = new DockPanel
             {
-                Margin = new Thickness(18),
+                Margin = new Thickness(20),
                 VerticalSpacing = 18,
                 Children = { okButton, new ScrollViewer { Content = body } }
             }

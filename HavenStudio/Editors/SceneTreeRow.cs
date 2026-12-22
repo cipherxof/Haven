@@ -19,7 +19,7 @@ public sealed class SceneTreeNavigationSwitches(MapEditorViewModel map) : SceneT
 public sealed class SceneTreeRow : SceneTreeEntry, INotifyPropertyChanged, IDisposable
 {
     private const double FirstIndent = 6;
-    private const double IndentStep = 14;
+    private const double IndentStep = 16;
 
     private readonly SceneTreeViewModel _tree;
     private bool _isExpanded;

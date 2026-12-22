@@ -5,12 +5,12 @@
         x:Class="HavenStudio.Windows.MinimapWindow"
         x:DataType="local:MinimapWindowViewModel"
         Title="{Binding Title}"
-        Width="940"
-        Height="660"
+        Width="1090"
+        Height="766"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
-    <Grid ColumnDefinitions="290,*">
+    <Grid ColumnDefinitions="336,*">
         <Border Grid.Column="0"
                 Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource PanelBorderBrush}"
@@ -19,7 +19,7 @@
                 <Border DockPanel.Dock="Top"
                         BorderBrush="{DynamicResource PanelBorderBrush}"
                         BorderThickness="0,0,0,1"
-                        Padding="14,12">
+                        Padding="16,14">
                     <StackPanel Spacing="3">
                         <TextBlock Classes="heading" Text="Spawn groups"/>
                         <TextBlock Classes="muted" Text="{Binding SelectionText}" TextWrapping="Wrap"/>
@@ -39,7 +39,7 @@
             </DockPanel>
         </Border>
 
-        <Border Grid.Column="1" Padding="16">
+        <Border Grid.Column="1" Padding="19">
             <Viewbox Stretch="Uniform"
                      HorizontalAlignment="Center"
                      VerticalAlignment="Center">

@@ -12,7 +12,7 @@ namespace HavenStudio.Views;
 /// <summary>The 3D viewport and the tools that float over it.</summary>
 public partial class MapEditorView : UserControl
 {
-    private const double Gap = 12;
+    private const double Gap = 14;
 
     private FileExplorerOperations? _operations;
 
