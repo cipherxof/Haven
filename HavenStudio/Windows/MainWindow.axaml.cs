@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private readonly FileExplorerView? _fileExplorerView;
     private readonly GcxEditorView? _gcxEditorView;
     private Point? _lastViewportPointerPosition;
+    private bool _frameOnRelease;
     private readonly HashSet<DispatcherTimer> _transientTimers = [];
     private bool _isClosed;
 
@@ -364,7 +365,7 @@ public partial class MainWindow : Window
         viewport.AddHandler(InputElement.PointerReleasedEvent, OnViewportPointerReleased, RoutingStrategies.Tunnel, true);
         viewport.AddHandler(InputElement.PointerCaptureLostEvent, OnViewportPointerCaptureLost, RoutingStrategies.Tunnel, true);
         viewport.AddHandler(InputElement.PointerExitedEvent, OnViewportPointerExited, RoutingStrategies.Tunnel, true);
-        viewport.AddHandler(InputElement.DoubleTappedEvent, OnViewportDoubleTapped, RoutingStrategies.Tunnel, true);
+        viewport.AddHandler(InputElement.DoubleTappedEvent, OnViewportDoubleTapped, RoutingStrategies.Bubble, true);
     }
 
     private void UnhookViewportEvents()
@@ -432,22 +433,25 @@ public partial class MainWindow : Window
             point,
             viewport,
             e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        if (_frameOnRelease)
+        {
+            _frameOnRelease = false;
+            _viewModel.MapEditor.FocusSelected();
+        }
         e.Pointer.Capture(null);
     }
 
     private void OnViewportDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (!_viewModel.IsMapSelected)
-        {
-            return;
-        }
-
-        _viewModel.MapEditor.FocusSelected();
+        // This comes with the second press. Moving the camera now would put something else under the pointer before
+        // the release selects it.
+        _frameOnRelease = _viewModel.IsMapSelected;
     }
 
     private void OnViewportPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
         _lastViewportPointerPosition = null;
+        _frameOnRelease = false;
         _viewModel.MapEditor.CancelManipulation();
     }
 
