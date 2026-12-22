@@ -225,7 +225,7 @@ public sealed class MdnTextureResolver
                 }
 
                 var image = txn.Images[imageIndex];
-                if (!TryFindTextureData(dlds, info.TriId, textureIndex, out var data))
+                if (!TryFindTextureData(dlds, info.TriId, imageIndex, out var data))
                 {
                     _log.Debug("[MDN] Texture data missing: tex=0x{TextureHash:X8} tri=0x{TriId:X8} texIdx={TexIndex} imgIdx={ImgIndex} (txn='{VirtualPath}').", textureHash, info.TriId, textureIndex, imageIndex, txnFile.Path);
                     continue;

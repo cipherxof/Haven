@@ -24,6 +24,8 @@ public sealed class TxnTextureEditorService
     /// <summary>What the images and texture data of the game have.</summary>
     private const ushort NewImageFlag = 0xF1;
     private const byte PayloadType = 2;
+    /// <summary>See <see cref="SetData"/>.</summary>
+    private const uint AllLevels = 0b1111;
 
     public IReadOnlyList<TxnTextureEntry> Entries => _entries;
     public IReadOnlyList<ContainerRef> Containers => _containers;
@@ -57,28 +59,53 @@ public sealed class TxnTextureEditorService
             throw new InvalidDataException($"Unsupported DDS format '{dds.FourCc}'.");
         }
 
-        entry.Image.Width = (ushort)dds.Width;
-        entry.Image.Height = (ushort)dds.Height;
-        entry.Image.FourCC = txnFourCc;
-        entry.Info.Width = (ushort)dds.Width;
-        entry.Info.Height = (ushort)dds.Height;
-
-        var mainContainer = entry.MainContainer
-            ?? _containers.FirstOrDefault()
-            ?? throw new InvalidOperationException("No DLD/DLZ containers were found.");
-        UpsertDldTexture(mainContainer, entry.Info.TriId, entry.Index, DldPriority.Main, dds.MainData, 0);
-
-        if (dds.MipData.Length > 0)
+        if (entry is { MainTexture: null, MipTexture: { } single, MipContainer: { } container })
         {
-            var mipContainer = entry.MipContainer ?? mainContainer;
-            UpsertDldTexture(mipContainer, entry.Info.TriId, entry.Index, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
+            // Small textures have all their levels together.
+            SetData(single, DldPriority.Mipmaps, [.. dds.MainData, .. dds.MipData], 0);
+            single.MipmapCount = AllLevels;
+            container.IsDirty = true;
         }
         else
         {
-            RemoveDldTexture(entry.Info.TriId, entry.Index, DldPriority.Mipmaps);
+            var mainContainer = entry.MainContainer
+                ?? _containers.FirstOrDefault()
+                ?? throw new InvalidOperationException("No DLD/DLZ containers were found.");
+            RemoveData(entry.Info.TriId, entry.ImageIndex, priority => priority is not (DldPriority.Main or DldPriority.Mipmaps));
+            UpsertDldTexture(mainContainer, entry.Info.TriId, entry.ImageIndex, DldPriority.Main, dds.MainData, 0);
+
+            if (dds.MipData.Length > 0)
+            {
+                var mipContainer = entry.MipContainer ?? mainContainer;
+                UpsertDldTexture(mipContainer, entry.Info.TriId, entry.ImageIndex, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
+            }
+            else
+            {
+                RemoveData(entry.Info.TriId, entry.ImageIndex, priority => priority == DldPriority.Mipmaps);
+            }
         }
+        entry.Image.FourCC = txnFourCc;
+        Resize(entry.ImageIndex, dds.Width, dds.Height);
 
         RebuildEntries();
+    }
+
+    /// <summary>Several textures can be parts of the same image. They keep their parts of it.</summary>
+    private void Resize(int imageIndex, int width, int height)
+    {
+        var image = _txn.Images[imageIndex];
+        foreach (var info in _txn.ImageInfo.Where(info => _txn.GetIndex(info) == imageIndex))
+        {
+            info.Width = Scale(info.Width, image.Width, width);
+            info.OffsetX = Scale(info.OffsetX, image.Width, width);
+            info.Height = Scale(info.Height, image.Height, height);
+            info.OffsetY = Scale(info.OffsetY, image.Height, height);
+        }
+        image.Width = (ushort)width;
+        image.Height = (ushort)height;
+
+        static ushort Scale(ushort value, int before, int after) =>
+            before == 0 ? value : (ushort)Math.Clamp((long)value * after / before, 0, ushort.MaxValue);
     }
 
     public void DeleteTexture(int entryIndex)
@@ -93,17 +120,33 @@ public sealed class TxnTextureEditorService
         _txn.ImageInfo.RemoveAt(entryIndex);
         _txn.IndexLookup.Remove(removedInfo);
 
-        RemoveDldTexture(entry.Info.TriId, entryIndex, DldPriority.Main);
-        RemoveDldTexture(entry.Info.TriId, entryIndex, DldPriority.Mipmaps);
-        DecrementTextureIndices(entry.Info.TriId, entryIndex);
-
         if (!_txn.ImageInfo.Any(info => _txn.GetIndex(info) == entry.ImageIndex))
         {
-            _txn.Images.RemoveAt(entry.ImageIndex);
+            RemoveData(removedInfo.TriId, entry.ImageIndex, _ => true);
+            RemoveImage(entry.ImageIndex);
         }
 
-        RebuildIndexLookup();
         RebuildEntries();
+    }
+
+    /// <summary>Removes an image. The ones behind it move up, and so do the numbers of their data.</summary>
+    private void RemoveImage(int imageIndex)
+    {
+        var moved = _txn.ImageInfo.Where(info => _txn.GetIndex(info) > imageIndex).ToArray();
+        var keys = moved.Select(info => (info.TriId, (uint)_txn.GetIndex(info))).ToHashSet();
+        foreach (var container in _containers)
+        {
+            foreach (var texture in container.Dld.Textures.Where(texture => keys.Contains((texture.HashId, texture.EntryNumber))))
+            {
+                texture.EntryNumber--;
+                container.IsDirty = true;
+            }
+        }
+        foreach (var info in moved)
+        {
+            _txn.IndexLookup[info]--;
+        }
+        _txn.Images.RemoveAt(imageIndex);
     }
 
     /// <summary>The file that has most data of this list with a priority, where new data belongs too.</summary>
@@ -174,12 +217,12 @@ public sealed class TxnTextureEditorService
         _txn.ImageInfo.Add(info);
         _txn.IndexLookup[info] = _txn.Images.Count - 1;
 
-        int entryIndex = _txn.ImageInfo.Count - 1;
-        UpsertDldTexture(mainContainer, listId, entryIndex, DldPriority.Main, dds.MainData, 0);
+        int imageIndex = _txn.Images.Count - 1;
+        UpsertDldTexture(mainContainer, listId, imageIndex, DldPriority.Main, dds.MainData, 0);
 
         if (dds.MipData.Length > 0)
         {
-            UpsertDldTexture(mipContainer ?? mainContainer, listId, entryIndex, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
+            UpsertDldTexture(mipContainer ?? mainContainer, listId, imageIndex, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
         }
 
         RebuildEntries();
@@ -266,7 +309,7 @@ public sealed class TxnTextureEditorService
     }
 
     /// <summary>A name of hexadecimal digits is the hash itself.</summary>
-    private static uint ResolveTextureId(string baseName)
+    public static uint ResolveTextureId(string baseName)
     {
         if (IsHexId(baseName, out var value))
         {
@@ -379,8 +422,8 @@ public sealed class TxnTextureEditorService
             }
 
             var image = _txn.Images[imageIndex];
-            var main = FindTexture(info.TriId, i, DldPriority.Main);
-            var mip = FindTexture(info.TriId, i, DldPriority.Mipmaps);
+            var main = FindTexture(info.TriId, imageIndex, DldPriority.Main);
+            var mip = FindTexture(info.TriId, imageIndex, DldPriority.Mipmaps);
 
             _entries.Add(new TxnTextureEntry(
                 i,
@@ -412,23 +455,6 @@ public sealed class TxnTextureEditorService
             ?? throw new InvalidOperationException($"Container '{path}' is not loaded.");
     }
 
-    private void RebuildIndexLookup()
-    {
-        _txn.IndexLookup.Clear();
-        for (int i = 0; i < _txn.ImageInfo.Count; i++)
-        {
-            var info = _txn.ImageInfo[i];
-            if (_txn.Images.Count == 0)
-            {
-                _txn.IndexLookup[info] = -1;
-                continue;
-            }
-
-            int imageIndex = i < _txn.Images.Count ? i : _txn.Images.Count - 1;
-            _txn.IndexLookup[info] = imageIndex;
-        }
-    }
-
     private (DldTexture? Texture, ContainerRef? Container) FindTexture(uint hashId, int entryNumber, DldPriority priority)
     {
         foreach (var container in _containers)
@@ -443,7 +469,7 @@ public sealed class TxnTextureEditorService
         return (null, null);
     }
 
-    /// <summary>The game finds the data of a texture by the name of its list and its place in the list.</summary>
+    /// <summary>The game finds the data of a texture by the name of its list and the place of its image there.</summary>
     private uint GetListId() => _txn.ImageInfo.Count > 0
         ? _txn.ImageInfo.GroupBy(info => info.TriId).MaxBy(group => group.Count())!.Key
         : Utils.String.HashString(Path.GetFileNameWithoutExtension(_txnWorkspacePath.FileName));
@@ -475,33 +501,12 @@ public sealed class TxnTextureEditorService
         container.IsDirty = true;
     }
 
-    private void RemoveDldTexture(uint hashId, int entryNumber, DldPriority priority)
+    private void RemoveData(uint hashId, int entryNumber, Func<DldPriority, bool> isRemoved)
     {
         foreach (var container in _containers)
         {
-            var texture = container.Dld.FindTexture(hashId, entryNumber, priority);
-            if (texture == null)
-            {
-                continue;
-            }
-
-            container.Dld.Textures.Remove(texture);
-            container.IsDirty = true;
-        }
-    }
-
-    private void DecrementTextureIndices(uint hashId, int removedIndex)
-    {
-        foreach (var container in _containers)
-        {
-            foreach (var texture in container.Dld.Textures)
-            {
-                if (texture.HashId == hashId && texture.EntryNumber > removedIndex)
-                {
-                    texture.EntryNumber -= 1;
-                    container.IsDirty = true;
-                }
-            }
+            container.IsDirty |= container.Dld.Textures.RemoveAll(texture =>
+                texture.HashId == hashId && texture.EntryNumber == entryNumber && isRemoved((DldPriority)texture.Priority)) > 0;
         }
     }
 

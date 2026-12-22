@@ -39,7 +39,7 @@ public static class StageTextureBuilder
             var image = txn.Images[imageIndex];
             var records = RecordOrder
                 .Select(priority => containers
-                    .Select(container => container.FindTexture(sideInfo.TriId, index + side, priority))
+                    .Select(container => container.FindTexture(sideInfo.TriId, imageIndex, priority))
                     .FirstOrDefault(record => record != null))
                 .OfType<DldTexture>()
                 .Select(record => (ReadOnlyMemory<byte>)record.Data)

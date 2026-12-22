@@ -29,7 +29,7 @@ public sealed record ModelImport(
 
 /// <summary>
 /// Copies a model with its textures from one stage to another. A model names a TXN, which lists textures by hash. The
-/// texture data is in DLD or DLZ files, under the TXN entry's object ID and its position in the TXN.
+/// texture data is in DLD or DLZ files, under the TXN entry's object ID and the place of its image in the TXN.
 /// </summary>
 public sealed class ModelImporter
 {
@@ -165,13 +165,20 @@ public sealed class ModelImporter
             return;
         }
 
-        var images = new Dictionary<int, int>();
+        // Several textures can be parts of the same image.
+        var images = new Dictionary<(uint ObjectId, int Image), (uint ObjectId, int Image)>();
         foreach (var row in rows)
         {
             var info = source.ImageInfo[row];
+            var sourceImage = source.GetIndex(info);
+            if (images.TryGetValue((info.TriId, sourceImage), out var added))
+            {
+                AddRow(info, added);
+                continue;
+            }
             var payloads = containers
                 .SelectMany(container => container.Textures)
-                .Where(texture => texture.HashId == info.TriId && texture.EntryNumber == row)
+                .Where(texture => texture.HashId == info.TriId && texture.EntryNumber == sourceImage)
                 .DistinctBy(texture => texture.Priority)
                 .ToArray();
             if (payloads.Length == 0)
@@ -180,21 +187,14 @@ public sealed class ModelImporter
                 continue;
             }
 
-            var sourceImage = source.GetIndex(info);
-            if (!images.TryGetValue(sourceImage, out var image))
-            {
-                images[sourceImage] = image = list.Images.Count;
-                list.Images.Add(Copy(source.Images[sourceImage]));
-            }
-            var newRow = list.ImageInfo.Count;
-            var copy = Copy(info, ChooseObjectId(info, newRow));
-            if (!AddPayloads(payloads, copy.TriId, newRow))
+            var image = (ObjectId: ChooseObjectId(info, list.Images.Count), Image: list.Images.Count);
+            if (!AddPayloads(payloads, image.ObjectId, image.Image))
             {
                 return;
             }
-            list.ImageInfo.Add(copy);
-            list.IndexLookup[copy] = image;
-            _textureCount++;
+            images[(info.TriId, sourceImage)] = image;
+            list.Images.Add(Copy(source.Images[sourceImage]));
+            AddRow(info, image);
         }
 
         if (images.Count == 0)
@@ -205,14 +205,22 @@ public sealed class ModelImporter
         using var output = new MemoryStream();
         list.Save(output, _target.Endianness);
         Add(path, output.ToArray());
+
+        void AddRow(TxnInfo info, (uint ObjectId, int Image) image)
+        {
+            var copy = Copy(info, image.ObjectId);
+            list.ImageInfo.Add(copy);
+            list.IndexLookup[copy] = image.Image;
+            _textureCount++;
+        }
     }
 
-    /// <summary>Texture data is found by object ID and row, so that pair must be free in the target.</summary>
-    private uint ChooseObjectId(TxnInfo info, int row)
+    /// <summary>Texture data is found by object ID and image, so that pair must be free in the target.</summary>
+    private uint ChooseObjectId(TxnInfo info, int image)
     {
         var used = TargetContainers.Values
             .SelectMany(container => container.Textures)
-            .Where(texture => texture.EntryNumber == row)
+            .Where(texture => texture.EntryNumber == image)
             .Select(texture => texture.HashId)
             .ToHashSet();
         if (!used.Contains(info.TriId))
@@ -225,7 +233,7 @@ public sealed class ModelImporter
                 $"This stage has other data in the place of texture {info.TexId:x8}. The model cannot be added.");
     }
 
-    private bool AddPayloads(IEnumerable<DldTexture> payloads, uint objectId, int row)
+    private bool AddPayloads(IEnumerable<DldTexture> payloads, uint objectId, int image)
     {
         foreach (var payload in payloads)
         {
@@ -243,7 +251,7 @@ public sealed class ModelImporter
             }
             container.Value.Textures.Add(new DldTexture(
                 payload.Type, (DldPriority)payload.Priority, objectId, payload.ParentDataSize, payload.DataSize,
-                payload.MipmapCount, (uint)row, payload.Data)
+                payload.MipmapCount, (uint)image, payload.Data)
             {
                 Alignment = payload.Alignment
             });

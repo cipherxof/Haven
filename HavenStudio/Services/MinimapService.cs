@@ -92,7 +92,7 @@ public static class MinimapService
                 continue;
             }
 
-            if (!containers.TryFindMainTexture(info.TriId, index, out var data))
+            if (!containers.TryFindMainTexture(info.TriId, imageIndex, out var data))
             {
                 continue;
             }
