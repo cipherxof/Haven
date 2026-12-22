@@ -191,13 +191,8 @@ public static class Nv2Generator
         int blockCursor = checked(indexTable + count * 4);
         for (int cell = 0; cell < count; cell++)
         {
-            WriteUInt32(data, indexTable + cell * 4, (uint)(blockCursor - bsp), endian);
-            blockCursor += checked(BlockHeaderSize + portalsByCell[cell].Count * PortalRecordSize);
-        }
-
-        for (int cell = 0; cell < count; cell++)
-        {
-            int block = blockCursor - checked(BlockHeaderSize + portalsByCell[cell].Count * PortalRecordSize);
+            int block = blockCursor;
+            WriteUInt32(data, indexTable + cell * 4, (uint)(block - bsp), endian);
             WriteUInt32(data, block, 0, endian);
             WriteUInt32(data, block + 4, (uint)portalsByCell[cell].Count, endian);
             WriteUInt32(data, block + 8, 0, endian);

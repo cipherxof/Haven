@@ -57,6 +57,9 @@ public sealed class NavigationGenerationTests
         Nv2File nv2File = Nv2File.Read(new MemoryStream(nv2, writable: false));
         Assert.Empty(nv2File.UnknownChunkTypes);
         Assert.Equal(graph.Nodes.Length, nv2File.Bsps.Sum(bsp => bsp.Cells.Count));
+        Assert.Equal(
+            graph.Edges.SelectMany(edge => new[] { (edge.A, (uint)edge.B), (edge.B, (uint)edge.A) }).Order(),
+            Assert.Single(nv2File.Bsps).Cells.SelectMany((cell, index) => cell.Portals.Select(portal => (index, portal.DestinationId))).Order());
     }
 
     [Fact]
