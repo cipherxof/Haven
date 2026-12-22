@@ -84,8 +84,7 @@ public sealed class GcxDocumentSession
                 throw new InvalidOperationException("Archived GCX files require an open workspace.");
             }
 
-            using var destination = new FileStream(path.PhysicalPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            GcxFile.Write(destination, document);
+            File.WriteAllBytes(path.PhysicalPath, new StageFiles().Encode(path.PhysicalPath, ToBytes(document)));
         }, cancellationToken);
 
         if (ReferenceEquals(Document, document) && Equals(CurrentPath, path))
@@ -154,7 +153,7 @@ public sealed class GcxDocumentSession
             throw new InvalidOperationException("Archived GCX files require an open workspace.");
         }
 
-        return File.OpenRead(path.PhysicalPath);
+        return new StageFiles().OpenRead(path.PhysicalPath);
     }
 
     private bool IsInWorkspace(WorkspacePath path)

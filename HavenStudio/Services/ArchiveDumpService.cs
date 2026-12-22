@@ -36,6 +36,18 @@ public static class ArchiveDumpService
         return new ExtractSummary { ArchiveName = archiveName, ExtractedCount = extracted, OutputFolder = outputFolder };
     }
 
+    /// <summary>Extracts entries that were already read.</summary>
+    public static ExtractSummary ExtractEntries(
+        string archiveName,
+        IEnumerable<(string Name, byte[] Data)> entries,
+        string outputFolder)
+    {
+        Directory.CreateDirectory(outputFolder);
+        var count = ExtractEntries(
+            entries.Select(entry => new ExtractableEntry(entry.Name, entry.Data)).ToArray(), outputFolder);
+        return new ExtractSummary { ArchiveName = archiveName, ExtractedCount = count, OutputFolder = outputFolder };
+    }
+
     public static string DumpFileTable(
         string archivePath,
         string outputFolder,

@@ -710,7 +710,7 @@ public sealed class FileExplorerOperations
             var result = ArchiveRestoreService.BuildFromFolder(
                 fileNode.WorkspacePath.FileName,
                 inputFolder,
-                ArchiveByteOrder.Detect(fileNode.WorkspacePath.PhysicalPath, workspace.Endianness));
+                workspace.GetArchiveByteOrder(fileNode.WorkspacePath));
             _cancellationToken.ThrowIfCancellationRequested();
             workspace.Replace(fileNode.WorkspacePath, result.Bytes);
             _viewModel.RefreshWorkspaceTree();

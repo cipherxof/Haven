@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Extensions;
+using HavenStudio.Formats;
 using HavenStudio.Services;
 
 namespace HavenStudio.Services.Workspace;
@@ -28,5 +30,12 @@ public interface IWorkspaceCatalog
     }
     void Create(WorkspacePath path, ReadOnlySpan<byte> data) =>
         throw new NotSupportedException("This workspace does not support creating navigation files.");
+    void Apply(IReadOnlyList<WorkspaceChange> changes) =>
+        throw new NotSupportedException("This workspace does not support adding files.");
+    Endianness GetArchiveByteOrder(WorkspacePath archivePath) =>
+        ArchiveByteOrder.Detect(archivePath.PhysicalPath, Endianness);
     ArchiveDumpService.ExtractSummary ExtractArchive(WorkspacePath archivePath, string outputFolder);
 }
+
+/// <summary>New contents for a file, or for an entry of an archive that exists.</summary>
+public sealed record WorkspaceChange(WorkspacePath Path, byte[] Data);

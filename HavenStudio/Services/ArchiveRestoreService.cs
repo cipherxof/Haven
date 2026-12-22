@@ -61,18 +61,9 @@ public static class ArchiveRestoreService
     private static byte[] BuildQar(IReadOnlyList<(string Name, byte[] Data)> entries, Endianness endianness)
     {
         var qar = new Qar();
-        // MGS4 QAR tables are ordered by descending payload size, then by
-        // descending filename for equal-sized payloads. More importantly, the
-        // Info field is the 24-bit hash of the filename stem with the QAR TXN
-        // type in the high byte. A zero Info value produces an archive that
-        // Haven can read back, but which the game cannot resolve by name.
-        foreach (var (name, data) in entries
-                     .OrderByDescending(entry => entry.Data.Length)
-                     .ThenByDescending(entry => entry.Name, StringComparer.Ordinal))
+        foreach (var (name, data) in entries)
         {
-            var stem = Path.GetFileNameWithoutExtension(name);
-            var info = unchecked((int)(0x03000000u | Utils.String.HashString(stem)));
-            qar.Entries.Add(new QarEntry { Info = info, Filename = name, Data = data });
+            qar.Add(name, data);
         }
 
         using var stream = new MemoryStream();

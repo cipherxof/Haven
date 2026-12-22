@@ -90,7 +90,7 @@ public sealed class GeomDocumentSession
                 throw new InvalidOperationException("Archived GEOM files require an open workspace.");
             }
 
-            File.WriteAllBytes(path.PhysicalPath, data);
+            File.WriteAllBytes(path.PhysicalPath, new StageFiles().Encode(path.PhysicalPath, data));
         }, cancellationToken);
 
         if (ReferenceEquals(Document, document) && Equals(CurrentPath, path))
@@ -140,7 +140,7 @@ public sealed class GeomDocumentSession
             throw new InvalidOperationException("Archived GEOM files require an open workspace.");
         }
 
-        return File.OpenRead(path.PhysicalPath);
+        return new StageFiles().OpenRead(path.PhysicalPath);
     }
 
     private Extensions.Endianness ResolveEndianness(WorkspacePath path)
