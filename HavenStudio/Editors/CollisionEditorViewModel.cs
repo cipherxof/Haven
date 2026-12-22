@@ -354,10 +354,45 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         PublishSelection();
     }
 
-    public void UpdateHover(Point point, OpenGL3DControl control)
+    /// <summary>
+    /// Which of the faces under the pointer a click takes: the front one, or with <paramref name="isBehind"/> the one
+    /// behind the selected one. Repeated, that goes through all of them and starts over.
+    /// </summary>
+    public static int ChooseSurface(
+        IReadOnlyList<CollisionSceneSelection> surfaces,
+        CollisionPrimViewModel? selectedPrim,
+        CollisionGeoPrimViewModel? selectedGeoPrim,
+        bool isBehind)
+    {
+        if (!isBehind)
+        {
+            return 0;
+        }
+
+        for (var index = 0; selectedPrim != null && index < surfaces.Count; index++)
+        {
+            if (surfaces[index].Prim == selectedPrim && surfaces[index].GeoPrim == selectedGeoPrim)
+            {
+                return (index + 1) % surfaces.Count;
+            }
+        }
+        return Math.Min(1, surfaces.Count - 1);
+    }
+
+    /// <summary>The face behind the front one or the selected one under a point.</summary>
+    public CollisionSceneSelection? FindBehind(Point point, OpenGL3DControl control)
     {
         var surfaces = _sceneController.FindSurfaces(point, control);
-        if (surfaces is not [{ Block: { } block, Prim: { } prim } surface, ..])
+        return surfaces.Count == 0
+            ? null
+            : surfaces[ChooseSurface(surfaces, _selectedPrim, _selectedGeoPrim, isBehind: true)];
+    }
+
+    public void UpdateHover(Point point, OpenGL3DControl control, bool isBehind = false)
+    {
+        var surfaces = _sceneController.FindSurfaces(point, control);
+        var index = surfaces.Count == 0 ? -1 : ChooseSurface(surfaces, _selectedPrim, _selectedGeoPrim, isBehind);
+        if (index < 0 || surfaces[index] is not { Block: { } block, Prim: { } prim } surface)
         {
             ClearHover();
             return;
@@ -376,6 +411,11 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             flagNames += $"  +{flags.Length - shownFlags} more";
         }
         var source = string.Join(" · ", new[] { block.DisplayName, prim.ShortName, surface.GeoPrim?.ShortName }.OfType<string>());
+        // Some of them may be copies of this face, which several blocks store.
+        if (surfaces.Count > 1)
+        {
+            source += $"   +{surfaces.Count - 1} here (Alt+click)";
+        }
 
         Hover = new CollisionHover(
             surface,

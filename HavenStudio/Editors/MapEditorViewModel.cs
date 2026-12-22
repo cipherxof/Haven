@@ -548,7 +548,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         (MapTool.RouteTo, _) => $"Click a node to preview the route from node {NavigationEditor.SelectedSlotText}. Esc to cancel",
         (_, EditorMode.Collision) when IsCamoView =>
             "Click a face to edit its camo. Shift+drag selects all faces in a box, also hidden ones. Shift+click adds or removes a face",
-        (_, EditorMode.Collision) => "Click to select collision. Double-click to frame it",
+        (_, EditorMode.Collision) => "Click to select collision, Alt+click for the face behind. Double-click to frame it",
         (_, EditorMode.Navigation) => "Click to select. Drag a movement node to move it; hold Shift for height only, or X, Y or Z to lock an axis",
         _ => $"Click to select. {AddKeyName}+click or {AddKeyName}+drag selects several. " +
              "Drag an arrow to move or a ring to turn; hold Shift for height only or steps of 15°"
@@ -1260,9 +1260,13 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             () => ApplyLightBounds(entity, beforeMin, beforeMax));
     }
 
-    public void SelectAt(Point point, OpenGL3DControl control)
+    /// <param name="isBehind">Takes the collision face behind the front one.</param>
+    public void SelectAt(Point point, OpenGL3DControl control, bool isBehind = false)
     {
-        var entity = PickEntityAt(point, control);
+        MapEntity? entity = isBehind && IsCollisionMode &&
+            _collisionEditor.FindBehind(point, control) is { Prim: { } prim, GeoPrim: var face }
+                ? new PrimEntity(prim, face)
+                : PickEntityAt(point, control);
         if (entity == null)
         {
             return;
@@ -1299,11 +1303,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     }
 
     /// <summary>Shows which collision face a click would select, while no button is held.</summary>
-    public void HoverCollision(Point point, OpenGL3DControl control, bool isButtonHeld)
+    public void HoverCollision(Point point, OpenGL3DControl control, bool isButtonHeld, bool isBehind = false)
     {
         if (IsCollisionMode && CollisionVisible && IsSelectTool && !isButtonHeld)
         {
-            _collisionEditor.UpdateHover(point, control);
+            _collisionEditor.UpdateHover(point, control, isBehind);
         }
         else
         {
@@ -1332,7 +1336,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
-    public void PointerReleased(Point point, OpenGL3DControl control, bool isShiftHeld)
+    public void PointerReleased(Point point, OpenGL3DControl control, bool isShiftHeld, bool isBehind = false)
     {
         if (TryFinishSelectionBox(point, control))
         {
@@ -1356,7 +1360,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             {
                 return;
             }
-            SelectAt(point, control);
+            SelectAt(point, control, isBehind);
             SetSpawnPoint(point, control);
             return;
         }

@@ -397,7 +397,8 @@ public partial class MainWindow : Window
         _viewModel.MapEditor.HoverCollision(
             point,
             viewport,
-            buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed);
+            buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed,
+            e.KeyModifiers.HasFlag(KeyModifiers.Alt));
     }
 
     private void OnViewportPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -436,7 +437,8 @@ public partial class MainWindow : Window
         _viewModel.MapEditor.PointerReleased(
             point,
             viewport,
-            e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            e.KeyModifiers.HasFlag(KeyModifiers.Shift),
+            e.KeyModifiers.HasFlag(KeyModifiers.Alt));
         if (_frameOnRelease)
         {
             _frameOnRelease = false;

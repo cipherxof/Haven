@@ -58,6 +58,23 @@ public sealed class CollisionViewTests
         Assert.True(bullets.IsShown);
     });
 
+    [Fact]
+    public void Alt_click_goes_through_the_faces_behind_each_other() => Run(collision =>
+    {
+        var block = collision.Blocks.First(candidate => Polygons(candidate).Count > 1);
+        var surfaces = Polygons(block)
+            .Take(2)
+            .Select(face => new CollisionSceneSelection(block, face.ParentPrim, face, null))
+            .ToArray();
+        int Choose(CollisionGeoPrimViewModel? selected, bool isBehind) =>
+            CollisionEditorViewModel.ChooseSurface(surfaces, selected?.ParentPrim, selected, isBehind);
+
+        Assert.Equal(0, Choose(null, isBehind: false));
+        Assert.Equal(1, Choose(null, isBehind: true));
+        Assert.Equal(1, Choose(surfaces[0].GeoPrim, isBehind: true));
+        Assert.Equal(0, Choose(surfaces[1].GeoPrim, isBehind: true));
+    });
+
     private static List<CollisionGeoPrimViewModel> Polygons(CollisionBlockViewModel block) =>
         block.Prims.SelectMany(prim => prim.Children).Where(child => child.Poly != null).ToList();
 
