@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using HavenStudio.Extensions;
+using HavenStudio.Services.Workspace;
+using Serilog;
+
+namespace HavenStudio.Services.Game;
+
+/// <summary>The stages, files and models of the installed game.</summary>
+public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
+{
+    private const int OpenStageLimit = 2;
+
+    private static readonly ILogger Log = Serilog.Log.ForContext<GameLibrary>();
+
+    private readonly string _indexFolder;
+    private readonly string _backupFolder;
+    private readonly List<WorkspaceCatalog> _openStages = [];
+    private CancellationTokenSource? _loading;
+
+    public GameLibrary() : this(AppPaths.GameIndex, AppPaths.Backups)
+    {
+    }
+
+    public GameLibrary(string indexFolder, string backupFolder)
+    {
+        _indexFolder = indexFolder;
+        _backupFolder = backupFolder;
+    }
+
+    public GameIndex? Index { get; private set; }
+    public IReadOnlyList<GameStage> Stages => Index?.Stages ?? [];
+    public IReadOnlyList<GamePrefab> Prefabs { get; private set; } = [];
+    public OriginalFileStore? Originals { get; private set; }
+    public bool HasGame => Index != null;
+
+    /// <summary>True until the archives are listed. Stages and loose files are known earlier.</summary>
+    public bool IsLoading { get; private set; }
+
+    public string StatusText { get; private set; } = string.Empty;
+
+    /// <summary>Lists the game in a folder. Null closes the current game.</summary>
+    public async Task LoadAsync(string? root, Endianness endianness)
+    {
+        _loading?.Cancel();
+        var loading = _loading = new CancellationTokenSource();
+        var token = loading.Token;
+        _openStages.Clear();
+        Index = null;
+        Prefabs = [];
+        Originals = null;
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            Publish(isLoading: false, string.Empty);
+            return;
+        }
+        if (!Directory.Exists(root))
+        {
+            Publish(isLoading: false, $"The game folder {root} was not found.");
+            return;
+        }
+
+        Publish(isLoading: true, "Reading the game folder…");
+        try
+        {
+            var index = await Task.Run(() => GameIndex.Scan(root, token), token);
+            token.ThrowIfCancellationRequested();
+            Index = index;
+            Originals = new OriginalFileStore(index.Root, _backupFolder);
+            if (index.Stages.Count == 0)
+            {
+                Publish(isLoading: false, index.HasPackedStages
+                    ? "The stages of this game are packed in stage .dat files. Unpack them first, then choose the folder with the unpacked stages."
+                    : "No stages were found in this folder.");
+                return;
+            }
+
+            Publish(isLoading: true, "Listing models…");
+            var progress = new Progress<double>(value =>
+            {
+                if (!token.IsCancellationRequested && IsLoading)
+                {
+                    Publish(isLoading: true, $"Listing models… {value:P0}");
+                }
+            });
+            var cacheFile = GetCacheFile(index.Root, endianness);
+            var (complete, prefabs) = await Task.Run(() =>
+            {
+                var read = index.ReadArchives(GameIndex.Load(index.Root, cacheFile), endianness, progress, token);
+                read.Save(cacheFile);
+                return (read, GamePrefab.FindAll(read));
+            }, token);
+            token.ThrowIfCancellationRequested();
+            Index = complete;
+            Prefabs = prefabs;
+            Publish(isLoading: false, Describe(complete.Stages.Count, "stage") + ", " + Describe(prefabs.Count, "model"));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A newer call shows its own state.
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Error(exception, "Failed to read the game folder");
+            Publish(isLoading: false, $"The game folder could not be read: {exception.Message}");
+        }
+    }
+
+    /// <summary>The stage that a file or folder belongs to.</summary>
+    public GameStage? FindStage(string path)
+    {
+        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return Stages
+            .Where(stage => path.Equals(stage.Folder, StringComparison.Ordinal) ||
+                            path.StartsWith(stage.Folder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .MaxBy(stage => stage.Folder.Length);
+    }
+
+    /// <summary>Opens a stage to read from it. The last few stay open, because one stage often lends several models.</summary>
+    public async Task<IWorkspaceCatalog> OpenAsync(
+        GameStage stage,
+        Endianness endianness,
+        CancellationToken cancellationToken = default)
+    {
+        var catalog = _openStages.Find(open => open.RootPath == stage.Folder && open.Endianness == endianness);
+        if (catalog != null)
+        {
+            _openStages.Remove(catalog);
+        }
+        catalog ??= new WorkspaceCatalog(stage.Folder, endianness, Originals);
+        // Files may have changed since the stage was last used. Archives that did not are not read again.
+        await catalog.ScanAsync(cancellationToken);
+        _openStages.Insert(0, catalog);
+        if (_openStages.Count > OpenStageLimit)
+        {
+            _openStages.RemoveAt(OpenStageLimit);
+        }
+        return catalog;
+    }
+
+    private string GetCacheFile(string root, Endianness endianness)
+    {
+        var id = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{endianness}:{root}")))[..16];
+        return Path.Combine(_indexFolder, $"{id}.json.gz");
+    }
+
+    private static string Describe(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count:N0} {noun}s";
+
+    private void Publish(bool isLoading, string status)
+    {
+        IsLoading = isLoading;
+        StatusText = status;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void Dispose()
+    {
+        _loading?.Cancel();
+        _openStages.Clear();
+    }
+}

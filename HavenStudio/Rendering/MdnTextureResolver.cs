@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using HavenStudio.Formats.Dld;
-using HavenStudio.Formats.Dlz;
 using HavenStudio.Formats.Mdn;
 using HavenStudio.Formats.Txn;
+using HavenStudio.Services;
 using HavenStudio.Services.Workspace;
 using Serilog;
 
@@ -257,30 +257,12 @@ public sealed class MdnTextureResolver
     
     private List<DldFile> LoadDlds(IWorkspaceCatalog workspace, WorkspaceSnapshot snapshot)
     {
-        foreach (var dldFile in snapshot.WithExtension(".dld"))
+        foreach (var file in snapshot.Files.Where(file => TextureContainer.IsContainer(file.Extension)))
         {
-            if (_dldCache.ContainsKey(dldFile.Path))
+            if (!_dldCache.ContainsKey(file.Path))
             {
-                continue;
+                _dldCache[file.Path] = TextureContainer.Read(workspace, file.Path);
             }
-
-            using var stream = workspace.OpenRead(dldFile.Path);
-            _dldCache[dldFile.Path] = new DldFile(stream, workspace.Endianness);
-        }
-
-        foreach (var dlzFile in snapshot.WithExtension(".dlz"))
-        {
-            if (_dldCache.ContainsKey(dlzFile.Path))
-            {
-                continue;
-            }
-
-            using var input = workspace.OpenRead(dlzFile.Path);
-            var dlz = new DlzFile(input, workspace.Endianness);
-            using var unpacked = new MemoryStream();
-            dlz.Unpack(unpacked);
-            unpacked.Position = 0;
-            _dldCache[dlzFile.Path] = new DldFile(unpacked, workspace.Endianness);
         }
 
         return _dldCache.Values.ToList();

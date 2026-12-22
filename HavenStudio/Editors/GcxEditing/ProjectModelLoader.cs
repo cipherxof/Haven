@@ -203,7 +203,7 @@ public sealed class ProjectModelLoader : IDisposable
             var name = Path.GetFileNameWithoutExtension(workspaceFile.Name);
             if (!string.IsNullOrWhiteSpace(name))
             {
-                var hash = Utils.String.HashString(name);
+                var hash = Utils.String.HashFileName(name);
                 if (requiredHashes.Contains(hash))
                 {
                     paths.TryAdd(hash, workspaceFile.Path);
@@ -230,7 +230,7 @@ public sealed class ProjectModelLoader : IDisposable
             var name = Path.GetFileNameWithoutExtension(workspaceFile.Name);
             if (!string.IsNullOrWhiteSpace(name))
             {
-                paths.TryAdd(Utils.String.HashString(name), workspaceFile.Path);
+                paths.TryAdd(Utils.String.HashFileName(name), workspaceFile.Path);
             }
         }
         return paths;

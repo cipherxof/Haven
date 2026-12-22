@@ -6,7 +6,6 @@ using System.Linq;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Dds;
 using HavenStudio.Formats.Dld;
-using HavenStudio.Formats.Dlz;
 using HavenStudio.Formats.Txn;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Utils;
@@ -284,18 +283,9 @@ public sealed class TxnTextureEditorService
 
         foreach (var container in _containers.Where(container => container.IsDirty))
         {
-            byte[] payload;
-            if (container.IsDlz)
-            {
-                payload = BuildDlzBytes(container);
-            }
-            else
-            {
-                payload = BuildDldBytes(container.Dld);
-            }
-
-            _workspace.Replace(container.WorkspacePath, payload);
-
+            _workspace.Replace(
+                container.WorkspacePath,
+                TextureContainer.Build(container.Dld, container.WorkspacePath, _endianness));
             container.IsDirty = false;
         }
     }
@@ -310,22 +300,18 @@ public sealed class TxnTextureEditorService
 
         foreach (var dldFile in snapshot.WithExtension(".dld"))
         {
-            using var stream = _workspace.OpenRead(dldFile.Path);
             _containers.Add(new ContainerRef(
                 dldFile.Path,
                 isDlz: false,
-                new DldFile(stream, _endianness)));
+                TextureContainer.Read(_workspace, dldFile.Path)));
         }
 
         foreach (var dlzFile in snapshot.WithExtension(".dlz"))
         {
-            using var stream = _workspace.OpenRead(dlzFile.Path);
-            var dlz = new DlzFile(stream, _endianness);
-            using var unpacked = new MemoryStream();
-            dlz.Unpack(unpacked);
-            unpacked.Position = 0;
-            var dld = new DldFile(unpacked, _endianness);
-            _containers.Add(new ContainerRef(dlzFile.Path, isDlz: true, dld));
+            _containers.Add(new ContainerRef(
+                dlzFile.Path,
+                isDlz: true,
+                TextureContainer.Read(_workspace, dlzFile.Path)));
         }
     }
 
@@ -467,60 +453,6 @@ public sealed class TxnTextureEditorService
                 }
             }
         }
-    }
-
-    private byte[] BuildDldBytes(DldFile dld)
-    {
-        using var memory = new MemoryStream();
-        dld.Save(memory, _endianness);
-        return memory.ToArray();
-    }
-
-    private byte[] BuildDlzBytes(ContainerRef container)
-    {
-        var dldBytes = BuildDldBytes(container.Dld);
-
-        var chunks = BuildDlzChunks(dldBytes);
-        var dlz = new DlzFile(chunks);
-        using var memory = new MemoryStream();
-        dlz.Save(memory, _endianness);
-        return memory.ToArray();
-    }
-
-    private static List<DlzDataContainer> BuildDlzChunks(byte[] dldBytes)
-    {
-        var chunks = new List<DlzDataContainer>();
-        int offset = 0;
-
-        while (offset < dldBytes.Length)
-        {
-            int chunkSize = Math.Min(60000, dldBytes.Length - offset);
-            byte[] chunkData;
-            byte[] compressed;
-
-            while (true)
-            {
-                chunkData = new byte[chunkSize];
-                Buffer.BlockCopy(dldBytes, offset, chunkData, 0, chunkSize);
-                compressed = Compression.DeflateBuffer(chunkData);
-
-                if (compressed.Length <= ushort.MaxValue)
-                {
-                    break;
-                }
-
-                chunkSize /= 2;
-                if (chunkSize <= 1024)
-                {
-                    throw new InvalidOperationException("Unable to pack DLZ data: compressed chunk too large.");
-                }
-            }
-
-            chunks.Add(new DlzDataContainer(compressed.Length, chunkData.Length, compressed));
-            offset += chunkSize;
-        }
-
-        return chunks;
     }
 
     private static bool TryGetTxnFourCc(string fourCc, out ushort value)
