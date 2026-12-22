@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Text.RegularExpressions;
+using System.Linq;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Rendering;
@@ -13,93 +12,37 @@ public sealed record SceneLightSettings(
     Vector3 DirectionalColor,
     Vector3? AmbientColor);
 
-public static partial class GcxSystemLightParser
+public static class GcxSystemLightParser
 {
     public static SceneLightSettings? Parse(IEnumerable<string> decompiledScripts)
     {
         ArgumentNullException.ThrowIfNull(decompiledScripts);
-        foreach (var script in decompiledScripts)
-        {
-            if (string.IsNullOrWhiteSpace(script))
-            {
-                continue;
-            }
-
-            var command = CommandRegex().Match(script);
-            if (!command.Success ||
-                !TryRead(command.Value, "dir", 3, out var directionValues))
-            {
-                continue;
-            }
-
-            var direction = new Vector3(directionValues[0], directionValues[1], directionValues[2]);
-            if (direction.LengthSquared <= 0.000001f)
-            {
-                continue;
-            }
-            direction = Vector3.Normalize(direction);
-
-            if (!TryRead(command.Value, "color", 3, out var directionalValues))
-            {
-                continue;
-            }
-            var directional = new Vector3(
-                directionalValues[0], directionalValues[1], directionalValues[2]) / 1000f;
-
-            Vector3? ambient = null;
-            if (TryRead(command.Value, "hemispherelight_frontcolor", 4, out var front) &&
-                TryRead(command.Value, "hemispherelight_backcolor", 4, out var back))
-            {
-                var frontColor = new Vector3(front[0], front[1], front[2]) / 1000f;
-                var backColor = new Vector3(back[0], back[1], back[2]) / 1000f;
-                var frontWeight = MathF.Max(0, front[3] / 1000f);
-                var backWeight = MathF.Max(0, back[3] / 1000f);
-                ambient = frontColor * frontWeight + backColor * backWeight;
-            }
-
-            return new SceneLightSettings(direction, directional, ambient);
-        }
-        return null;
+        return ScriptCommandReader
+            .Find(decompiledScripts, StageLookParser.SunCommand, Utils.String.HashString("NewSystemLightSet"))
+            .Select(Read)
+            .FirstOrDefault(settings => settings != null);
     }
 
-    private static bool TryRead(string command, string parameter, int count, out float[] values)
+    private static SceneLightSettings? Read(ScriptCommandReader command)
     {
-        var match = Regex.Match(
-            command,
-            $@"(?<![A-Za-z0-9_])-{Regex.Escape(parameter)}\s+" +
-            string.Join(@"\s+", EnumerableRepeat(@"(-?\d+(?:\.\d+)?)", count)),
-            RegexOptions.CultureInvariant);
-        if (!match.Success)
+        if (command.Read(Hash("dir"), 3) is not { } direction ||
+            command.Read(Hash("color"), 3) is not { } color ||
+            ToVector(direction).LengthSquared <= 0.000001f)
         {
-            values = [];
-            return false;
+            return null;
         }
 
-        values = new float[count];
-        for (var index = 0; index < count; index++)
+        Vector3? ambient = null;
+        if (command.Read(Hash("hemispherelight_frontcolor"), 4) is { } front &&
+            command.Read(Hash("hemispherelight_backcolor"), 4) is { } back)
         {
-            if (!float.TryParse(
-                    match.Groups[index + 1].Value,
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out values[index]))
-            {
-                values = [];
-                return false;
-            }
+            ambient = ToVector(front) / 1000 * MathF.Max(0, front[3] / 1000) +
+                ToVector(back) / 1000 * MathF.Max(0, back[3] / 1000);
         }
-        return true;
+        return new SceneLightSettings(Vector3.Normalize(ToVector(direction)), ToVector(color) / 1000, ambient);
     }
 
-    private static IEnumerable<string> EnumerableRepeat(string value, int count)
-    {
-        for (var index = 0; index < count; index++)
-        {
-            yield return value;
-        }
-    }
+    private static Vector3 ToVector(float[] values) => new(values[0], values[1], values[2]);
 
-    [GeneratedRegex(@"command\s+NewSystemLightSet\b(?<body>.*?)(?=\r?\n\s*command\s|\z)",
-        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex CommandRegex();
+    private static uint Hash(string name) => Utils.String.HashString(name);
 }

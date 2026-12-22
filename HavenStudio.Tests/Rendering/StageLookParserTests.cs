@@ -1,0 +1,69 @@
+using Avalonia3DControl.Rendering;
+using HavenStudio.Formats.Lit;
+using HavenStudio.Rendering;
+using OpenTK.Mathematics;
+
+namespace HavenStudio.Tests.Rendering;
+
+public sealed class StageLookParserTests
+{
+    [Fact]
+    public void Stage_without_commands_has_the_values_of_the_game_and_no_sun()
+    {
+        var look = StageLookParser.Parse([], null);
+
+        Assert.Equal(new StageExposure(), look.Exposure);
+        Assert.Equal(new StageBloom(), look.Bloom);
+        Assert.Equal(new StageColorFilter(), look.ColorFilter);
+        Assert.Null(look.Fog);
+        Assert.Equal(Vector3.Zero, look.Sun.Color);
+    }
+
+    [Fact]
+    public void Sun_comes_from_the_script_or_else_from_the_light_file()
+    {
+        var file = new LitFile { Color = new LitColor(255, 0, 51, 2), Direction = new Vector4(0, 0, 5, 0) };
+
+        var fromScript = StageLookParser.Parse(
+            ["command NewSystemLightSet -dir 0 -1000 0 -color 1500 1000 500 -chara_color 100 200 300"], file).Sun;
+        var fromFile = StageLookParser.Parse([], file).Sun;
+
+        Assert.Equal(-Vector3.UnitY, fromScript.Direction);
+        Assert.Equal(new Vector3(1.5f, 1, 0.5f), fromScript.Color);
+        Assert.Equal(new Vector3(0.1f, 0.2f, 0.3f), fromScript.ObjectColor);
+        Assert.Equal(Vector3.UnitZ, fromFile.Direction);
+        Assert.Equal(new Vector3(2, 0, 0.4f), fromFile.Color);
+    }
+
+    [Fact]
+    public void First_command_sets_the_stage_up_and_names_can_be_hashes()
+    {
+        var look = StageLookParser.Parse(
+            [
+                """
+                chara [66B099] [66B099] \
+                    -near 100 \
+                    -far 400000 \
+                    -rgb 745 756 509 \
+                    -limit 0 371
+                command [71E7D6] -d[019D92] 0 0 1000 -c[693E58] 1000 1000 1000
+                command [71E7D6] -d[019D92] 1000 0 0
+                """
+            ],
+            null);
+
+        Assert.Equal(new StageFog(100, 400000, new Vector3(0.745f, 0.756f, 0.509f), 0, 0.371f), look.Fog);
+        Assert.Equal(Vector3.UnitZ, look.Sun.Direction);
+    }
+
+    [Theory]
+    [InlineData(40, null)]
+    [InlineData(300, 3f)]
+    public void Glow_is_wide_only_from_half_a_pixel_on(int value, float? expected)
+    {
+        var look = StageLookParser.Parse([$"command [736D11] -t[DD2735] 800 -g[F08179] {value}"], null);
+
+        Assert.Equal(0.8f, look.Bloom.Threshold);
+        Assert.Equal(expected, look.Bloom.Width);
+    }
+}
