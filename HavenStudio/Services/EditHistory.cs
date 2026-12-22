@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace HavenStudio.Services;
 
 public sealed class EditHistory
 {
-    private sealed record Entry(string Description, Action Undo, Action Redo, object? Owner = null);
+    internal sealed record Entry(string Description, Action Undo, Action Redo, object? Owner = null);
 
     private sealed class PendingEntry
     {
@@ -24,6 +25,7 @@ public sealed class EditHistory
     private readonly List<Entry> _redo = [];
     private readonly int _capacity;
     private PendingEntry? _pending;
+    private Group? _group;
 
     public EditHistory(int capacity = 100)
     {
@@ -35,8 +37,8 @@ public sealed class EditHistory
         _capacity = capacity;
     }
 
-    public bool CanUndo => _undo.Count > 0;
-    public bool CanRedo => _redo.Count > 0;
+    public bool CanUndo => _undo.Count > 0 && _group == null;
+    public bool CanRedo => _redo.Count > 0 && _group == null;
     public int Count => _undo.Count;
     public string? UndoDescription => _undo.Count == 0 ? null : _undo[^1].Description;
     public string? RedoDescription => _redo.Count == 0 ? null : _redo[^1].Description;
@@ -61,9 +63,90 @@ public sealed class EditHistory
         ArgumentNullException.ThrowIfNull(redo);
 
         CancelCoalesced();
-        AddUndo(new Entry(description, undo, redo, owner));
+        var entry = new Entry(description, undo, redo, owner);
+        if (_group != null)
+        {
+            _group.Entries.Add(entry);
+            return;
+        }
+        AddUndo(entry);
         _redo.Clear();
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Makes one step of all edits that are recorded until the group is completed. A group that is disposed before that
+    /// takes its edits back.
+    /// </summary>
+    public Group BeginGroup(string description)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        if (_group != null)
+        {
+            throw new InvalidOperationException("Another group of edits is active.");
+        }
+        return _group = new Group(this, description);
+    }
+
+    public sealed class Group : IDisposable
+    {
+        private readonly EditHistory _history;
+        private readonly string _description;
+
+        internal Group(EditHistory history, string description)
+        {
+            _history = history;
+            _description = description;
+        }
+
+        private bool IsActive => ReferenceEquals(_history._group, this);
+        internal List<Entry> Entries { get; } = [];
+
+        public void Complete()
+        {
+            if (!IsActive)
+            {
+                return;
+            }
+            _history._group = null;
+            if (Entries.Count > 0)
+            {
+                _history.RecordApplied(_description, Undo, Redo);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (IsActive)
+            {
+                _history._group = null;
+                Undo();
+            }
+        }
+
+        private void Undo() => Run(Entries.AsEnumerable().Reverse().ToArray(), entry => entry.Undo, entry => entry.Redo);
+        private void Redo() => Run(Entries, entry => entry.Redo, entry => entry.Undo);
+
+        /// <summary>Runs all steps. When one fails, those before it are taken back, so that the group stays whole.</summary>
+        private static void Run(IReadOnlyList<Entry> steps, Func<Entry, Action> run, Func<Entry, Action> takeBack)
+        {
+            var done = 0;
+            try
+            {
+                for (; done < steps.Count; done++)
+                {
+                    run(steps[done])();
+                }
+            }
+            catch
+            {
+                while (done > 0)
+                {
+                    takeBack(steps[--done])();
+                }
+                throw;
+            }
+        }
     }
 
     public void BeginCoalesced(string description, Action undo)
@@ -109,7 +192,7 @@ public sealed class EditHistory
     public bool Undo()
     {
         CancelCoalesced();
-        if (_undo.Count == 0)
+        if (!CanUndo)
         {
             return false;
         }
@@ -134,7 +217,7 @@ public sealed class EditHistory
     public bool Redo()
     {
         CancelCoalesced();
-        if (_redo.Count == 0)
+        if (!CanRedo)
         {
             return false;
         }
@@ -167,6 +250,7 @@ public sealed class EditHistory
     public void Clear()
     {
         _pending = null;
+        _group?.Entries.Clear();
         if (_undo.Count == 0 && _redo.Count == 0)
         {
             return;

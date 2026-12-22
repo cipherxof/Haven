@@ -76,4 +76,60 @@ public sealed class EditHistoryTests
         Assert.Equal(2, value);
         Assert.False(history.CanRedo);
     }
+
+    [Fact]
+    public void A_completed_group_is_one_step()
+    {
+        var history = new EditHistory();
+        var log = new List<string>();
+        using (var group = history.BeginGroup("edit crate"))
+        {
+            history.RecordApplied("move", () => log.Add("undo move"), () => log.Add("redo move"));
+            history.RecordApplied("turn", () => log.Add("undo turn"), () => log.Add("redo turn"));
+            Assert.False(history.CanUndo);
+            group.Complete();
+        }
+
+        Assert.Equal(1, history.Count);
+        Assert.Equal("edit crate", history.UndoDescription);
+        history.Undo();
+        history.Redo();
+        Assert.Equal(["undo turn", "undo move", "redo move", "redo turn"], log);
+    }
+
+    [Fact]
+    public void A_group_that_is_not_completed_is_taken_back()
+    {
+        var history = new EditHistory();
+        var value = 0;
+        history.Execute("first", () => value = 1, () => value = 0);
+        history.Undo();
+        using (history.BeginGroup("edit crate"))
+        {
+            history.Execute("set value", () => value = 7, () => value = 0);
+        }
+
+        Assert.Equal(0, value);
+        Assert.False(history.CanUndo);
+        Assert.Equal("first", history.RedoDescription);
+        history.Execute("next", () => value = 2, () => value = 0);
+        Assert.Equal(1, history.Count);
+    }
+
+    [Fact]
+    public void A_group_stays_whole_when_one_of_its_steps_cannot_be_undone()
+    {
+        var history = new EditHistory();
+        var (first, second) = (1, 1);
+        using (var group = history.BeginGroup("edit crate"))
+        {
+            history.RecordApplied("first", () => throw new InvalidOperationException("no"), () => first = 1);
+            history.RecordApplied("second", () => second = 0, () => second = 1);
+            group.Complete();
+        }
+
+        Assert.Throws<InvalidOperationException>(() => history.Undo());
+        Assert.Equal((1, 1), (first, second));
+        Assert.True(history.CanUndo);
+    }
 }
