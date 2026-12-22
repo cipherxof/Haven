@@ -27,6 +27,10 @@ public sealed class StageFiles
         return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
     }
 
+    /// <summary>Turns bytes that were stored at this path into file contents.</summary>
+    public byte[] Decode(string path, byte[] data) =>
+        GetKey(path) is { } key ? _crypto.TryDecrypt(data, key) ?? data : data;
+
     /// <summary>Turns file contents into the bytes to store at this path.</summary>
     public byte[] Encode(string path, ReadOnlySpan<byte> data)
     {

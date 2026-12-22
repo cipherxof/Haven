@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -270,6 +271,16 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         {
             OnPropertyChanged(nameof(IsDirty));
         }
+    }
+
+    /// <summary>The contents of the GEOM file with all edits.</summary>
+    public byte[] CopyDocument()
+    {
+        var geometry = _documentSession.Document ?? throw new InvalidOperationException("No GEOM is open.");
+        RebuildEffectChunk();
+        using var stream = new MemoryStream();
+        geometry.Save(stream, geometry.Reader.Endianness);
+        return stream.ToArray();
     }
 
     public void Clear()

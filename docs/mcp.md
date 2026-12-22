@@ -27,20 +27,26 @@ can still open stages, but it does not know the shared models and those of other
 | `list_markers`, `add_marker`, `edit_marker`, `delete_marker` | The named places in the GEOM (effects in Haven) |
 | `list_models`, `import_model` | Models of the stage, and copying one from another stage |
 | `list_procs`, `read_script`, `search_script`, `edit_script` | The script as GCL text |
+| `list_files`, `export_files`, `write_files`, `delete_files`, `restore_files` | Every file of the stage, also inside archives |
 | `undo`, `redo` | Every call of a tool is one step |
 
-Lights, navigation, collision geometry and textures cannot be edited, and there are no pictures of the scene.
+The file tools are for everything that has no tool of its own. They read and write single files in `.dar` and `.qar`
+archives as well as whole archives, and unpack `.dlz` files. New files are added to `data.cnf` when files of their kind
+are listed there. A file that Haven cannot read is refused.
+
+There are no pictures of the scene. An agent has to compare numbers, or ask you to look.
 
 ## What to know
 
 - **Nothing is written before `save_stage`.** Edits that are not saved are lost when the server stops.
 - Haven keeps the originals of stages inside the game folder before their first change. **Restore original files…** in
-  Haven brings them back. Work on a copy of any other stage. The copy needs a folder with the same name, because the key
-  of encrypted stages is made of it.
+  Haven or `restore_files` brings them back. Work on a copy of any other stage. The copy needs a folder with the same
+  name, because the key of encrypted stages is made of it.
 - `save_stage` refuses to overwrite a file that another program changed since the stage was opened. **Haven itself
   only checks that for files that are changed in memory.** When a stage is open in both, open it again in Haven after the
   agent saved it.
-- A script edit clears the undo history and gives all objects new ids.
+- A script edit clears the undo history and gives all objects new ids. So does replacing the open script, GEOM, lights or
+  navigation as a whole.
 
 ## How it is built
 

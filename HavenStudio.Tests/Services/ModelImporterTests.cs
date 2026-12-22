@@ -11,6 +11,16 @@ namespace HavenStudio.Tests.Services;
 
 public sealed class ModelImporterTests
 {
+    private const string Manifest = "cache.dar\r\ncrate.mdn\r\ncache/crate.mdn\r\nold_crate.mdn\r\nstage.geom";
+
+    [Theory]
+    [InlineData("crate.mdn", "cache.dar\r\nold_crate.mdn\r\nstage.geom")]
+    [InlineData("CACHE.dar", "crate.mdn\r\ncache/crate.mdn\r\nold_crate.mdn\r\nstage.geom")]
+    [InlineData("stage.geom", "cache.dar\r\ncrate.mdn\r\ncache/crate.mdn\r\nold_crate.mdn\r\n")]
+    [InlineData("crate.md", Manifest)]
+    public void Only_the_lines_of_a_deleted_file_are_removed(string file, string left) =>
+        Assert.Equal(left, ModelImporter.RemoveFromManifest(Manifest, file));
+
     [Fact]
     public async Task A_model_arrives_with_the_textures_it_uses()
     {

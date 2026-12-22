@@ -95,6 +95,12 @@ public sealed partial class WorkspaceCatalog
         return ReadSaved(path, ImmutableDictionary<WorkspacePath, FileEdit>.Empty);
     }
 
+    public byte[]? ReadOriginal(string physicalPath)
+    {
+        EnsureBelongsToWorkspace(WorkspacePath.Physical(physicalPath));
+        return _originals?.Invoke()?.Read(physicalPath) is { } data ? _files.Decode(physicalPath, data) : null;
+    }
+
     /// <summary>The files on the disk are new now.</summary>
     /// <param name="written">The edits that were written. Later ones are kept. Null forgets all of them.</param>
     private void ForgetEdits(IEnumerable<string> physicalPaths, ImmutableDictionary<WorkspacePath, FileEdit>? written = null)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using HavenStudio.Formats.Dld;
 using HavenStudio.Formats.Mdn;
@@ -35,7 +36,7 @@ public sealed class ModelImporter
 {
     private const string ModelExtension = ".mdn";
     private const string TextureListExtension = ".txn";
-    private const string ManifestName = "data.cnf";
+    public const string ManifestName = "data.cnf";
 
     private readonly IWorkspaceCatalog _source;
     private readonly IWorkspaceCatalog _target;
@@ -337,6 +338,16 @@ public sealed class ModelImporter
         return end < 0
             ? manifest + Environment.NewLine + copy
             : manifest.Insert(end + 1, copy);
+    }
+
+    /// <summary>Removes the lines that name a file.</summary>
+    public static string RemoveFromManifest(string manifest, string fileName)
+    {
+        // Lines can have a mark or a folder in front of the name.
+        var line = new Regex(
+            $@"^(?:.*[^\w.\r\n-])?{Regex.Escape(fileName)}[ \t]*(?:\r?\n|\z)",
+            RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return line.Replace(manifest, string.Empty);
     }
 
     private static WorkspacePath? FindByName(IWorkspaceCatalog workspace, string extension, uint hash) =>

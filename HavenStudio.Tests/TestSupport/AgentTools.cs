@@ -12,6 +12,7 @@ internal sealed record AgentTools(MapSession Session, string Folder)
     public MarkerTools Markers { get; } = new(Session);
     public ModelTools Models { get; } = new(Session);
     public ScriptTools Script { get; } = new(Session);
+    public FileTools Files { get; } = new(Session);
 
     /// <param name="root">The folder of the game, if the test needs one.</param>
     /// <param name="game">Decides the byte order: "mgs4" or "arcade". The default is what is set already.</param>

@@ -42,6 +42,10 @@ public sealed class OriginalFileStore
         }
     }
 
+    /// <summary>Reads the kept original of a file, or returns null.</summary>
+    public byte[]? Read(string path) =>
+        GetCopyPath(path) is { } copy && File.Exists(copy) ? File.ReadAllBytes(copy) : null;
+
     /// <summary>The files below a folder that have a kept original.</summary>
     public IReadOnlyList<string> GetChangedFiles(string folder)
     {

@@ -44,6 +44,41 @@ public sealed class OpenStage : IDisposable
         Editors.Library is { Originals: not null, Index: { Root: var root } } &&
         Files.RootPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
+    /// <summary>The files that are open in an editor and have edits there.</summary>
+    public IReadOnlyList<WorkspacePath> GetEditedDocuments()
+    {
+        var navigation = Map.NavigationEditor;
+        WorkspacePath?[] edited =
+        [
+            Script.IsDirty ? ScriptPath : null,
+            Collision.IsDirty ? GeometryPath : null,
+            .. Map.LightDocuments.Where(light => light.IsDirty).Select(light => light.Path),
+            navigation.ZonDocument is { IsDirty: true } zon ? zon.Path : null,
+            navigation.Nv2Document is { IsDirty: true } nv2 ? nv2.Path : null
+        ];
+        return edited.OfType<WorkspacePath>().ToArray();
+    }
+
+    /// <summary>The contents of a file with all edits, also those that only an editor has.</summary>
+    public byte[] Read(WorkspacePath path)
+    {
+        if (path == ScriptPath && Script.IsDirty)
+        {
+            return Script.CopyDocument();
+        }
+        if (path == GeometryPath && Collision.IsDirty)
+        {
+            return Collision.CopyDocument();
+        }
+        if (Map.LightDocuments.FirstOrDefault(light => light.Path == path) is { IsDirty: true } lights)
+        {
+            return lights.Document.ToArray();
+        }
+        return path == Map.NavigationEditor.ZonDocument?.Path ? Map.NavigationEditor.ZonDocument.Snapshot()
+            : path == Map.NavigationEditor.Nv2Document?.Path ? Map.NavigationEditor.Nv2Document.Snapshot()
+            : Files.ReadAllBytes(path);
+    }
+
     /// <summary>Waits for the models that an edit loads in the background.</summary>
     public async Task WaitUntilLoadedAsync()
     {

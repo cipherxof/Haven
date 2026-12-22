@@ -53,6 +53,8 @@ public interface IWorkspaceCatalog
     /// <summary>Reads what is on the disk, without edits. Null when the file is not there.</summary>
     byte[]? ReadSaved(WorkspacePath path) =>
         throw new NotSupportedException("This workspace does not support changing files in memory.");
+    /// <summary>Reads a file as it was before Haven changed it for the first time. Null when no copy was kept.</summary>
+    byte[]? ReadOriginal(string physicalPath) => null;
 
     Endianness GetArchiveByteOrder(WorkspacePath archivePath) =>
         ArchiveByteOrder.Detect(archivePath.PhysicalPath, Endianness);

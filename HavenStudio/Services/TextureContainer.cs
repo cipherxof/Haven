@@ -17,14 +17,19 @@ public static class TextureContainer
     public static DldFile Read(IWorkspaceCatalog workspace, WorkspacePath path)
     {
         using var input = workspace.OpenRead(path);
-        if (path.Extension != CompressedExtension)
+        return Read(input, path.Extension, workspace.Endianness);
+    }
+
+    public static DldFile Read(Stream input, string extension, Endianness endianness)
+    {
+        if (extension != CompressedExtension)
         {
-            return new DldFile(input, workspace.Endianness);
+            return new DldFile(input, endianness);
         }
         using var unpacked = new MemoryStream();
-        new DlzFile(input, workspace.Endianness).Unpack(unpacked);
+        new DlzFile(input, endianness).Unpack(unpacked);
         unpacked.Position = 0;
-        return new DldFile(unpacked, workspace.Endianness);
+        return new DldFile(unpacked, endianness);
     }
 
     public static byte[] Build(DldFile dld, WorkspacePath path, Endianness endianness)
