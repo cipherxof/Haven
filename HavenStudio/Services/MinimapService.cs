@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using HavenStudio.Formats.Dds;
 using HavenStudio.Formats.Dld;
-using HavenStudio.Formats.Dlz;
 using HavenStudio.Formats.Txn;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Utils;
@@ -202,10 +201,12 @@ public static class MinimapService
         private readonly IWorkspaceCatalog _workspace;
         private readonly List<WorkspaceFile> _orderedContainers;
         private readonly Dictionary<WorkspacePath, DldFile?> _loaded = new();
+        private readonly DciSet _dci;
 
         public LazyContainerSet(IWorkspaceCatalog workspace, WorkspacePath txnPath)
         {
             _workspace = workspace;
+            _dci = new DciSet(workspace);
             var snapshot = workspace.Snapshot;
             var containers = snapshot is null
                 ? Enumerable.Empty<WorkspaceFile>()
@@ -215,12 +216,12 @@ public static class MinimapService
                 .ToList();
         }
 
-        public bool TryFindMainTexture(uint triId, int entryNumber, out byte[] data)
+        public bool TryFindMainTexture(uint triId, int imageIndex, out byte[] data)
         {
             foreach (var container in _orderedContainers)
             {
                 var dld = EnsureLoaded(container);
-                var texture = dld?.FindTexture(triId, entryNumber, DldPriority.Main);
+                var texture = dld?.FindTexture(triId, imageIndex, DldPriority.Main);
                 if (texture != null)
                 {
                     data = texture.Data;
@@ -242,19 +243,7 @@ public static class MinimapService
             DldFile? dld = null;
             try
             {
-                using var stream = _workspace.OpenRead(container.Path);
-                if (string.Equals(container.Extension, ".dlz", StringComparison.OrdinalIgnoreCase))
-                {
-                    var dlz = new DlzFile(stream, _workspace.Endianness);
-                    using var unpacked = new MemoryStream();
-                    dlz.Unpack(unpacked);
-                    unpacked.Position = 0;
-                    dld = new DldFile(unpacked, _workspace.Endianness);
-                }
-                else
-                {
-                    dld = new DldFile(stream, _workspace.Endianness);
-                }
+                dld = TextureContainer.Read(_workspace, container.Path, _dci);
             }
             catch (Exception exception)
             {

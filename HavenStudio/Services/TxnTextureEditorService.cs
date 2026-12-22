@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using HavenStudio.Extensions;
+using HavenStudio.Formats.Dci;
 using HavenStudio.Formats.Dds;
 using HavenStudio.Formats.Dld;
 using HavenStudio.Formats.Txn;
@@ -18,6 +19,7 @@ public sealed class TxnTextureEditorService
     private readonly WorkspacePath _txnWorkspacePath;
     private readonly IWorkspaceCatalog _workspace;
     private readonly TxnFile _txn;
+    private readonly DciSet _dci;
     private readonly List<ContainerRef> _containers = new();
     private readonly List<TxnTextureEntry> _entries = new();
 
@@ -37,6 +39,7 @@ public sealed class TxnTextureEditorService
         _txnWorkspacePath = txnPath;
         _workspace = workspace;
         _endianness = workspace.Endianness;
+        _dci = new DciSet(workspace);
         using var stream = workspace.OpenRead(txnPath);
         _txn = new TxnFile(stream, _endianness);
 
@@ -125,26 +128,41 @@ public sealed class TxnTextureEditorService
 
         var entry = _entries[entryIndex];
         var removedInfo = _txn.ImageInfo[entryIndex];
+        var listIds = _txn.ImageInfo.Select(info => info.TriId).Distinct().ToArray();
         _txn.ImageInfo.RemoveAt(entryIndex);
         _txn.IndexLookup.Remove(removedInfo);
 
         if (!_txn.ImageInfo.Any(info => _txn.GetIndex(info) == entry.ImageIndex))
         {
             RemoveData(removedInfo.TriId, entry.ImageIndex, _ => true);
-            RemoveImage(entry.ImageIndex);
+            RemoveImage(entry.ImageIndex, listIds);
         }
 
         RebuildEntries();
     }
 
-    /// <summary>Removes an image. The ones behind it move up, and so do the numbers of their data.</summary>
-    private void RemoveImage(int imageIndex)
+    /// <summary>
+    /// Removes an image. The ones behind it move up, and so do the numbers of their data, or what a .dci file says
+    /// about them.
+    /// </summary>
+    private void RemoveImage(int imageIndex, IReadOnlyCollection<uint> listIds)
     {
         var moved = _txn.ImageInfo.Where(info => _txn.GetIndex(info) > imageIndex).ToArray();
-        var keys = moved.Select(info => (info.TriId, (uint)_txn.GetIndex(info))).ToHashSet();
-        foreach (var container in _containers)
+        var keys = moved.Select(info => (info.TriId, _txn.GetIndex(info))).ToHashSet();
+        // Which image the data belongs to, before anything changes.
+        var records = _containers
+            .SelectMany(container => container.Dld.Textures.Select(texture =>
+                (Container: container, Texture: texture, Image: container.Dld.ImageOf(texture))))
+            .Where(record => keys.Contains((record.Texture.HashId, record.Image)))
+            .ToArray();
+        UpdateTables(listIds, image => image == imageIndex ? -1 : image > imageIndex ? image - 1 : image);
+        foreach (var (container, texture, image) in records)
         {
-            foreach (var texture in container.Dld.Textures.Where(texture => keys.Contains((texture.HashId, texture.EntryNumber))))
+            if (container.Dld.Dci?.Find(texture.HashId, (DldPriority)texture.Priority) is { HasTable: true } table)
+            {
+                table.Set(texture.EntryNumber, image - 1);
+            }
+            else
             {
                 texture.EntryNumber--;
                 container.IsDirty = true;
@@ -312,6 +330,8 @@ public sealed class TxnTextureEditorService
             }
         }
 
+        // Entries of images that are gone must not show up again when the list grows.
+        UpdateTables([listId], image => image < _txn.Images.Count ? image : -1);
         RebuildEntries();
         return new RestoreSummary(ddsFiles.Count, _txn.ImageInfo.Count, skipped);
     }
@@ -368,7 +388,8 @@ public sealed class TxnTextureEditorService
             ?? throw new InvalidOperationException("The TXN path has no directory.");
         var stem = Path.GetFileNameWithoutExtension(_txnWorkspacePath.PhysicalPath);
         var newContainerPath = WorkspacePath.Physical(Path.Combine(directory, $"{stem}.dld"));
-        var newContainer = new ContainerRef(newContainerPath, isDlz: false, new DldFile()) { IsDirty = true };
+        var newContainer = new ContainerRef(
+            newContainerPath, isDlz: false, new DldFile { Dci = _dci.For(newContainerPath) }) { IsDirty = true };
         _containers.Add(newContainer);
         return newContainer;
     }
@@ -376,6 +397,7 @@ public sealed class TxnTextureEditorService
     public void Save()
     {
         _workspace.Apply(BuildChanges());
+        _dci.MarkSaved();
         foreach (var container in _containers)
         {
             container.IsDirty = false;
@@ -392,6 +414,7 @@ public sealed class TxnTextureEditorService
             .Select(container => new WorkspaceChange(
                 container.WorkspacePath, TextureContainer.Build(container.Dld, container.WorkspacePath, _endianness)))
             .Prepend(new WorkspaceChange(_txnWorkspacePath, list.ToArray()))
+            .Concat(_dci.BuildChanges())
             .ToArray();
     }
 
@@ -408,7 +431,7 @@ public sealed class TxnTextureEditorService
             _containers.Add(new ContainerRef(
                 dldFile.Path,
                 isDlz: false,
-                TextureContainer.Read(_workspace, dldFile.Path)));
+                TextureContainer.Read(_workspace, dldFile.Path, _dci)));
         }
 
         foreach (var dlzFile in snapshot.WithExtension(".dlz"))
@@ -416,7 +439,7 @@ public sealed class TxnTextureEditorService
             _containers.Add(new ContainerRef(
                 dlzFile.Path,
                 isDlz: true,
-                TextureContainer.Read(_workspace, dlzFile.Path)));
+                TextureContainer.Read(_workspace, dlzFile.Path, _dci)));
         }
     }
 
@@ -472,11 +495,11 @@ public sealed class TxnTextureEditorService
             ?? throw new InvalidOperationException($"Container '{path}' is not loaded.");
     }
 
-    private (DldTexture? Texture, ContainerRef? Container) FindTexture(uint hashId, int entryNumber, DldPriority priority)
+    private (DldTexture? Texture, ContainerRef? Container) FindTexture(uint hashId, int imageIndex, DldPriority priority)
     {
         foreach (var container in _containers)
         {
-            var texture = container.Dld.FindTexture(hashId, entryNumber, priority);
+            var texture = container.Dld.FindTexture(hashId, imageIndex, priority);
             if (texture != null)
             {
                 return (texture, container);
@@ -512,18 +535,49 @@ public sealed class TxnTextureEditorService
             return;
         }
 
-        var texture = new DldTexture(PayloadType, priority, hashId, 0, 0, 0, (uint)entryNumber, data);
+        // The image gets an entry of its own number, unless a .dci file decides the numbers.
+        var dci = container.Dld.Dci;
+        var number = dci?.AddImage(hashId, priority, entryNumber, _containers
+            .Where(other => other.Dld.Dci == dci)
+            .SelectMany(other => other.Dld.Textures)
+            .Where(other => other.HashId == hashId && other.Priority == (byte)priority)
+            .Select(other => other.EntryNumber)) ?? entryNumber;
+        var texture = new DldTexture(PayloadType, priority, hashId, 0, 0, 0, (uint)number, data);
         SetData(texture, priority, data, parentSize);
         container.Dld.Textures.Add(texture);
         container.IsDirty = true;
     }
 
-    private void RemoveData(uint hashId, int entryNumber, Func<DldPriority, bool> isRemoved)
+    private void RemoveData(uint hashId, int imageIndex, Func<DldPriority, bool> isRemoved)
     {
         foreach (var container in _containers)
         {
-            container.IsDirty |= container.Dld.Textures.RemoveAll(texture =>
-                texture.HashId == hashId && texture.EntryNumber == entryNumber && isRemoved((DldPriority)texture.Priority)) > 0;
+            var removed = container.Dld.FindTextures(hashId, imageIndex)
+                .Where(texture => isRemoved((DldPriority)texture.Priority))
+                .ToHashSet();
+            container.IsDirty |= container.Dld.Textures.RemoveAll(removed.Contains) > 0;
+        }
+    }
+
+    /// <summary>Changes the images that the tables of the .dci files name for some lists.</summary>
+    private void UpdateTables(IReadOnlyCollection<uint> listIds, Func<int, int> newImage)
+    {
+        foreach (var dci in _containers.Select(container => container.Dld.Dci).OfType<DciIndex>().Distinct())
+        {
+            foreach (var entry in listIds.SelectMany(listId => new[]
+                     {
+                         dci.Find(listId, DldPriority.Main), dci.Find(listId, DldPriority.Mipmaps)
+                     }).OfType<DciEntry>())
+            {
+                foreach (var alias in entry.Aliases.Where(alias => alias.ImageIndex >= 0).ToArray())
+                {
+                    var image = newImage(alias.ImageIndex);
+                    if (image != alias.ImageIndex)
+                    {
+                        entry.Set(alias.EntryNumber, image);
+                    }
+                }
+            }
         }
     }
 

@@ -4,6 +4,7 @@ using System.Linq;
 using HavenStudio.Extensions;
 using HavenStudio.Formats;
 using HavenStudio.Formats.Dar;
+using HavenStudio.Formats.Dci;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Lit;
@@ -39,6 +40,9 @@ internal static class FileCheck
                     break;
                 case ".txn":
                     _ = new TxnFile(stream, byteOrder);
+                    break;
+                case ".dci":
+                    DciFile.Read(stream, byteOrder);
                     break;
                 case ".dld" or ".dlz":
                     // The format has no mark of its own, so anything short is read as a file without textures.

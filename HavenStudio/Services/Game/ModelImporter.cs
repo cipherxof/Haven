@@ -41,6 +41,7 @@ public sealed class ModelImporter
     private readonly IWorkspaceCatalog _source;
     private readonly IWorkspaceCatalog _target;
     private readonly IWorkspaceCatalog? _shared;
+    private readonly DciSet _targetDci;
     private readonly List<WorkspaceChange> _changes = [];
     private readonly List<string> _warnings = [];
     /// <summary>How many textures were added to each container.</summary>
@@ -56,6 +57,7 @@ public sealed class ModelImporter
         _source = source;
         _target = target;
         _shared = shared;
+        _targetDci = new DciSet(target);
     }
 
     /// <summary>Works out the changes without writing anything. All workspaces must be scanned.</summary>
@@ -90,6 +92,7 @@ public sealed class ModelImporter
             cancellationToken.ThrowIfCancellationRequested();
             _changes.Add(new WorkspaceChange(path, TextureContainer.Append(_target, path, TargetContainers[path], count)));
         }
+        _changes.AddRange(_targetDci.BuildChanges());
         if (_manifest != null)
         {
             _changes.Add(new WorkspaceChange(_manifestPath!, Encoding.Latin1.GetBytes(_manifest)));
@@ -178,8 +181,7 @@ public sealed class ModelImporter
                 continue;
             }
             var payloads = containers
-                .SelectMany(container => container.Textures)
-                .Where(texture => texture.HashId == info.TriId && texture.EntryNumber == sourceImage)
+                .SelectMany(container => container.FindTextures(info.TriId, sourceImage))
                 .DistinctBy(texture => texture.Priority)
                 .ToArray();
             if (payloads.Length == 0)
@@ -219,19 +221,17 @@ public sealed class ModelImporter
     /// <summary>Texture data is found by object ID and image, so that pair must be free in the target.</summary>
     private uint ChooseObjectId(TxnInfo info, int image)
     {
-        var used = TargetContainers.Values
-            .SelectMany(container => container.Textures)
-            .Where(texture => texture.EntryNumber == image)
-            .Select(texture => texture.HashId)
-            .ToHashSet();
-        if (!used.Contains(info.TriId))
+        if (!IsTaken(info.TriId))
         {
             return info.TriId;
         }
-        return !used.Contains(info.TexId)
+        return !IsTaken(info.TexId)
             ? info.TexId
             : throw new InvalidOperationException(
                 $"This stage has other data in the place of texture {info.TexId:x8}. The model cannot be added.");
+
+        bool IsTaken(uint objectId) =>
+            TargetContainers.Values.Any(container => container.FindTextures(objectId, image).Any());
     }
 
     private bool AddPayloads(IEnumerable<DldTexture> payloads, uint objectId, int image)
@@ -250,9 +250,15 @@ public sealed class ModelImporter
                 _warnings.Add("This stage has no texture data files, so the model will have no textures.");
                 return false;
             }
+            var priority = (DldPriority)payload.Priority;
+            var number = container.Value.Dci?.AddImage(objectId, priority, image, TargetContainers.Values
+                .Where(other => other.Dci == container.Value.Dci)
+                .SelectMany(other => other.Textures)
+                .Where(texture => texture.HashId == objectId && texture.Priority == payload.Priority)
+                .Select(texture => texture.EntryNumber)) ?? image;
             container.Value.Textures.Add(new DldTexture(
-                payload.Type, (DldPriority)payload.Priority, objectId, payload.ParentDataSize, payload.DataSize,
-                payload.MipmapCount, (uint)image, payload.Data)
+                payload.Type, priority, objectId, payload.ParentDataSize, payload.DataSize,
+                payload.MipmapCount, (uint)number, payload.Data)
             {
                 Alignment = payload.Alignment
             });
@@ -262,7 +268,8 @@ public sealed class ModelImporter
         return true;
     }
 
-    private Dictionary<WorkspacePath, DldFile> TargetContainers => _targetContainers ??= ReadContainers(_target);
+    private Dictionary<WorkspacePath, DldFile> TargetContainers =>
+        _targetContainers ??= ReadContainers(_target, _targetDci);
 
     private void Add(WorkspacePath path, byte[] data)
     {
@@ -362,10 +369,13 @@ public sealed class ModelImporter
         return new TxnFile(stream, workspace.Endianness);
     }
 
-    private static Dictionary<WorkspacePath, DldFile> ReadContainers(IWorkspaceCatalog workspace) =>
-        workspace.Snapshot!.Files
+    private static Dictionary<WorkspacePath, DldFile> ReadContainers(IWorkspaceCatalog workspace, DciSet? dci = null)
+    {
+        dci ??= new DciSet(workspace);
+        return workspace.Snapshot!.Files
             .Where(file => TextureContainer.IsContainer(file.Extension))
-            .ToDictionary(file => file.Path, file => TextureContainer.Read(workspace, file.Path));
+            .ToDictionary(file => file.Path, file => TextureContainer.Read(workspace, file.Path, dci));
+    }
 
     private static TxnFile CreateList(TxnFile source)
     {

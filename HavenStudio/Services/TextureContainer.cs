@@ -14,10 +14,13 @@ public static class TextureContainer
 
     public static bool IsContainer(string extension) => extension is ".dld" or CompressedExtension;
 
-    public static DldFile Read(IWorkspaceCatalog workspace, WorkspacePath path)
+    /// <param name="dci">Shared by those who change the data, so that they also save its .dci files.</param>
+    public static DldFile Read(IWorkspaceCatalog workspace, WorkspacePath path, DciSet? dci = null)
     {
         using var input = workspace.OpenRead(path);
-        return Read(input, path.Extension, workspace.Endianness);
+        var dld = Read(input, path.Extension, workspace.Endianness);
+        dld.Dci = (dci ?? new DciSet(workspace)).For(path);
+        return dld;
     }
 
     public static DldFile Read(Stream input, string extension, Endianness endianness)

@@ -158,7 +158,7 @@ public sealed class MdnTextureResolver
 
         // Unpacking the textures of a stage takes much longer than looking whether they are still the same.
         var files = snapshot.Files
-            .Where(file => file.Extension == ".txn" || TextureContainer.IsContainer(file.Extension))
+            .Where(file => file.Extension is ".txn" or ".dci" || TextureContainer.IsContainer(file.Extension))
             .Select(file => (file.Path, file.Length, file.Revision, File.GetLastWriteTimeUtc(file.Path.PhysicalPath)))
             .ToHashSet();
         if (!ReferenceEquals(_cachedWorkspace, workspace) || !files.SetEquals(_cachedFiles))
@@ -303,11 +303,12 @@ public sealed class MdnTextureResolver
     
     private List<DldFile> LoadDlds(IWorkspaceCatalog workspace, WorkspaceSnapshot snapshot)
     {
+        var dci = new DciSet(workspace);
         foreach (var file in snapshot.Files.Where(file => TextureContainer.IsContainer(file.Extension)))
         {
             if (!_dldCache.ContainsKey(file.Path))
             {
-                _dldCache[file.Path] = TextureContainer.Read(workspace, file.Path);
+                _dldCache[file.Path] = TextureContainer.Read(workspace, file.Path, dci);
             }
         }
 

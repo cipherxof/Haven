@@ -33,9 +33,10 @@ public static class TxnTextureDumpService
 
         using var stream = workspace.OpenRead(txnPath);
         var txn = new TxnFile(stream, workspace.Endianness);
+        var dci = new DciSet(workspace);
         var containers = workspace.Snapshot?.Files
             .Where(file => TextureContainer.IsContainer(file.Extension))
-            .Select(file => TextureContainer.Read(workspace, file.Path))
+            .Select(file => TextureContainer.Read(workspace, file.Path, dci))
             .ToArray() ?? [];
 
         var infos = txn.ImageInfo.Where(info => isWanted?.Invoke(info) ?? true).ToArray();
@@ -54,8 +55,7 @@ public static class TxnTextureDumpService
         // The texture can be a part of the image, but the data is always that of the whole image.
         var image = txn.Images[imageIndex];
         var records = containers
-            .SelectMany(container => container.Textures)
-            .Where(texture => texture.HashId == info.TriId && texture.EntryNumber == imageIndex)
+            .SelectMany(container => container.FindTextures(info.TriId, imageIndex))
             .OrderBy(texture => texture.Priority)
             .Select(texture => (ReadOnlyMemory<byte>)texture.Data)
             .ToArray();

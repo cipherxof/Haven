@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using HavenStudio.Extensions;
+using HavenStudio.Formats.Dci;
 
 namespace HavenStudio.Formats.Dld;
 
@@ -18,6 +20,8 @@ public class DldFile
     public bool HasEndEntry;
     public readonly string Name = "";
     public readonly string Filename = "";
+    /// <summary>Says which entries hold which images. Null when an entry has the number of its image.</summary>
+    public DciIndex? Dci { get; set; }
 
     public DldFile()
     {
@@ -95,13 +99,20 @@ public class DldFile
         }
     }
 
-    public DldTexture? FindTexture(uint objectId, int index, DldPriority prio)
+    /// <returns>The place of the image that the data belongs to, or -1 when the game does not use it.</returns>
+    public int ImageOf(DldTexture texture) =>
+        Dci?.Find(texture.HashId, (DldPriority)texture.Priority)?.ImageOf(texture.EntryNumber) ?? (int)texture.EntryNumber;
+
+    /// <param name="imageIndex">The place of the image in the texture list.</param>
+    public DldTexture? FindTexture(uint objectId, int imageIndex, DldPriority prio)
     {
+        var entry = Dci?.Find(objectId, prio);
         for (int i = 0; i < Textures.Count; i++)
         {
             var texture = Textures[i];
 
-            if (texture.HashId == objectId && texture.EntryNumber == index && texture.Priority == (byte)prio)
+            if (texture.HashId == objectId && texture.Priority == (byte)prio &&
+                (entry?.ImageOf(texture.EntryNumber) ?? (int)texture.EntryNumber) == imageIndex)
             {
                 return texture;
             }
@@ -109,6 +120,10 @@ public class DldFile
 
         return null;
     }
+
+    /// <summary>All data of an image, with every priority that it has.</summary>
+    public IEnumerable<DldTexture> FindTextures(uint objectId, int imageIndex) =>
+        Textures.Where(texture => texture.HashId == objectId && ImageOf(texture) == imageIndex);
 
     public bool RemoveTexture(DldTexture texture)
     {
