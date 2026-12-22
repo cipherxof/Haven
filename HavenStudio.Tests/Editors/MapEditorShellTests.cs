@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Threading;
 using HavenStudio.Editors;
@@ -89,7 +88,7 @@ public sealed class MapEditorShellTests
 
         // And back, from the list this time.
         stage.Tree.Filter = "Node 2";
-        stage.Tree.SelectedRow = Row(stage.Tree, "Node 2");
+        Click(stage.Tree, "Node 2");
         Assert.Equal(2, stage.Map.NavigationEditor.Selected?.NodeIndex);
         Assert.Null(stage.Map.SelectedEntity);
     });
@@ -99,10 +98,8 @@ public sealed class MapEditorShellTests
     {
         using var stage = await Stage.OpenAsync();
         stage.Tree.Filter = "Node";
-        var list = new ListBox { ItemsSource = stage.Tree.Rows };
-        list.Bind(SelectingItemsControl.SelectedItemProperty,
-            new Binding(nameof(SceneTreeViewModel.SelectedRow), BindingMode.TwoWay) { Source = stage.Tree });
-        stage.Tree.SelectedRow = Row(stage.Tree, "Node 1");
+        var list = SceneList(stage.Tree);
+        Click(stage.Tree, "Node 1");
         Assert.Same(stage.Tree.SelectedRow, list.SelectedItem);
 
         stage.Tree.Rebuild();
@@ -110,6 +107,65 @@ public sealed class MapEditorShellTests
         Assert.Equal("Node 1", Assert.IsType<SceneTreeRow>(list.SelectedItem).Title);
         Assert.Same(stage.Tree.SelectedRow, list.SelectedItem);
         Assert.Equal(1, stage.Map.NavigationEditor.Selected?.NodeIndex);
+    });
+
+    [Fact]
+    public void List_control_selects_several_rows_and_keeps_them_when_rows_are_replaced() => SingleThreadPump.Run(async () =>
+    {
+        using var stage = await Stage.OpenAsync();
+        stage.Tree.Filter = "Light";
+        var lights = stage.Tree.Rows.OfType<SceneTreeRow>()
+            .Where(row => row.Item is LightEntity { CanEditStructure: true }).Take(2).ToArray();
+        var indexes = lights.Select(row => stage.Tree.Rows.IndexOf(row)).ToArray();
+        var list = SceneList(stage.Tree);
+
+        list.Selection.Select(indexes[0]);
+        list.Selection.Select(indexes[1]);
+        Assert.Equal(2, Assert.IsType<MultiSelectionEntity>(stage.Map.SelectedEntity).Items.Count);
+        Assert.Equal(indexes, list.Selection.SelectedIndexes.Order());
+
+        stage.Tree.Rebuild();
+        Assert.Equal(2, Assert.IsType<MultiSelectionEntity>(stage.Map.SelectedEntity).Items.Count);
+        Assert.Equal(indexes, list.Selection.SelectedIndexes.Order());
+
+        list.Selection.Deselect(indexes[1]);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(lights[0].Item, stage.Map.SelectedEntity);
+        Assert.Equal([indexes[0]], list.Selection.SelectedIndexes);
+        // The only selected row stays selected.
+        list.Selection.Deselect(indexes[0]);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(lights[0].Item, stage.Map.SelectedEntity);
+        Assert.Equal([indexes[0]], list.Selection.SelectedIndexes);
+
+        // Selecting on the map selects in the list.
+        stage.Map.SelectItems([lights[0].Item, lights[1].Item]);
+        Assert.Equal(indexes, list.Selection.SelectedIndexes.Order());
+        stage.Map.ClearMultiSelection();
+        Assert.Empty(list.Selection.SelectedIndexes);
+    });
+
+    [Fact]
+    public void Lights_selected_together_are_deleted_in_one_step() => SingleThreadPump.Run(async () =>
+    {
+        using var stage = await Stage.OpenAsync();
+        var group = stage.Map.Outline.Single(group => group.Layer == OutlineLayer.Lights);
+        LightEntity[] Lights() => group.Children.OfType<LightFileOutline>()
+            .SelectMany(file => file.Children.OfType<LightGroupOutline>())
+            .SelectMany(lights => lights.Children.OfType<LightEntity>())
+            .ToArray();
+        var before = Lights().Select(entity => entity.Light).ToArray();
+
+        // Two of one group, so the second one has moved up when its turn comes.
+        stage.Map.SelectItems([Lights()[0], Lights()[1]]);
+        stage.Map.DeleteSelected();
+
+        Assert.Equal(before[2..], Lights().Select(entity => entity.Light));
+        stage.Map.Undo();
+        Assert.False(stage.Map.CanUndo);
+        Assert.Equal(before, Lights().Select(entity => entity.Light));
+        var selected = Assert.IsType<MultiSelectionEntity>(stage.Map.SelectedEntity).Items;
+        Assert.Equal(before[..2], selected.Cast<LightEntity>().Select(entity => entity.Light));
     });
 
     [Fact]
@@ -297,6 +353,18 @@ public sealed class MapEditorShellTests
 
     private static SceneTreeRow Row(SceneTreeViewModel tree, string title) =>
         tree.Rows.OfType<SceneTreeRow>().First(row => row.Title == title);
+
+    /// <summary>Selects one row, as a plain click in the list does.</summary>
+    private static void Click(SceneTreeViewModel tree, string title) =>
+        tree.Selection.SelectedIndex = tree.Rows.IndexOf(Row(tree, title));
+
+    /// <summary>A list that is bound the way the scene panel binds it.</summary>
+    private static ListBox SceneList(SceneTreeViewModel tree)
+    {
+        var list = new ListBox { SelectionMode = SelectionMode.Multiple, ItemsSource = tree.Rows };
+        list.Bind(ListBox.SelectionProperty, new Binding(nameof(SceneTreeViewModel.Selection)) { Source = tree });
+        return list;
+    }
 
     private sealed class Stage : IDisposable
     {

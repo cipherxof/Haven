@@ -473,6 +473,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         BlockEntity block => _collisionEditor.HasBlockMesh(block.Block),
         PrimEntity prim => prim.Prim.ParentBlock is { } parent && _collisionEditor.HasBlockMesh(parent),
         EffectEntity => true,
+        MultiSelectionEntity => true,
         CamoFacesEntity => false,
         LightEntity light => light.Models.Count > 0,
         null when _selectedOutlineItem is StageModelEntity => true,
@@ -537,6 +538,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     public bool IsConnectTool => _activeTool == MapTool.ConnectNode;
     public bool IsRouteTool => _activeTool == MapTool.RouteTo;
 
+    private static string AddKeyName => OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
+
     public string HintText => (_activeTool, _mode) switch
     {
         (MapTool.ConnectNode, _) =>
@@ -546,7 +549,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             "Click a face to edit its camo. Shift+drag selects all faces in a box, also hidden ones. Shift+click adds or removes a face",
         (_, EditorMode.Collision) => "Click to select collision. Double-click to frame it",
         (_, EditorMode.Navigation) => "Click to select. Drag a movement node to move it; hold Shift for height only, or X, Y or Z to lock an axis",
-        _ => "Click to select. Drag an arrow to move or a ring to turn; hold Shift for height only or steps of 15°"
+        _ => $"Click to select. {AddKeyName}+click or {AddKeyName}+drag selects several. " +
+             "Drag an arrow to move or a ring to turn; hold Shift for height only or steps of 15°"
     };
 
     public ViewportShading Shading
@@ -1188,7 +1192,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public void DeleteSelectedLight()
     {
-        if (_selectedEntity is not LightEntity { Group: { } group, Light: { } light } entity)
+        if (_selectedEntity is LightEntity entity)
+        {
+            DeleteLight(entity);
+        }
+    }
+
+    private void DeleteLight(LightEntity entity)
+    {
+        if (entity is not { Group: { } group, Light: { } light })
         {
             return;
         }
@@ -1258,9 +1270,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         SelectEntity(entity);
     }
 
-    public void PointerPressed(Point point, OpenGL3DControl control, bool isShiftHeld = false)
+    /// <param name="isAddHeld">Adds to the selection, or takes out of it, instead of selecting anew.</param>
+    public void PointerPressed(Point point, OpenGL3DControl control, bool isShiftHeld = false, bool isAddHeld = false)
     {
-        if (TryStartSelectionBox(point, isShiftHeld))
+        if (TryStartSelectionBox(point, isShiftHeld, isAddHeld))
         {
             return;
         }
@@ -1399,6 +1412,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public void CancelManipulation()
     {
+        _boxStart = null;
+        SetSelectionBox(default);
         _manipulationController.Cancel();
         _history.CancelCoalesced();
         HoverGizmo(MapDragAxis.None);
@@ -1484,11 +1499,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Navigation).Where(model => model.Visible && _navigationPicking.ContainsKey(model)))
             .ToList();
 
-        if (!SelectionRaycaster.TryPickTriangle(point, control, pickModels, out var hit))
-        {
-            return null;
-        }
+        return SelectionRaycaster.TryPickTriangle(point, control, pickModels, out var hit) ? EntityAt(hit) : null;
+    }
 
+    private MapEntity? EntityAt(SelectionHit hit)
+    {
         if (_navigationPicking.TryGetValue(hit.Model, out var primitives) && hit.TriangleIndex >= 0 && hit.TriangleIndex < primitives.Count)
             return new NavigationEntity(primitives[hit.TriangleIndex], _navigation.Nv2!.Id);
 
@@ -1629,6 +1644,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 break;
             case LightEntity light:
                 FocusOnModels(light.Models);
+                break;
+            case MultiSelectionEntity multi:
+                FocusOnModels(multi.Items.SelectMany(item => item switch
+                {
+                    PlacementEntity placement => placement.Models,
+                    LightEntity light => light.Models,
+                    EffectEntity effect when _collisionEditor.FindEffectModel(effect.Effect) is { } model => [model],
+                    _ => []
+                }).ToArray());
                 break;
             case null when _selectedOutlineItem is StageModelEntity stageModel:
                 FocusOnModels(stageModel.Models);
@@ -1955,7 +1979,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             return;
         }
 
-        if (_selectedEntity is not PlacementEntity and not LightEntity)
+        if (_selectedEntity is not PlacementEntity and not LightEntity and not MultiSelectionEntity)
         {
             SetSelectedEntity(null, null);
         }
@@ -1963,7 +1987,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     private void SetSelectedEntity(MapEntity? entity, object? outlineItem)
     {
-        var previousLight = _selectedEntity as LightEntity;
+        var previousLights = SelectedTogether().OfType<LightEntity>().ToArray();
         _selectedEntity = entity;
         SelectedAttributes?.Dispose();
         SelectedAttributes = entity switch
@@ -1976,6 +2000,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         };
         OnPropertyChanged(nameof(SelectedAttributes));
         SetSelectedOutlineItem(outlineItem);
+        OnPropertyChanged(nameof(SelectedOutlineItems));
         if (outlineItem is not NavigationOutlineItem && NavigationEditor.Selected != null)
         {
             NavigationEditor.Selected = null;
@@ -1987,9 +2012,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(CanEditSelectedLightStructure));
         OnPropertyChanged(nameof(LightBoundsWarning));
         OnPropertyChanged(nameof(HasLightBoundsWarning));
-        if (!ReferenceEquals(previousLight, entity as LightEntity))
+        if (!previousLights.SequenceEqual(SelectedTogether().OfType<LightEntity>(), ReferenceEqualityComparer.Instance))
         {
-            RebuildLightScene(entity as LightEntity);
+            RebuildLightScene();
         }
     }
 
@@ -2029,10 +2054,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         ReplaceChildren(_collisionGroup, _collisionEditor.Blocks);
         ReplaceChildren(_effectsGroup, _collisionEditor.Effects);
         OnPropertyChanged(nameof(SceneSummary));
+        if (_selectedEntity is MultiSelectionEntity)
+        {
+            RebindMultiSelection(MultiSelectionKeys());
+        }
     }
 
     private void RefreshPlacements()
     {
+        var together = MultiSelectionKeys();
         var previousSelection = _selectedEntity as PlacementEntity;
         var previousBinding = previousSelection?.Placement.Binding;
         var previousCommandOffset = previousBinding?.Site.CommandOffset;
@@ -2096,6 +2126,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 candidate.Placement.Binding?.ModelSite?.ValueOffset == previousModelValueOffset &&
                 candidate.Placement.Binding?.ForeachRowIndex == previousForeachRow);
             SetSelectedEntity(reboundSelection, reboundSelection);
+        }
+        else if (together.Count > 0)
+        {
+            RebindMultiSelection(together);
         }
     }
 
@@ -2294,6 +2328,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     private void RefreshLightOutline()
     {
+        var together = MultiSelectionKeys();
         _lightEntities.Clear();
         var files = new List<object>(_lightDocuments.Count);
         foreach (var session in _lightDocuments)
@@ -2326,17 +2361,23 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _lightsGroup.Count = _lightEntities.Count(entity => !entity.IsGlobal);
         ReplaceChildren(_lightsGroup, files);
         OnPropertyChanged(nameof(SceneSummary));
-        RebuildLightScene(_selectedEntity as LightEntity);
+        if (together.Count > 0)
+        {
+            RebindMultiSelection(together);
+        }
+        RebuildLightScene();
         OnPropertyChanged(nameof(LightSummary));
     }
 
-    private void RebuildLightScene(LightEntity? selected)
+    private void RebuildLightScene()
     {
+        var selected = SelectedTogether().OfType<LightEntity>().Append(_selectedEntity as LightEntity).ToArray();
         _lightByModel.Clear();
         var models = new List<Model3D>();
         foreach (var entity in _lightEntities)
         {
-            var entityModels = LightSceneBuilder.BuildEntity(entity, ReferenceEquals(entity, selected));
+            var entityModels = LightSceneBuilder.BuildEntity(
+                entity, selected.Any(other => ReferenceEquals(other, entity)));
             entity.Models = entityModels;
             foreach (var model in entityModels)
             {
@@ -2350,7 +2391,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     private void OnLightDocumentChanged()
     {
-        RebuildLightScene(_selectedEntity as LightEntity);
+        RebuildLightScene();
         ApplyGameLighting();
         OnPropertyChanged(nameof(SelectedEntity));
         OnPropertyChanged(nameof(LightSummary));

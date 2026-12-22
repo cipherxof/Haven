@@ -1,4 +1,5 @@
 using Avalonia3DControl;
+using Avalonia3DControl.Core.Cameras;
 using HavenStudio.Editors;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Extensions;
@@ -311,6 +312,131 @@ public sealed class ObjectEditTests
         Assert.Equal(0u, crate.SelectedGeoReference?.Hash);
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public void Several_selected_objects_are_deleted_in_one_step_and_come_back_together() => Run(TwoCrates, NoMarkers(), (map, gcx, _) =>
+    {
+        var before = gcx.CopyDocument();
+        var (first, second) = (Object(map, 1), Object(map, 4));
+
+        map.SelectItems([first, second]);
+        Assert.Equal("2 objects", Assert.IsType<MultiSelectionEntity>(map.InspectorItem).Summary);
+        Assert.True(map.CanDeleteSelection);
+        map.DeleteSelected();
+
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Empty(Objects(map));
+        Assert.Null(map.SelectedEntity);
+        Assert.Equal("Undo delete 2 items (Ctrl+Z)", map.UndoToolTip);
+        var without = gcx.CopyDocument();
+
+        map.Undo();
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.False(map.CanUndo);
+        Assert.Equal(2, Assert.IsType<MultiSelectionEntity>(map.SelectedEntity).Items.Count);
+        map.Redo();
+        Assert.Equal(without, gcx.CopyDocument());
+        Assert.Null(map.SelectedEntity);
+        Assert.False(map.CanRedo);
+        map.Undo();
+        Assert.Equal(before, gcx.CopyDocument());
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Rows_of_one_loop_are_deleted_together() => Run(
+        "main {\n    chara 5\n    " + string.Format(Loop, 3, "crate [aaaaaa] crate [bbbbbb] crate [cccccc]") + "}\n",
+        Markers(
+            GeomFixtures.Marker(0xAAAAAA, 2, new Vector3(1, 0, 0)),
+            GeomFixtures.Marker(0xBBBBBB, 2, new Vector3(2, 0, 0)),
+            GeomFixtures.Marker(0xCCCCCC, 2, new Vector3(3, 0, 0))),
+        (map, gcx, _) =>
+        {
+            var before = gcx.CopyDocument();
+
+            map.SelectItems([Object(map, 1), Object(map, 3)]);
+            map.DeleteSelected();
+
+            Assert.False(map.HasNotice, map.Notice);
+            Assert.Equal(
+                Text(Script("chara 5\n    " + string.Format(Loop, 1, "crate [bbbbbb]"))),
+                Text(Object(map, 2).Placement.Binding!.Script.Bytes));
+            Assert.Single(Objects(map));
+            map.Undo();
+            Assert.Equal(before, gcx.CopyDocument());
+            Assert.Equal([1f, 2f, 3f], Objects(map).Select(entity => entity.PositionX).Order());
+            Assert.Equal(2, Assert.IsType<MultiSelectionEntity>(map.SelectedEntity).Items.Count);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public void Objects_and_their_marker_selected_together_are_all_deleted() => Run(
+        "main {\n    chara 5\n    chara [656b68] [111111] -model crate -prop_pos [aaaaaa]\n}\n",
+        Markers(GeomFixtures.Marker(0xAAAAAA, 0, Vector3.Zero,
+            GeomFixtures.Marker(0xBBBBB1, 2, new Vector3(1, 0, 0)),
+            GeomFixtures.Marker(0xBBBBB2, 2, new Vector3(2, 0, 0)))),
+        (map, gcx, collision) =>
+        {
+            var script = gcx.CopyDocument();
+
+            // The marker goes last and takes what is left of its children with it.
+            map.SelectItems([collision.Effects.Single(), Object(map, 1), Object(map, 2)]);
+            Assert.Equal("2 objects, 1 effect", Assert.IsType<MultiSelectionEntity>(map.InspectorItem).Summary);
+            map.DeleteSelected();
+
+            Assert.False(map.HasNotice, map.Notice);
+            Assert.Empty(Objects(map));
+            Assert.Empty(collision.Effects);
+            map.Undo();
+            Assert.False(map.HasNotice, map.Notice);
+            Assert.False(map.CanUndo);
+            Assert.Equal(script, gcx.CopyDocument());
+            Assert.Equal(2, collision.Effects.Single().Children.Count);
+            Assert.Equal(3, Assert.IsType<MultiSelectionEntity>(map.SelectedEntity).Items.Count);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public void A_box_selects_the_objects_in_it_and_a_click_takes_one_out_again() => Run(
+        "main {\n    chara [07a516] [111111] -model crate -pos 0 0 0\n" +
+        "    chara [07a516] [111111] -model crate -pos 1000 0 0\n}\n",
+        NoMarkers(),
+        (map, _, _) =>
+        {
+            var control = CreateViewport(new Vector3(500, 100, 0));
+            var camera = control.Scene.Camera;
+            // A viewport that is never drawn keeps a camera that sees next to nothing.
+            camera.Mode = ProjectionMode.Perspective;
+            camera.AspectRatio = 1.5f;
+            camera.NearPlane = 10;
+            camera.FarPlane = 100000;
+
+            // A drag with the key that adds draws a box, here around everything.
+            map.PointerPressed(new(0, 0), control, isAddHeld: true);
+            map.PointerMoved(new(1200, 800), control, isShiftHeld: false);
+            Assert.True(map.HasSelectionBox);
+            map.PointerReleased(new(1200, 800), control, isShiftHeld: false);
+            Assert.False(map.HasSelectionBox);
+            Assert.Equal(2, Assert.IsType<MultiSelectionEntity>(map.SelectedEntity).Items.Count);
+            Assert.Equal(2, map.MultiSelectionPositions.Count);
+
+            Click(1000, isAddHeld: true);
+            Assert.Equal(0, Assert.IsType<PlacementEntity>(map.SelectedEntity).PositionX);
+            Click(1000, isAddHeld: true);
+            Assert.IsType<MultiSelectionEntity>(map.SelectedEntity);
+            Click(0, isAddHeld: false);
+            Assert.Equal(0, Assert.IsType<PlacementEntity>(map.SelectedEntity).PositionX);
+            return Task.CompletedTask;
+
+            void Click(float x, bool isAddHeld)
+            {
+                var point = ScreenProjection.Project(
+                    camera.GetViewMatrix() * camera.GetProjectionMatrix(), control.Bounds.Size,
+                    new Vector3(x, 100, 0))!.Value;
+                map.PointerPressed(point, control, isAddHeld: isAddHeld);
+                map.PointerReleased(point, control, isShiftHeld: false);
+            }
+        });
 
     private const string TwoCrates =
         "main {\n    chara [07a516] [111111] -model crate -pos 1 3 2\n" +

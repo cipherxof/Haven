@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia3DControl;
+using Avalonia3DControl.Core.Models;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
 using HavenStudio.Services.Workspace;
@@ -379,6 +380,10 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     }
 
     public void FocusOnEffect(CollisionEffectViewModel effect) => _sceneController.FocusOnEffect(effect);
+
+    /// <summary>The marker that stands for an effect in the viewport.</summary>
+    public Model3D? FindEffectModel(CollisionEffectViewModel effect) =>
+        _sceneController.TryGetEffectModel(effect, out var model) ? model : null;
 
     public void SnapSelectedEffectToCamera()
     {

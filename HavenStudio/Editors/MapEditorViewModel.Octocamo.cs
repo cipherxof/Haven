@@ -19,9 +19,6 @@ public sealed record CamoFacesEntity(IReadOnlyList<CollisionGeoPrimViewModel> Fa
 /// <summary>The OctoCamo view of the collision mode.</summary>
 public sealed partial class MapEditorViewModel
 {
-    /// <summary>A shorter drag is a click.</summary>
-    private const double SmallestBox = 4;
-
     private static readonly ILogger CamoLog = Serilog.Log.ForContext<OctocamoStage>();
 
     private readonly HashSet<CollisionGeoPrimViewModel> _camoSelection = [];
@@ -33,8 +30,6 @@ public sealed partial class MapEditorViewModel
     private bool _camoNeedsPatternFile;
     private bool _camoLoading;
     private (bool Models, bool Placements) _beforeCamo;
-    private Point? _boxStart;
-    private Rect _selectionBox;
 
     /// <summary>Where the list of patterns of the game is, or null when there is no game folder with one.</summary>
     public Func<string?>? FindPatternFile { get; set; }
@@ -74,9 +69,6 @@ public sealed partial class MapEditorViewModel
 
     /// <summary>What the inspector shows about the camo of the selection.</summary>
     public OctocamoFacesViewModel? Camo { get; private set; }
-
-    public Rect SelectionBox => _selectionBox;
-    public bool HasSelectionBox => _selectionBox.Width > 0 || _selectionBox.Height > 0;
 
     public async Task SetCamoViewAsync(bool enabled)
     {
@@ -327,57 +319,25 @@ public sealed partial class MapEditorViewModel
         }
     }
 
-    /// <summary>Starts a selection box when Shift is held in the camo view.</summary>
-    private bool TryStartSelectionBox(Point point, bool isShiftHeld)
+    /// <summary>Shift and a click adds a face, or takes it away.</summary>
+    private void ToggleFaceAt(Point point, OpenGL3DControl control)
     {
-        if (!IsCamoView || !isShiftHeld || _activeTool != MapTool.Select)
+        if (PickEntityAt(point, control) is PrimEntity { GeoPrim: { } face } && OctocamoStage.CanBeSampled(face))
         {
-            return false;
-        }
-        _boxStart = point;
-        return true;
-    }
-
-    private bool TryDragSelectionBox(Point point)
-    {
-        if (_boxStart is not { } start)
-        {
-            return false;
-        }
-        SetSelectionBox(new Rect(
-            new Point(Math.Min(start.X, point.X), Math.Min(start.Y, point.Y)),
-            new Point(Math.Max(start.X, point.X), Math.Max(start.Y, point.Y))));
-        return true;
-    }
-
-    private bool TryFinishSelectionBox(Point point, OpenGL3DControl control)
-    {
-        if (!TryDragSelectionBox(point))
-        {
-            return false;
-        }
-        var box = _selectionBox;
-        _boxStart = null;
-        SetSelectionBox(default);
-
-        if (box.Width < SmallestBox && box.Height < SmallestBox)
-        {
-            // Shift and a click adds a face, or takes it away.
-            if (PickEntityAt(point, control) is PrimEntity { GeoPrim: { } face } && OctocamoStage.CanBeSampled(face))
+            var key = OctocamoStage.GetStorageKey(face);
+            var faces = SelectedFaces().ToList();
+            // Equals, because == compares the objects in the keys by reference.
+            if (faces.RemoveAll(other => OctocamoStage.GetStorageKey(other).Equals(key)) == 0)
             {
-                var key = OctocamoStage.GetStorageKey(face);
-                var faces = SelectedFaces().ToList();
-                // Equals, because == compares the objects in the keys by reference.
-                if (faces.RemoveAll(other => OctocamoStage.GetStorageKey(other).Equals(key)) == 0)
-                {
-                    faces.Add(face);
-                }
-                SelectFaces(faces);
+                faces.Add(face);
             }
-            return true;
+            SelectFaces(faces);
         }
+    }
 
-        var camera = _sceneHost.Scene.Camera;
+    private void SelectFacesInBox(Rect box, OpenGL3DControl control)
+    {
+        var camera = control.Scene.Camera;
         var found = SelectionBoxPicker
             .FindTriangles(
                 box, control.Bounds.Size, camera.GetViewMatrix() * camera.GetProjectionMatrix(),
@@ -390,7 +350,6 @@ public sealed partial class MapEditorViewModel
             .DistinctBy(OctocamoStage.GetStorageKey)
             .ToArray();
         SelectFaces(found);
-        return true;
     }
 
     private IEnumerable<CollisionGeoPrimViewModel> SelectedFaces() => _selectedEntity switch
@@ -409,16 +368,5 @@ public sealed partial class MapEditorViewModel
         }
         _collisionEditor.ClearSelection();
         SetSelectedEntity(faces.Count == 0 ? null : new CamoFacesEntity(faces), null);
-    }
-
-    private void SetSelectionBox(Rect box)
-    {
-        if (_selectionBox == box)
-        {
-            return;
-        }
-        _selectionBox = box;
-        OnPropertyChanged(nameof(SelectionBox));
-        OnPropertyChanged(nameof(HasSelectionBox));
     }
 }

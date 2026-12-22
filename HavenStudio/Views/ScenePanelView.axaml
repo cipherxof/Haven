@@ -37,7 +37,8 @@
                      x:Name="SceneList"
                      Padding="7,0,7,9"
                      ItemsSource="{Binding SceneTree.Rows}"
-                     SelectedItem="{Binding SceneTree.SelectedRow}"
+                     SelectionMode="Multiple"
+                     Selection="{Binding SceneTree.Selection}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      KeyDown="OnListKeyDown"
                      DoubleTapped="OnListDoubleTapped">

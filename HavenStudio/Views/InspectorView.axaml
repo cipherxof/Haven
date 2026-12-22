@@ -343,6 +343,14 @@
                     </StackPanel>
                 </Border>
             </DataTemplate>
+            <DataTemplate DataType="editors:MultiSelectionEntity">
+                <views:InspectorHeader Layer="Placements" Title="{Binding DisplayName}" Subtitle="{Binding Summary}">
+                    <WrapPanel ItemSpacing="6" LineSpacing="6">
+                        <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to these (F)"/>
+                        <Button Content="Delete all" Click="OnDelete" ToolTip.Tip="Delete these, as one step to undo (Del)"/>
+                    </WrapPanel>
+                </views:InspectorHeader>
+            </DataTemplate>
             <DataTemplate DataType="editors:CamoFacesEntity">
                 <StackPanel>
                     <views:InspectorHeader Layer="Collision" Title="{Binding DisplayName}" Subtitle="Selected together"/>

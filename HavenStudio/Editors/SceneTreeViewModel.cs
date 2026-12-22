@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia.Collections;
+using Avalonia.Controls.Selection;
 using Avalonia.Threading;
 using HavenStudio.Editors.Navigation;
 
@@ -26,12 +27,14 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
     private SceneTreeEntry? _selectedRow;
     private bool _rebuildPending;
     private bool _syncing;
+    private bool _isListChanging;
     private bool _disposed;
 
     public SceneTreeViewModel(MapEditorViewModel map)
     {
         _map = map ?? throw new ArgumentNullException(nameof(map));
         _navigationSwitches = new SceneTreeNavigationSwitches(map);
+        Selection.SelectionChanged += OnListSelectionChanged;
         foreach (var group in map.Outline)
         {
             group.Children.CollectionChanged += OnChildrenChanged;
@@ -69,27 +72,53 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public SceneTreeEntry? SelectedRow
+    /// <summary>The selected rows of the list. It can have several.</summary>
+    public SelectionModel<SceneTreeEntry> Selection { get; } = new() { SingleSelect = false };
+
+    /// <summary>The row of what was selected last.</summary>
+    public SceneTreeEntry? SelectedRow => _selectedRow;
+
+    /// <summary>Set while the keys are held that add to a selection, so that rows that are not listed stay.</summary>
+    public bool IsAddingToSelection { get; set; }
+
+    private void OnListSelectionChanged(object? sender, SelectionModelSelectionChangedEventArgs<SceneTreeEntry> e)
     {
-        get => _selectedRow;
-        set
+        if (_syncing)
         {
-            if (_syncing || ReferenceEquals(_selectedRow, value))
-            {
-                return;
-            }
-            if (value is SceneTreeRow row)
-            {
-                _selectedRow = row;
-                OnPropertyChanged();
-                _map.SelectedOutlineItem = row.Item;
-            }
-            else
-            {
-                // The switches row is not selectable, and rows leaving the list do not deselect.
-                OnPropertyChanged();
-            }
+            return;
         }
+        // The row that was picked now comes last, the way it counts as the last selection.
+        var picked = ItemsOf(e.SelectedIndexes);
+        var items = ItemsOf(Selection.SelectedIndexes).Except(picked, ReferenceEqualityComparer.Instance).ToList();
+        if (IsAddingToSelection)
+        {
+            items.InsertRange(0, _map.SelectedOutlineItems.Where(item => !_rowByItem.ContainsKey(item)));
+        }
+        items.AddRange(picked);
+        // The list cannot be changed while it reports a change, so it is brought in line afterwards. This also
+        // takes back what may not be deselected: the switches row is not selectable, and the last row stays.
+        _isListChanging = true;
+        try
+        {
+            if (items.Count > 0)
+            {
+                _map.SelectItems(items);
+            }
+            SyncSelectedRow();
+        }
+        finally
+        {
+            _isListChanging = false;
+        }
+        Dispatcher.UIThread.Post(SyncSelectedRow);
+
+        // By index, which works also while no list shows the rows.
+        object[] ItemsOf(IEnumerable<int> indexes) => indexes
+            .Where(index => index >= 0 && index < Rows.Count)
+            .Select(index => Rows[index])
+            .OfType<SceneTreeRow>()
+            .Select(row => row.Item)
+            .ToArray();
     }
 
     public void Toggle(SceneTreeRow row)
@@ -112,28 +141,37 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
         }
 
         var key = ExpansionKey(row.Item);
-        if (expanded)
+        // Rows that leave the list must not leave the selection.
+        _syncing = true;
+        try
         {
-            _expanded.Add(key);
-            row.IsExpanded = true;
-            var added = new List<SceneTreeEntry>();
-            AppendChildren(added, row);
-            Rows.InsertRange(index + 1, added);
+            if (expanded)
+            {
+                _expanded.Add(key);
+                row.IsExpanded = true;
+                var added = new List<SceneTreeEntry>();
+                AppendChildren(added, row);
+                Rows.InsertRange(index + 1, added);
+            }
+            else
+            {
+                _expanded.Remove(key);
+                row.IsExpanded = false;
+                var end = index + 1;
+                while (end < Rows.Count && DepthOf(Rows[end]) > row.Depth)
+                {
+                    end++;
+                }
+                for (var i = index + 1; i < end; i++)
+                {
+                    Release(Rows[i]);
+                }
+                Rows.RemoveRange(index + 1, end - index - 1);
+            }
         }
-        else
+        finally
         {
-            _expanded.Remove(key);
-            row.IsExpanded = false;
-            var end = index + 1;
-            while (end < Rows.Count && DepthOf(Rows[end]) > row.Depth)
-            {
-                end++;
-            }
-            for (var i = index + 1; i < end; i++)
-            {
-                Release(Rows[i]);
-            }
-            Rows.RemoveRange(index + 1, end - index - 1);
+            _syncing = false;
         }
         SyncSelectedRow();
     }
@@ -227,10 +265,6 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
         {
             Rows.Clear();
             Rows.AddRange(rows);
-            // The list let go of its selection above. A binding ignores a value it already had, and the
-            // same row usually comes back, so pass through null.
-            _selectedRow = null;
-            OnPropertyChanged(nameof(SelectedRow));
         }
         finally
         {
@@ -265,12 +299,76 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Selects the rows of what is selected on the map.</summary>
     private void SyncSelectedRow()
     {
-        var row = _map.SelectedOutlineItem is { } item ? _rowByItem.GetValueOrDefault(item) : null;
-        // Always raise: replacing the rows makes the list drop its own selection.
-        _selectedRow = row;
+        if (_disposed)
+        {
+            return;
+        }
+        _selectedRow = _map.SelectedOutlineItem is { } item ? _rowByItem.GetValueOrDefault(item) : null;
         OnPropertyChanged(nameof(SelectedRow));
+        if (_isListChanging)
+        {
+            return;
+        }
+
+        var wanted = _map.SelectedOutlineItems
+            .Select(selected => _rowByItem.GetValueOrDefault(selected))
+            .OfType<SceneTreeEntry>()
+            .ToHashSet();
+        var indexes = new List<int>(wanted.Count);
+        for (var index = 0; index < Rows.Count && indexes.Count < wanted.Count; index++)
+        {
+            if (wanted.Contains(Rows[index]))
+            {
+                indexes.Add(index);
+            }
+        }
+        // A change of the same rows would move the start of a range that is selected with Shift.
+        if (Selection.SelectedIndexes.Order().SequenceEqual(indexes))
+        {
+            return;
+        }
+        _syncing = true;
+        try
+        {
+            using var batch = Selection.BatchUpdate();
+            Selection.Clear();
+            foreach (var index in indexes)
+            {
+                Selection.Select(index);
+            }
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    /// <summary>Opens the groups that hide selected rows.</summary>
+    private void ExpandTo(IReadOnlyList<object> items)
+    {
+        if (IsFiltering)
+        {
+            return;
+        }
+        if (_rebuildPending)
+        {
+            Rebuild();
+        }
+        var added = false;
+        foreach (var item in items.Where(item => !_rowByItem.ContainsKey(item)).ToArray())
+        {
+            foreach (var ancestor in FindPath(item) ?? [])
+            {
+                added |= _expanded.Add(ExpansionKey(ancestor));
+            }
+        }
+        if (added)
+        {
+            Rebuild();
+        }
     }
 
     private void ExpandForMode(EditorMode mode)
@@ -538,6 +636,17 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnMapPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // What was picked in the list is in view already, and its rows must not change now.
+        if (_isListChanging)
+        {
+            return;
+        }
+        if (e.PropertyName == nameof(MapEditorViewModel.SelectedOutlineItems))
+        {
+            ExpandTo(_map.SelectedOutlineItems);
+            SyncSelectedRow();
+            return;
+        }
         if (e.PropertyName != nameof(MapEditorViewModel.SelectedOutlineItem))
         {
             return;
@@ -571,6 +680,7 @@ public sealed class SceneTreeViewModel : INotifyPropertyChanged, IDisposable
         }
         _disposed = true;
         _map.PropertyChanged -= OnMapPropertyChanged;
+        Selection.SelectionChanged -= OnListSelectionChanged;
         foreach (var group in _map.Outline)
         {
             group.Children.CollectionChanged -= OnChildrenChanged;

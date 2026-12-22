@@ -330,6 +330,7 @@ public partial class MainWindow : Window
         {
             _viewModel.MapEditor.CancelManipulation();
             _viewModel.MapEditor.CancelTool();
+            _viewModel.MapEditor.ClearMultiSelection();
         }
     }
 
@@ -411,7 +412,10 @@ public partial class MainWindow : Window
         viewport.Focus();
         e.Pointer.Capture(viewport);
         _viewModel.MapEditor.PointerPressed(
-            _lastViewportPointerPosition.Value, viewport, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            _lastViewportPointerPosition.Value,
+            viewport,
+            e.KeyModifiers.HasFlag(KeyModifiers.Shift),
+            e.KeyModifiers.HasFlag(CommandKey));
     }
 
     private void OnViewportPointerReleased(object? sender, PointerReleasedEventArgs e)

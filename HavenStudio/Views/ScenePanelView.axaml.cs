@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using HavenStudio.Editors;
+using HavenStudio.Windows;
 
 namespace HavenStudio.Views;
 
@@ -16,6 +17,17 @@ public partial class ScenePanelView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        // Before the list selects, the keys say whether it adds to the selection.
+        SceneList.AddHandler(PointerPressedEvent, (_, e) => NoteKeys(e.KeyModifiers), RoutingStrategies.Tunnel);
+        SceneList.AddHandler(KeyDownEvent, (_, e) => NoteKeys(e.KeyModifiers), RoutingStrategies.Tunnel);
+    }
+
+    private void NoteKeys(KeyModifiers keys)
+    {
+        if (_tree != null)
+        {
+            _tree.IsAddingToSelection = (keys & (MainWindow.CommandKey | KeyModifiers.Shift)) != 0;
+        }
     }
 
     public FileExplorerView FileExplorer => FilesView;

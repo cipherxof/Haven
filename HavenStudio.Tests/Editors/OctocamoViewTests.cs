@@ -158,6 +158,22 @@ public sealed class OctocamoViewTests
     });
 
     [Fact]
+    public void Shift_selects_faces_with_a_box_and_takes_one_out_with_a_click() => Run(async (map, collision, files) =>
+    {
+        await MapFixture.Pump(map.SetCamoViewAsync(true));
+        var control = ViewOfFaces(collision);
+
+        map.PointerPressed(new(0, 0), control, isShiftHeld: true);
+        map.PointerReleased(new(1200, 800), control, isShiftHeld: false);
+        Assert.Equal(2, Assert.IsType<CamoFacesEntity>(map.SelectedEntity).Faces.Count);
+
+        map.PointerPressed(new(600, 400), control, isShiftHeld: true);
+        map.PointerReleased(new(600, 400), control, isShiftHeld: false);
+        // One face is left, which is shown the way a clicked face is.
+        Assert.IsType<PrimEntity>(map.SelectedEntity);
+    });
+
+    [Fact]
     public void Box_selection_finds_triangles_behind_each_other_and_around_the_box()
     {
         Model3D Triangle(float depth, float size) => new()

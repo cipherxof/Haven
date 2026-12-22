@@ -84,6 +84,9 @@ public partial class MainWindow
         Shell.Margin = OffScreenMargin;
     }
 
+    /// <summary>The key of shortcuts, which also adds to a selection.</summary>
+    internal static KeyModifiers CommandKey => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+
     private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
@@ -213,7 +216,7 @@ public partial class MainWindow
             return;
         }
 
-        var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        var command = CommandKey;
         var shift = e.KeyModifiers == (command | KeyModifiers.Shift);
         if (e.KeyModifiers != command && !shift)
         {
