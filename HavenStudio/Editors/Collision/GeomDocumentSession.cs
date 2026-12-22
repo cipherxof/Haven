@@ -28,7 +28,7 @@ public sealed class GeomDocumentSession
         var generation = Interlocked.Increment(ref _loadGeneration);
         UnloadDocument();
 
-        if (path == null || (!path.IsArchiveEntry && !File.Exists(path.PhysicalPath)))
+        if (path == null || (!path.IsArchiveEntry && !IsInWorkspace(path) && !File.Exists(path.PhysicalPath)))
         {
             return false;
         }

@@ -32,7 +32,7 @@ public sealed class GcxDocumentSession
         IsDirty = false;
         Revision++;
 
-        if (path == null || (!path.IsArchiveEntry && !File.Exists(path.PhysicalPath)))
+        if (path == null || (!path.IsArchiveEntry && !IsInWorkspace(path) && !File.Exists(path.PhysicalPath)))
         {
             return false;
         }

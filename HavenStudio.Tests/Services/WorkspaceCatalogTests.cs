@@ -113,6 +113,69 @@ public sealed class WorkspaceCatalogTests
     }
 
     [Fact]
+    public async Task Edits_are_read_at_once_but_written_when_they_are_saved()
+    {
+        using var temp = new TempDirectory();
+        var folder = GameFixtures.WriteStage(temp, "stage",
+            ("cache.dar", GameFixtures.Dar(("a.bin", [1]), ("b.bin", [2]))), ("loose.bin", [3]), ("old.bin", [4]));
+        var before = File.ReadAllBytes(Path.Combine(folder, "cache.dar"));
+        var catalog = await GameFixtures.OpenAsync(folder);
+        var entry = WorkspacePath.ArchiveEntry(Path.Combine(folder, "cache.dar"), "a.bin");
+        var archive = WorkspacePath.Physical(Path.Combine(folder, "extra.dar"));
+        var old = WorkspacePath.Physical(Path.Combine(folder, "old.bin"));
+
+        catalog.Edit([new(entry, [10]), new(old, null), new(archive, GameFixtures.Dar(("x.bin", [5])))]);
+        catalog.Edit([new(WorkspacePath.ArchiveEntry(archive.PhysicalPath, "y.bin"), [6])]);
+
+        Assert.Equal([10], catalog.ReadAllBytes(entry));
+        Assert.Equal([1], catalog.ReadSaved(entry));
+        Assert.Equal(["x.bin", "y.bin"], catalog.Snapshot!.InArchive(archive.PhysicalPath).Select(file => file.Name));
+        Assert.False(catalog.Snapshot.TryGetFile(old, out _));
+        Assert.Equal(before, File.ReadAllBytes(Path.Combine(folder, "cache.dar")));
+        Assert.True(File.Exists(old.PhysicalPath));
+        Assert.False(File.Exists(archive.PhysicalPath));
+
+        catalog.SaveEdits();
+
+        Assert.Empty(catalog.UnsavedFiles);
+        var saved = await GameFixtures.OpenAsync(folder);
+        Assert.Equal([10], saved.ReadAllBytes(entry));
+        Assert.Equal([2], saved.ReadAllBytes(WorkspacePath.ArchiveEntry(entry.PhysicalPath, "b.bin")));
+        Assert.Equal([6], saved.ReadAllBytes(WorkspacePath.ArchiveEntry(archive.PhysicalPath, "y.bin")));
+        Assert.False(File.Exists(old.PhysicalPath));
+    }
+
+    [Fact]
+    public async Task An_edit_that_is_taken_back_leaves_the_file_alone()
+    {
+        using var temp = new TempDirectory();
+        var folder = GameFixtures.WriteStage(temp, "stage", ("cache.dar", GameFixtures.Dar(("a.bin", [1]))));
+        var catalog = await GameFixtures.OpenAsync(folder);
+        var entry = WorkspacePath.ArchiveEntry(Path.Combine(folder, "cache.dar"), "a.bin");
+
+        catalog.Edit([new(entry, [10])]);
+        Assert.Equal([entry], catalog.UnsavedFiles);
+        catalog.Edit([new(entry, [1])]);
+        Assert.Empty(catalog.UnsavedFiles);
+    }
+
+    [Fact]
+    public async Task Saving_does_not_overwrite_what_another_program_wrote()
+    {
+        using var temp = new TempDirectory();
+        var folder = GameFixtures.WriteStage(temp, "stage", ("one.bin", [1]), ("two.bin", [2]));
+        var catalog = await GameFixtures.OpenAsync(folder);
+        var (one, two) = (Path.Combine(folder, "one.bin"), Path.Combine(folder, "two.bin"));
+        catalog.Edit([new(WorkspacePath.Physical(one), [10]), new(WorkspacePath.Physical(two), [20])]);
+        File.WriteAllBytes(two, [99, 99]);
+
+        Assert.Contains("two.bin was changed by another program", Assert.Throws<IOException>(catalog.SaveEdits).Message);
+        Assert.Equal([1], File.ReadAllBytes(one));
+        Assert.Equal([99, 99], File.ReadAllBytes(two));
+        Assert.Equal(2, catalog.UnsavedFiles.Count);
+    }
+
+    [Fact]
     public async Task Archive_cache_reloads_for_timestamp_or_length_changes()
     {
         using var temp = new TempDirectory();

@@ -194,6 +194,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         GameBrowser = new GameBrowserViewModel(Library);
         GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);
         Library.PropertyChanged += OnLibraryChanged;
+        MapEditor.FilesChanged += RefreshFileLists;
         SettingsStore.Current.PropertyChanged += OnSettingsChanged;
         Minimap.PropertyChanged += OnMinimapChanged;
         ViewportControl.ViewChanged += ShowCameraOnMinimap;
@@ -255,6 +256,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         if (Workspace is { Snapshot: { } snapshot } workspace)
         {
             GcxEditor.SetWorkspace(workspace, snapshot);
+            RefreshFileLists();
+        }
+    }
+
+    private void RefreshFileLists()
+    {
+        if (Workspace is { Snapshot: { } snapshot } workspace)
+        {
             RefreshWorkspaceTree();
             ShowStagePrefabs(workspace.RootPath, snapshot);
         }
@@ -439,6 +448,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
         GcxEditor.SetWorkspace(catalog, snapshot);
         CollisionEditor.SetWorkspace(catalog);
+        MapEditor.Files = catalog;
         ShowStagePrefabs(catalog.RootPath, snapshot);
         OnPropertyChanged(nameof(Workspace));
         OnPropertyChanged(nameof(WorkspaceSnapshot));
@@ -664,6 +674,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         SettingsStore.Current.PropertyChanged -= OnSettingsChanged;
         GcxEditor.PropertyChanged -= OnGcxEditorChanged;
         Library.PropertyChanged -= OnLibraryChanged;
+        MapEditor.FilesChanged -= RefreshFileLists;
         Prefabs.Dispose();
         GameBrowser.Dispose();
         Library.Dispose();

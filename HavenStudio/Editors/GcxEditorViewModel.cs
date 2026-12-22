@@ -155,6 +155,63 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
+    /// <summary>
+    /// Loads all models and textures again after their files changed. The objects stay the same, so edits of them can
+    /// still be undone.
+    /// </summary>
+    public async Task RefreshModelsAsync()
+    {
+        if (_workspace == null || _workspaceSnapshot == null || !_documentSession.HasDocument)
+        {
+            return;
+        }
+        if (!_isSceneCurrent)
+        {
+            await RefreshProjectModelsSafelyAsync();
+            return;
+        }
+        if (!SettingsStore.Current.LoadSceneFromGcx)
+        {
+            return;
+        }
+
+        var cancellation = BeginOperation();
+        try
+        {
+            BeginProgress("Loading changed models...", indeterminate: false);
+            await _projectModelLoader.LoadAsync(
+                _projectReferences,
+                _workspace,
+                _workspaceSnapshot,
+                async (batches, token) => await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    _sceneHost.ReplaceModels(batches);
+                    OnPropertyChanged(nameof(MissingModels));
+                }),
+                new Progress<ProjectModelLoadProgress>(value => UpdateProgress(value.Value, value.Text)),
+                cancellation.Token);
+            _isSceneCurrent = !cancellation.IsCancellationRequested;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Log.Error(exception, "Failed to load changed models");
+        }
+        finally
+        {
+            if (ReferenceEquals(_operationCancellation, cancellation))
+            {
+                _operationCancellation = null;
+                EndProgress();
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
     public Task LoadFromFilePathAsync(string? gcxPath)
     {
         return LoadAsync(string.IsNullOrWhiteSpace(gcxPath)

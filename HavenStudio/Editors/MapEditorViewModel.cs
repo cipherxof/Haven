@@ -591,7 +591,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             if (_gcxEditor is { HasDocument: true, IsDirty: true }) names.Add(_gcxEditor.GcxFileName);
             if (_collisionEditor is { HasGeomLoaded: true, IsDirty: true }) names.Add(_collisionEditor.GeomFileName);
             names.AddRange(_lightDocuments.Where(session => session.IsDirty).Select(session => session.DisplayName));
-            return names;
+            names.AddRange(Files?.UnsavedFiles.Select(path => path.FileName) ?? []);
+            return names.Distinct().ToArray();
         }
     }
     public string AddObjectStatus => _addObjectStatus;
@@ -1406,6 +1407,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
+        if (Files is { UnsavedFiles.Count: > 0 } files)
+        {
+            // Documents can be edited further after their file was replaced, so they are saved on top.
+            await Task.Run(files.SaveEdits, cancellationToken);
+            FilesChanged?.Invoke();
+        }
         await NavigationEditor.SaveAsync(cancellationToken);
         if (_gcxEditor.HasDocument && _gcxEditor.IsDirty)
         {

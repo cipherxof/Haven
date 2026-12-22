@@ -17,7 +17,7 @@ namespace HavenStudio.Services.Workspace;
 /// <summary>
 /// An instance-scoped index and I/O boundary for one opened workspace.
 /// </summary>
-public sealed class WorkspaceCatalog : IWorkspaceCatalog
+public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
 {
     private static readonly ILogger Log = Serilog.Log.ForContext<WorkspaceCatalog>();
 
@@ -70,7 +70,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
         EnsureBelongsToWorkspace(path);
         if (!path.IsArchiveEntry)
         {
-            return _files.OpenRead(path.PhysicalPath);
+            return OpenPhysical(path.PhysicalPath);
         }
 
         var archive = GetArchive(path.PhysicalPath);
@@ -118,7 +118,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
         lock (WriteLock(path))
         {
             Write([(path.PhysicalPath, _files.Encode(path.PhysicalPath, data))], overwrite: false);
-            RefreshPhysicalFileInSnapshot(path, data.Length);
+            RefreshInSnapshot([path.PhysicalPath]);
         }
     }
 
@@ -136,63 +136,53 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
     /// <summary>
     /// Writes several files at once, adding those that do not exist. Either all of them are changed or none.
     /// </summary>
-    public void Apply(IReadOnlyList<WorkspaceChange> changes)
-    {
-        var physicalPaths = changes.Select(change => change.Path.PhysicalPath)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        ApplyLocked(0);
+    public void Apply(IReadOnlyList<WorkspaceChange> changes) =>
+        RunLocked(changes.Select(change => change.Path.PhysicalPath), () => Store(changes));
 
-        void ApplyLocked(int index)
+    private static void RunLocked(IEnumerable<string> paths, Action run)
+    {
+        var physicalPaths = paths.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        RunNext(0);
+
+        void RunNext(int index)
         {
             if (index == physicalPaths.Length)
             {
-                Store(changes);
+                run();
                 return;
             }
             // Everybody takes the locks in the same order.
             lock (WriteLocks.GetOrAdd(physicalPaths[index], _ => new object()))
             {
-                ApplyLocked(index + 1);
+                RunNext(index + 1);
             }
         }
     }
 
     private void Store(IReadOnlyList<WorkspaceChange> changes)
     {
-        var outputs = new List<(string Path, byte[] Data)>();
+        var outputs = new List<(string Path, byte[]? Data)>();
         foreach (var group in changes.GroupBy(change => change.Path.PhysicalPath, StringComparer.Ordinal))
         {
             foreach (var change in group)
             {
                 EnsureBelongsToWorkspace(change.Path);
             }
+            // An archive is written as a whole, so edits of its other entries are saved with it.
             var contents = group.Last().Path.IsArchiveEntry
-                ? BuildArchive(group.Key, group.ToArray())
+                ? BuildArchive(group.Key, [.. GetEntryEdits(group.Key), .. group])
                 : group.Last().Data;
-            outputs.Add((group.Key, _files.Encode(group.Key, contents)));
+            outputs.Add((group.Key, contents == null ? null : _files.Encode(group.Key, contents)));
         }
 
         Write(outputs, overwrite: true);
-        foreach (var group in changes.GroupBy(change => change.Path.PhysicalPath, StringComparer.Ordinal))
-        {
-            InvalidateArchive(group.Key);
-            if (ArchiveDirectory.IsArchive(Path.GetExtension(group.Key)))
-            {
-                RefreshArchiveInSnapshot(group.Key);
-            }
-            else
-            {
-                RefreshPhysicalFileInSnapshot(group.Last().Path, group.Last().Data.LongLength);
-            }
-        }
+        ForgetEdits(outputs.Select(output => output.Path));
     }
 
     public Endianness GetArchiveByteOrder(WorkspacePath archivePath)
     {
         EnsureBelongsToWorkspace(archivePath);
-        using var stream = _files.OpenRead(archivePath.PhysicalPath);
+        using var stream = OpenWithoutEntryEdits(archivePath.PhysicalPath);
         return ArchiveByteOrder.Detect(stream, archivePath.Extension, Endianness);
     }
 
@@ -295,10 +285,11 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
             _snapshot = snapshot;
         }
 
-        return snapshot;
+        RefreshInSnapshot(_edits.Keys.Select(path => path.PhysicalPath));
+        return Snapshot!;
     }
 
-    private CachedArchive GetArchive(string archivePath)
+    private CachedArchive GetSavedArchive(string archivePath)
     {
         var normalized = NormalizePath(archivePath);
         var info = new FileInfo(normalized);
@@ -325,6 +316,11 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
     private CachedArchive LoadArchive(string archivePath, DateTime lastWriteTimeUtc, long length)
     {
         using var stream = _files.OpenRead(archivePath);
+        return ReadArchive(archivePath, stream, lastWriteTimeUtc, length);
+    }
+
+    private CachedArchive ReadArchive(string archivePath, Stream stream, DateTime lastWriteTimeUtc, long length)
+    {
         var extension = Path.GetExtension(archivePath).ToLowerInvariant();
         var endianness = ArchiveByteOrder.Detect(stream, extension, Endianness);
         IReadOnlyList<CachedArchiveEntry> entries = extension switch
@@ -345,7 +341,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
 
     private byte[] BuildArchive(string archivePath, IReadOnlyList<WorkspaceChange> changes)
     {
-        using var input = _files.OpenRead(archivePath);
+        using var input = OpenWithoutEntryEdits(archivePath);
         var extension = Path.GetExtension(archivePath).ToLowerInvariant();
         var endianness = ArchiveByteOrder.Detect(input, extension, Endianness);
         using var output = new MemoryStream();
@@ -355,7 +351,12 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
                 var qar = QarFile.Read(input, endianness);
                 foreach (var change in changes)
                 {
-                    if (qar.Entries.FirstOrDefault(entry => entry.Filename == change.Path.ArchiveEntryName) is { } entry)
+                    var entry = qar.Entries.FirstOrDefault(entry => entry.Filename == change.Path.ArchiveEntryName);
+                    if (change.Data == null)
+                    {
+                        qar.Entries.Remove(entry!);
+                    }
+                    else if (entry != null)
                     {
                         entry.Data = change.Data;
                     }
@@ -370,7 +371,12 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
                 var dar = DarFile.Read(input, endianness);
                 foreach (var change in changes)
                 {
-                    if (dar.Entries.FirstOrDefault(entry => entry.Filename == change.Path.ArchiveEntryName) is { } entry)
+                    var entry = dar.Entries.FirstOrDefault(entry => entry.Filename == change.Path.ArchiveEntryName);
+                    if (change.Data == null)
+                    {
+                        dar.Entries.Remove(entry!);
+                    }
+                    else if (entry != null)
                     {
                         entry.Bytes = change.Data;
                     }
@@ -388,7 +394,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
     }
 
     /// <summary>Writes everything next to its destination first, so a full disk changes nothing.</summary>
-    private void Write(IReadOnlyList<(string Path, byte[] Data)> outputs, bool overwrite)
+    private void Write(IReadOnlyList<(string Path, byte[]? Data)> outputs, bool overwrite)
     {
         var id = Guid.NewGuid().ToString("N");
         var written = new List<string>();
@@ -397,23 +403,31 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
             foreach (var (path, data) in outputs)
             {
                 _originals?.Invoke()?.Keep(path);
+                if (data == null)
+                {
+                    continue;
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 using var stream = new FileStream(Temporary(path, "tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 stream.Write(data);
                 stream.Flush(flushToDisk: true);
             }
-            if (outputs is [var single])
+            if (outputs is [{ Data: not null } single])
             {
                 File.Move(Temporary(single.Path, "tmp"), single.Path, overwrite);
                 return;
             }
-            foreach (var (path, _) in outputs)
+            foreach (var (path, data) in outputs)
             {
                 if (File.Exists(path))
                 {
                     File.Move(path, Temporary(path, "old"));
                 }
-                File.Move(Temporary(path, "tmp"), path);
-                written.Add(path);
+                if (data != null)
+                {
+                    File.Move(Temporary(path, "tmp"), path);
+                    written.Add(path);
+                }
             }
             foreach (var (path, _) in outputs)
             {
@@ -441,7 +455,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
             Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{id}.{kind}");
     }
 
-    private void RefreshPhysicalFileInSnapshot(WorkspacePath path, long length)
+    private void RefreshInSnapshot(IEnumerable<string> physicalPaths)
     {
         lock (_snapshotLock)
         {
@@ -450,54 +464,26 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
                 return;
             }
 
-            var found = false;
-            var files = _snapshot.Files.Select(file =>
+            var files = _snapshot.Files.ToList();
+            foreach (var physicalPath in physicalPaths.Distinct(StringComparer.Ordinal))
             {
-                if (file.Path != path)
-                {
-                    return file;
-                }
-                found = true;
-                return file with { Length = length };
-            }).ToList();
-            if (!found)
-            {
-                files.Add(new WorkspaceFile(
-                    path,
-                    Path.GetRelativePath(RootPath, path.PhysicalPath),
-                    length));
+                // The first file of a kind is the one that the stage uses, so files keep their place.
+                var index = files.FindIndex(IsPartOf);
+                files.RemoveAll(IsPartOf);
+                files.InsertRange(index < 0 ? files.Count : index, Describe(physicalPath));
+
+                bool IsPartOf(WorkspaceFile file) =>
+                    file.Path.PhysicalPath.Equals(physicalPath, StringComparison.OrdinalIgnoreCase);
             }
-            _snapshot = new WorkspaceSnapshot(RootPath, _snapshot.Directories, files);
+            _snapshot = new WorkspaceSnapshot(RootPath, _snapshot.Directories.Concat(files.SelectMany(GetFolders)), files);
         }
     }
 
-    private void RefreshArchiveInSnapshot(string archivePath)
+    private static IEnumerable<string> GetFolders(WorkspaceFile file)
     {
-        var normalized = NormalizePath(archivePath);
-        lock (_snapshotLock)
+        for (var folder = Path.GetDirectoryName(file.RelativePath); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
         {
-            if (_snapshot is null)
-            {
-                return;
-            }
-
-            var archive = GetArchive(normalized);
-            var info = new FileInfo(normalized);
-            var relativePath = Path.GetRelativePath(RootPath, normalized);
-            var files = _snapshot.Files
-                .Where(file => !file.Path.IsArchiveEntry ||
-                    !file.Path.PhysicalPath.Equals(normalized, StringComparison.OrdinalIgnoreCase))
-                .Select(file =>
-                    !file.Path.IsArchiveEntry && file.Path.PhysicalPath.Equals(normalized, StringComparison.OrdinalIgnoreCase)
-                        ? file with { Length = info.Length }
-                        : file)
-                .ToList();
-
-            files.AddRange(archive.Entries.Select(entry => new WorkspaceFile(
-                WorkspacePath.ArchiveEntry(normalized, entry.Name),
-                relativePath,
-                entry.Data.LongLength)));
-            _snapshot = new WorkspaceSnapshot(RootPath, _snapshot.Directories, files);
+            yield return folder;
         }
     }
 

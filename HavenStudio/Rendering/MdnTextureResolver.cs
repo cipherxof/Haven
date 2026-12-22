@@ -22,8 +22,8 @@ public sealed class MdnTextureResolver
     private readonly Dictionary<uint, StageTexture?> _stageTextureCache = new();
     private IWorkspaceCatalog? _cachedWorkspace;
     private WorkspaceSnapshot? _cachedSnapshot;
-    private IReadOnlySet<(WorkspacePath Path, long Length, DateTime Changed)> _cachedFiles =
-        new HashSet<(WorkspacePath, long, DateTime)>();
+    private IReadOnlySet<(WorkspacePath Path, long Length, int Revision, DateTime Changed)> _cachedFiles =
+        new HashSet<(WorkspacePath, long, int, DateTime)>();
 
     public bool TryResolve(Mdn mdn, IWorkspaceCatalog workspace, out ResolvedTexture texture)
     {
@@ -159,7 +159,7 @@ public sealed class MdnTextureResolver
         // Unpacking the textures of a stage takes much longer than looking whether they are still the same.
         var files = snapshot.Files
             .Where(file => file.Extension == ".txn" || TextureContainer.IsContainer(file.Extension))
-            .Select(file => (file.Path, file.Length, File.GetLastWriteTimeUtc(file.Path.PhysicalPath)))
+            .Select(file => (file.Path, file.Length, file.Revision, File.GetLastWriteTimeUtc(file.Path.PhysicalPath)))
             .ToHashSet();
         if (!ReferenceEquals(_cachedWorkspace, workspace) || !files.SetEquals(_cachedFiles))
         {

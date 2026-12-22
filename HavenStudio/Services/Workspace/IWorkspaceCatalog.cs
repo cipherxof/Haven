@@ -32,10 +32,29 @@ public interface IWorkspaceCatalog
         throw new NotSupportedException("This workspace does not support creating navigation files.");
     void Apply(IReadOnlyList<WorkspaceChange> changes) =>
         throw new NotSupportedException("This workspace does not support adding files.");
+
+    /// <summary>The files with edits that are not on the disk yet.</summary>
+    IReadOnlyList<WorkspacePath> UnsavedFiles => [];
+    /// <summary>
+    /// Changes files in memory until <see cref="SaveEdits"/>. Everybody who reads from the workspace sees the edits. A
+    /// file that gets back what is on the disk has no edits any more.
+    /// </summary>
+    void Edit(IReadOnlyList<WorkspaceChange> changes) =>
+        throw new NotSupportedException("This workspace does not support changing files in memory.");
+    /// <summary>Writes all edits at once.</summary>
+    /// <exception cref="IOException">Another program changed one of the files. Nothing was written.</exception>
+    void SaveEdits()
+    {
+    }
+    /// <summary>Reads what is on the disk, without edits. Null when the file is not there.</summary>
+    byte[]? ReadSaved(WorkspacePath path) =>
+        throw new NotSupportedException("This workspace does not support changing files in memory.");
+
     Endianness GetArchiveByteOrder(WorkspacePath archivePath) =>
         ArchiveByteOrder.Detect(archivePath.PhysicalPath, Endianness);
     ArchiveDumpService.ExtractSummary ExtractArchive(WorkspacePath archivePath, string outputFolder);
 }
 
 /// <summary>New contents for a file, or for an entry of an archive that exists.</summary>
-public sealed record WorkspaceChange(WorkspacePath Path, byte[] Data);
+/// <param name="Data">Null deletes the file.</param>
+public sealed record WorkspaceChange(WorkspacePath Path, byte[]? Data);
