@@ -26,6 +26,7 @@ can still open stages, but it does not know the shared models and those of other
 | `find_ground` | The heights of floors, roofs and models at a point |
 | `list_markers`, `add_marker`, `edit_marker`, `delete_marker` | The named places in the GEOM (effects in Haven) |
 | `list_models`, `import_model` | Models of the stage, and copying one from another stage |
+| `list_textures`, `export_textures`, `import_textures`, `delete_texture` | Textures as `.dds` files |
 | `list_procs`, `read_script`, `search_script`, `edit_script` | The script as GCL text |
 | `list_files`, `export_files`, `write_files`, `delete_files`, `restore_files` | Every file of the stage, also inside archives |
 | `undo`, `redo` | Every call of a tool is one step |

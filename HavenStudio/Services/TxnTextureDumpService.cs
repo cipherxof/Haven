@@ -18,10 +18,12 @@ public static class TxnTextureDumpService
     /// Writes the textures of a list as DDS files with all their levels. Their names are the ones that
     /// <see cref="TxnTextureEditorService.AddOrReplace"/> expects.
     /// </summary>
+    /// <param name="isWanted">Null writes all textures.</param>
     public static DumpSummary DumpAll(
         WorkspacePath txnPath,
         IWorkspaceCatalog workspace,
-        string outputFolder)
+        string outputFolder,
+        Func<TxnInfo, bool>? isWanted = null)
     {
         ArgumentNullException.ThrowIfNull(txnPath);
         ArgumentNullException.ThrowIfNull(workspace);
@@ -36,8 +38,9 @@ public static class TxnTextureDumpService
             .Select(file => TextureContainer.Read(workspace, file.Path))
             .ToArray() ?? [];
 
-        int dumped = txn.ImageInfo.Count(info => Dump(txn, info, containers, outputFolder));
-        return new DumpSummary(txn.ImageInfo.Count, dumped, txn.ImageInfo.Count - dumped);
+        var infos = txn.ImageInfo.Where(info => isWanted?.Invoke(info) ?? true).ToArray();
+        int dumped = infos.Count(info => Dump(txn, info, containers, outputFolder));
+        return new DumpSummary(infos.Length, dumped, infos.Length - dumped);
     }
 
     private static bool Dump(TxnFile txn, TxnInfo info, DldFile[] containers, string outputFolder)

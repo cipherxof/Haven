@@ -59,6 +59,14 @@ public sealed class TxnTextureEditorService
             throw new InvalidDataException($"Unsupported DDS format '{dds.FourCc}'.");
         }
 
+        byte[] current = [.. entry.MainTexture?.Data ?? [], .. entry.MipTexture?.Data ?? []];
+        if (entry.Image.FourCC == txnFourCc && entry.Image.Width == dds.Width && entry.Image.Height == dds.Height &&
+            current.AsSpan().SequenceEqual([.. dds.MainData, .. dds.MipData]))
+        {
+            // Packing the archives again would change them without need.
+            return;
+        }
+
         if (entry is { MainTexture: null, MipTexture: { } single, MipContainer: { } container })
         {
             // Small textures have all their levels together.
@@ -367,15 +375,24 @@ public sealed class TxnTextureEditorService
 
     public void Save()
     {
-        SaveTxn();
-
-        foreach (var container in _containers.Where(container => container.IsDirty))
+        _workspace.Apply(BuildChanges());
+        foreach (var container in _containers)
         {
-            _workspace.Replace(
-                container.WorkspacePath,
-                TextureContainer.Build(container.Dld, container.WorkspacePath, _endianness));
             container.IsDirty = false;
         }
+    }
+
+    /// <summary>What <see cref="Save"/> writes. Packing the data takes seconds.</summary>
+    public IReadOnlyList<WorkspaceChange> BuildChanges()
+    {
+        using var list = new MemoryStream();
+        _txn.Save(list, _endianness);
+        return _containers
+            .Where(container => container.IsDirty)
+            .Select(container => new WorkspaceChange(
+                container.WorkspacePath, TextureContainer.Build(container.Dld, container.WorkspacePath, _endianness)))
+            .Prepend(new WorkspaceChange(_txnWorkspacePath, list.ToArray()))
+            .ToArray();
     }
 
     private void LoadContainers()
@@ -521,13 +538,6 @@ public sealed class TxnTextureEditorService
         };
 
         return value != 0;
-    }
-
-    private void SaveTxn()
-    {
-        using var memory = new MemoryStream();
-        _txn.Save(memory, _endianness);
-        _workspace.Replace(_txnWorkspacePath, memory.ToArray());
     }
 
     public sealed record RestoreSummary(int Total, int Restored, IReadOnlyList<string> Skipped);

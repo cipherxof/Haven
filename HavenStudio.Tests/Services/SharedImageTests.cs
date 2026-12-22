@@ -27,6 +27,7 @@ public sealed class SharedImageTests
         var half = DdsFile.Read(Path.Combine(folder, $"{Hash("right"):X8}.dds"));
         Assert.Equal((8, 8, 11), (half.Width, half.Height, half.MainData[0]));
         Assert.Equal((1 + 1 + 1) * 8, half.MipData.Length);
+        Assert.Single(DumpOne(stage, temp.GetPath("one")));
     }
 
     [Fact]
@@ -99,6 +100,12 @@ public sealed class SharedImageTests
         Assert.Equal([0u, 1u, 2u], new TxnTextureEditorService(List(target), target).Containers.Single().Dld.Textures
             .Where(texture => texture.HashId == Hash("hud"))
             .Select(texture => texture.EntryNumber).Distinct());
+    }
+
+    private static string[] DumpOne(IWorkspaceCatalog stage, string folder)
+    {
+        TxnTextureDumpService.DumpAll(List(stage), stage, folder, info => info.TexId == Hash("last"));
+        return Directory.GetFiles(folder);
     }
 
     private static WorkspacePath List(IWorkspaceCatalog stage) => stage.Snapshot!.Files.Single(file => file.Name == "hud.txn").Path;

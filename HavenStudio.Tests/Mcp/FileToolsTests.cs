@@ -1,7 +1,9 @@
 using System.Text;
 using HavenStudio.Extensions;
+using HavenStudio.Formats.Dds;
 using HavenStudio.Formats.Dld;
 using HavenStudio.Mcp.Tools;
+using HavenStudio.Services;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Tests.TestSupport;
 using static HavenStudio.Tests.TestSupport.AgentTools;
@@ -146,6 +148,38 @@ public sealed class FileToolsTests
         Assert.Equal("inside", ReadText(tools, "extra.dar::x.txt"));
     });
 
+    [Fact]
+    public void Textures_are_exported_replaced_added_and_deleted() => Run(async (tools, temp) =>
+    {
+        Assert.Equal([Hash("brick"), Hash("sand")], (await tools.Textures.ListTextures()).Textures.Select(texture => Arguments.ReadHash(texture.Hash)));
+        var output = temp.GetPath("out");
+        Assert.Equal(2, (await tools.Textures.ExportTextures(output, list: "cache.dar::stage.txn")).Textures);
+        Assert.Equal(1, DdsFile.Read(Path.Combine(output, $"{Hash("brick"):X8}.dds")).MainData[0]);
+
+        // The same pictures leave the files as they are.
+        Assert.Contains("nothing was changed", Assert.Single((await tools.Textures.ImportTextures(output)).Warnings!, warning => warning.Contains("already")));
+        Assert.Empty(tools.Stage.GetStage().Unsaved);
+
+        var source = temp.GetPath("in");
+        WriteDds(source, $"{Hash("brick"):X8}.dds", 60);
+        await tools.Textures.ImportTextures(source);
+        Assert.Equal([60, 2], ReadFills(tools));
+
+        await Fails(() => tools.Textures.ImportTextures(WriteDds(temp.GetPath("new"), "grass.dds", 70)), "no texture grass");
+        await Fails(() => tools.Textures.ImportTextures(WriteDds(temp.GetPath("new"), "0x123456.dds", 70)), "must not start with 0x");
+        var added = await tools.Textures.ImportTextures(temp.GetPath("new/grass.dds"), "cache.dar::stage.txn");
+        Assert.Equal("added", Assert.Single(added.Textures).Change);
+        Assert.Equal([60, 2, 70], ReadFills(tools));
+
+        await tools.Textures.DeleteTexture("brick");
+        Assert.Equal([2, 70], ReadFills(tools));
+        await Fails(() => tools.Textures.DeleteTexture("brick"), "no texture brick");
+
+        await tools.Stage.Undo(3);
+        Assert.Equal([1, 2], ReadFills(tools));
+        Assert.Empty(tools.Stage.GetStage().Unsaved);
+    });
+
     private static void Run(Func<AgentTools, TempDirectory, Task> test)
     {
         using var temp = new TempDirectory();
@@ -170,6 +204,22 @@ public sealed class FileToolsTests
 
     private static string ReadText(AgentTools tools, string name) =>
         Encoding.UTF8.GetString(tools.Session.Stage.Files.ReadAllBytes(FindPath(tools, name)));
+
+    private static int[] ReadFills(AgentTools tools)
+    {
+        var service = new TxnTextureEditorService(FindPath(tools, "cache.dar::stage.txn"), tools.Session.Stage.Files);
+        return service.Entries
+            .Select(entry => (int)service.Containers.Single().Dld.Textures.First(texture => texture.EntryNumber == entry.Index).Data[0])
+            .ToArray();
+    }
+
+    private static string WriteDds(string folder, string name, byte fill)
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, name);
+        DdsFile.Create(path, 4, 4, "DXT1", 1, Enumerable.Repeat(fill, 8).ToArray());
+        return path;
+    }
 
     private static void Write(string folder, string name, string text) => Write(folder, name, Encoding.UTF8.GetBytes(text));
 
