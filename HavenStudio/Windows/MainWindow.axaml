@@ -13,8 +13,7 @@
         MinWidth="1260" MinHeight="680"
         KeyDown="OnWindowKeyDown"
         KeyUp="OnWindowKeyUp"
-        PositionChanged="OnWindowPositionChanged"
-        WindowStartupLocation="CenterScreen">
+        PositionChanged="OnWindowPositionChanged">
     <Window.Styles>
         <Style Selector="StackPanel.mode">
             <Setter Property="Orientation" Value="Horizontal"/>

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using HavenStudio.Utils;
 using HavenStudio;
 
 namespace HavenStudio.Windows;
@@ -24,6 +25,7 @@ public partial class CryptoWindow : Window
         {
             _instance = new CryptoWindow();
             _instance.Closed += (_, _) => _instance = null;
+            WindowPlacer.CenterOn(_instance, owner);
         }
 
         var vm = new CryptoWindowViewModel(filePath, defaultKey);

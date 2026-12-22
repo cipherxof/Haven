@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         MapEditorView.InitializeOperations(operations);
         MapEditorView.MinimapCard.OpenRequested += OpenMinimapWindow;
         ConfigureWindowChrome();
+        WindowPlacer.Restore(this, SettingsStore.Current.Window);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
         _viewModel.Palette.SetCommands(BuildPaletteCommands());
         _viewModel.SceneHost.ViewportControl.IsHitTestVisible = true;

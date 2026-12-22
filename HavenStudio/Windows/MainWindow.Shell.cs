@@ -21,6 +21,9 @@ public partial class MainWindow
     private const double SearchLabelWidth = 1530;
     private const double ModeLabelWidth = 1420;
 
+    /// <summary>The size to return to from a maximized window.</summary>
+    private Size _restoredSize;
+
     private void ConfigureWindowChrome()
     {
         if (OperatingSystem.IsLinux())
@@ -54,6 +57,10 @@ public partial class MainWindow
         }
         else if (change.Property == ClientSizeProperty && SearchLabel != null)
         {
+            if (WindowState == WindowState.Normal)
+            {
+                _restoredSize = ClientSize;
+            }
             SearchLabel.IsVisible = SearchKeys.IsVisible = ClientSize.Width >= SearchLabelWidth;
             Classes.Set("narrow", ClientSize.Width < ModeLabelWidth);
         }

@@ -73,6 +73,8 @@ public partial class MainWindow
         _viewModel.RefreshUnsaved();
         if (_isClosingConfirmed || !_viewModel.HasUnsavedChanges)
         {
+            SettingsStore.Current.Window = new WindowPlacement(
+                Position.X, Position.Y, _restoredSize.Width, _restoredSize.Height, WindowState == WindowState.Maximized);
             return;
         }
         // The question is answered after this event, so the window closes in a second attempt.
@@ -182,6 +184,7 @@ public partial class MainWindow
 
     internal Task PreviewPrefabAsync(PrefabRow row) => RunWithGameAsync(async token =>
         ModelViewerWindow.Open(
+            this,
             row.Source.Path,
             await _viewModel.Library.OpenAsync(
                 row.Source.Stage, Extensions.EndianBinaryReader.DefaultEndianness, token)));

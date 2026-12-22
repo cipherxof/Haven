@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using HavenStudio.Services;
+using HavenStudio.Utils;
 using Serilog;
 
 namespace HavenStudio;
@@ -32,6 +33,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private bool _isLoaded;
     private Dictionary<GameType, string> _gameDirectories = [];
     private IReadOnlyList<string> _recentStages = [];
+    private WindowPlacement? _window;
 
     private SettingsStore()
     {
@@ -133,6 +135,20 @@ public sealed class SettingsStore : INotifyPropertyChanged
         Save();
     }
 
+    /// <summary>Where the main window was when it was closed.</summary>
+    public WindowPlacement? Window
+    {
+        get => _window;
+        set
+        {
+            if (_window != value)
+            {
+                _window = value;
+                Save();
+            }
+        }
+    }
+
     public bool IsMgs3 => SelectedGame == GameType.MetalGearSolid3GcxOnly;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -162,6 +178,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _selectedGame = dto.SelectedGame;
                 _gameDirectories = dto.GameDirectories ?? [];
                 _recentStages = dto.RecentStages ?? [];
+                _window = dto.Window;
             }
         }
         catch (Exception ex)
@@ -182,7 +199,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 AutoLoadGeomWhenOpeningStage = _autoLoadGeomWhenOpeningStage,
                 SelectedGame = _selectedGame,
                 GameDirectories = _gameDirectories,
-                RecentStages = _recentStages.ToArray()
+                RecentStages = _recentStages.ToArray(),
+                Window = _window
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
@@ -205,5 +223,6 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public GameType SelectedGame { get; set; } = GameType.MetalGearSolid4;
         public Dictionary<GameType, string>? GameDirectories { get; set; }
         public string[]? RecentStages { get; set; }
+        public WindowPlacement? Window { get; set; }
     }
 }

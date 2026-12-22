@@ -127,7 +127,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
     {
         var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        ModelViewerWindow.Open(path, catalog);
+        ModelViewerWindow.Open(_owner, path, catalog);
     }
 
     private async Task OpenLitAsync(
