@@ -16,6 +16,8 @@ namespace HavenStudio.Editors;
 public sealed partial class MapEditorViewModel
 {
     private StageModelLights? _stageModelLights;
+    private StageLook? _stageLook;
+    private bool _showFog = true;
 
     /// <summary>The picture has a brightness that follows what the camera sees.</summary>
     public bool HasExposure => _sceneHost.Scene.StageLook != null;
@@ -35,12 +37,37 @@ public sealed partial class MapEditorViewModel
         }
     }
 
+    public bool HasFog => _stageLook?.Fog != null;
+
+    /// <summary>The fog of some stages is so thick that it hides them when the camera is far away.</summary>
+    public bool ShowFog
+    {
+        get => _showFog;
+        set
+        {
+            if (_showFog == value)
+            {
+                return;
+            }
+            _showFog = value;
+            SetStageLook(_stageLook);
+            _sceneHost.ViewportControl.RequestNextFrameRendering();
+            OnPropertyChanged();
+        }
+    }
+
     private bool UsesStageLook => _gameLightingEnabled && PrimaryLightDocument is { HasStageLights: true };
 
     private void SetStageLook(StageLook? look)
     {
         var hadExposure = HasExposure;
-        _sceneHost.Scene.StageLook = look;
+        var hadFog = HasFog;
+        _stageLook = look;
+        _sceneHost.Scene.StageLook = _showFog || look == null ? look : look with { Fog = null };
+        if (hadFog != HasFog)
+        {
+            OnPropertyChanged(nameof(HasFog));
+        }
         if (hadExposure != HasExposure)
         {
             OnPropertyChanged(nameof(HasExposure));

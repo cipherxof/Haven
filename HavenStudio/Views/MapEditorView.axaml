@@ -59,6 +59,14 @@
                         <TextBlock Text="Lock exposure"/>
                     </StackPanel>
                 </ToggleButton>
+                <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.ShowFog}"
+                              IsVisible="{Binding MapEditor.HasFog}"
+                              ToolTip.Tip="Show the fog of the stage. Without it, the stage can also be seen from far away.">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <LucideIcon Kind="CloudFog"/>
+                        <TextBlock Text="Fog"/>
+                    </StackPanel>
+                </ToggleButton>
                 <ComboBox Width="290"
                           IsVisible="{Binding MapEditor.HasLooks}"
                           ToolTip.Tip="The script has several looks for this stage. The game chooses one by these conditions."
