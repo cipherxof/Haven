@@ -2,6 +2,7 @@ using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia3DControl.Core;
 using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Core.Lighting;
@@ -69,7 +70,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
             GL.UseProgram(shaderProgram);
 
             // 渲染所有模型
-            RenderModels(models, shaderProgram);
+            RenderModels(models.Where(model => !model.IsSky || IsSkyAround(model, camera)).ToList(), shaderProgram);
             
             // 渲染包围盒
             if (boundingBoxRenderer != null && boundingBoxRenderer.Visible)
@@ -154,6 +155,15 @@ namespace Avalonia3DControl.Rendering.OpenGL
         /// <summary>
         /// 渲染所有模型
         /// </summary>
+        /// <summary>From outside, or as lines, the sky would cover the stage.</summary>
+        private bool IsSkyAround(Model3D sky, Camera camera)
+        {
+            var (min, max) = sky.GetBoundingBox();
+            return (sky.RenderModeOverride ?? _currentRenderMode) == RenderMode.Fill &&
+                Vector3.ComponentMin(min, camera.Position) == min &&
+                Vector3.ComponentMax(max, camera.Position) == max;
+        }
+
         private void RenderModels(List<Model3D> models, int shaderProgram)
         {
             // Draw opaque geometry first so translucent overlays remain visible regardless

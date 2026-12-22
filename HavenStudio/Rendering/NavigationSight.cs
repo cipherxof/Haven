@@ -59,7 +59,7 @@ public sealed class SightBlockers
         var known = previous._blockers.ToDictionary(blocker => blocker.Model);
         // Glass, decals and textures with holes, such as fences, can be looked through.
         var blockers = models
-            .Where(model => model is { Visible: true, BlendEnabled: false, Alpha: >= 0.99f, AlphaTestRef: 0 })
+            .Where(model => model is { Visible: true, IsDecoration: false, BlendEnabled: false, Alpha: >= 0.99f, AlphaTestRef: 0 })
             .Select(model => known.TryGetValue(model, out var blocker) && blocker.IsCurrent
                 ? blocker
                 : new Blocker(model, model.Positions, model.Indices, model.GetModelMatrix()))

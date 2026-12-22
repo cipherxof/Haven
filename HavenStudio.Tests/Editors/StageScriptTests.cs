@@ -10,7 +10,7 @@ namespace HavenStudio.Tests.Editors;
 public sealed class StageScriptTests
 {
     [Fact]
-    public void Models_of_a_stage_come_from_lists_and_procs()
+    public void Models_of_a_stage_come_from_lists_procs_and_every_command_for_ground_water_and_sky()
     {
         var script = ScriptText.Read("""
             proc 1 {
@@ -32,6 +32,12 @@ public sealed class StageScriptTests
             main {
                 @proc1
                 @proc2 [000013] hall
+                chara [b4478d] [000014] \
+                    -model wet_floor
+                chara [81700d] [000015] \
+                    -model_id rain
+                chara [ce2d24] [000016] \
+                    -model night_sky
                 chara [7e641f] [000017] \
                     -model door \
                     -prop door_marker
@@ -40,7 +46,13 @@ public sealed class StageScriptTests
             }
             """);
 
-        Assert.Equal(Hashes("ground", "houses", "hall"), script.StageModels.Select(model => model.Hash));
+        Assert.Equal(
+            Hashes("ground", "houses", "hall", "wet_floor", "rain", "night_sky"),
+            script.StageModels.Select(model => model.Hash));
+        Assert.Equal(
+            Hashes("ground", "houses", "hall"),
+            script.StageModels.Where(model => model.IsSolid).Select(model => model.Hash));
+        Assert.Equal(Hash("night_sky"), Assert.Single(script.StageModels, model => model.IsSky).Hash);
         Assert.All(script.StageModels, model => Assert.False(model.IsConditional));
     }
 

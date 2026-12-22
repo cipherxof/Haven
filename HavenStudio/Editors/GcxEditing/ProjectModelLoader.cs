@@ -158,6 +158,7 @@ public sealed class ProjectModelLoader : IDisposable
         var total = references.StageModelHashes.Count + references.PlacedModels.Count;
         var processed = 0;
 
+        var stageModels = references.Script.StageModels.ToDictionary(model => model.Hash);
         foreach (var hash in references.StageModelHashes)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -176,11 +177,16 @@ public sealed class ProjectModelLoader : IDisposable
                 continue;
             }
 
-            batches.Add(new MdnSceneBatch(
-                asset.Document,
-                BuildModels(asset, hash),
-                asset.Textures,
-                Placement: null));
+            var models = BuildModels(asset, hash);
+            if (stageModels.TryGetValue(hash, out var stageModel))
+            {
+                foreach (var model in models)
+                {
+                    model.IsSky = stageModel.IsSky;
+                    model.IsDecoration = !stageModel.IsSolid;
+                }
+            }
+            batches.Add(new MdnSceneBatch(asset.Document, models, asset.Textures, Placement: null));
         }
 
         foreach (var placed in references.PlacedModels)

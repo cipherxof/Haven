@@ -68,6 +68,12 @@ namespace Avalonia3DControl.Core.Models
         /// <summary>The game draws the back of these faces too. Of all others it draws only the front.</summary>
         public bool HasTwoSides { get; set; }
 
+        /// <summary>The dome around a stage. It is far larger than the stage, so views and boxes leave it out.</summary>
+        public bool IsSky { get; set; }
+
+        /// <summary>Only there to be looked at, such as the sky, rain and water. Nothing stands on it.</summary>
+        public bool IsDecoration { get; set; }
+
         /// <summary>The name that the scripts of a stage have for the file of the model, or 0.</summary>
         public uint NameHash { get; set; }
 

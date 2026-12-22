@@ -24,7 +24,8 @@ public static class StageLookParser
 
     private static readonly HashSet<uint> LookCommands =
     [
-        SunCommand, FogCommand, ShadowCommand, ExposureCommand, BloomCommand, GlareCommand, ColorFilterCommand
+        SunCommand, FogCommand, ShadowCommand, ExposureCommand, BloomCommand, GlareCommand, ColorFilterCommand,
+        StageScript.SkyCommand
     ];
 
     private const uint Threshold = 0xDD2735;
@@ -46,7 +47,8 @@ public static class StageLookParser
             Exposure = Find(ExposureCommand) is { } exposure ? ReadExposure(exposure) : new StageExposure(),
             Bloom = Find(BloomCommand) is { } bloom ? ReadBloom(bloom) : new StageBloom(),
             Glare = Find(GlareCommand) is { } glare ? ReadGlare(glare) : new StageGlare(),
-            ColorFilter = Find(ColorFilterCommand) is { } filter ? ReadColorFilter(filter) : new StageColorFilter()
+            ColorFilter = Find(ColorFilterCommand) is { } filter ? ReadColorFilter(filter) : new StageColorFilter(),
+            Sky = Find(StageScript.SkyCommand) is { } sky ? ReadSky(sky) : new StageSky()
         };
 
         ScriptCommand? Find(uint name) => commands.FirstOrDefault(command => command.Names.Contains(name));
@@ -161,6 +163,12 @@ public static class StageLookParser
             Brightest = ReadColor(command, 0x9467B3, Vector3.One)
         };
     }
+
+    private static StageSky ReadSky(ScriptCommand command) => new()
+    {
+        Color = ReadColor(command, Name("adjust_color"), Vector3.One),
+        FogCover = command.ReadNumbers(Name("fog"), 1) is { } fog ? fog[0] / 1000 : null
+    };
 
     private static Vector3 ReadColor(ScriptCommand command, uint option, Vector3 otherwise) =>
         command.ReadNumbers(option, 3) is { } values ? ToVector(values) / 1000 : otherwise;

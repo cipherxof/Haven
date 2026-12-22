@@ -12,6 +12,16 @@ namespace Avalonia3DControl.Rendering
         public StageBloom Bloom { get; init; } = new();
         public StageGlare Glare { get; init; } = new();
         public StageColorFilter ColorFilter { get; init; } = new();
+        public StageSky Sky { get; init; } = new();
+    }
+
+    public sealed record StageSky
+    {
+        /// <summary>Multiplies the colors of the sky.</summary>
+        public Vector3 Color { get; init; } = Vector3.One;
+
+        /// <summary>How much of the fog the sky has, or null for what its material says.</summary>
+        public float? FogCover { get; init; }
     }
 
     public sealed record StageSun

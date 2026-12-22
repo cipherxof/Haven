@@ -178,6 +178,8 @@ namespace Avalonia3DControl.Rendering
             var planes = GetPlanes(view * projection);
             var visible = parts
                 .Where(part => IsInPicture(part.Model) && IsInside(planes, part.Min, part.Max))
+                // From outside, the sky would cover the stage.
+                .Where(part => !part.Model.IsSky || IsInside(part.Min, part.Max, camera.Position))
                 .ToArray();
             StageMaterial? material = null;
             GL.CullFace(TriangleFace.Back);
@@ -185,12 +187,12 @@ namespace Avalonia3DControl.Rendering
             GL.Disable(EnableCap.Blend);
             foreach (var part in visible.Where(part => !IsTransparent(part.Model)))
             {
-                DrawPart(part, ref material);
+                DrawPart(part, look.Sky, ref material);
             }
             GL.Enable(EnableCap.Blend);
             foreach (var part in visible.Where(part => IsTransparent(part.Model)))
             {
-                DrawPart(part, ref material);
+                DrawPart(part, look.Sky, ref material);
             }
             GL.Disable(EnableCap.PolygonOffsetFill);
             GL.Disable(EnableCap.CullFace);
@@ -256,13 +258,13 @@ namespace Avalonia3DControl.Rendering
             _surface.Set("uShadowFade", isPerspective ? new Vector2(10 / distance, -9) : Vector2.Zero);
         }
 
-        private void DrawPart(Part part, ref StageMaterial? lastMaterial)
+        private void DrawPart(Part part, StageSky sky, ref StageMaterial? lastMaterial)
         {
             var model = part.Model;
             var material = model.StageMaterial!;
             if (!ReferenceEquals(material, lastMaterial))
             {
-                SetMaterial(material);
+                SetMaterial(material, sky);
                 lastMaterial = material;
             }
             var program = _surface!;
@@ -304,7 +306,7 @@ namespace Avalonia3DControl.Rendering
             GL.DrawElements(PrimitiveType.Triangles, model.Indices.Length, DrawElementsType.UnsignedInt, 0);
         }
 
-        private void SetMaterial(StageMaterial material)
+        private void SetMaterial(StageMaterial material, StageSky sky)
         {
             var program = _surface!;
             foreach (var (slot, _) in Samplers)
@@ -325,11 +327,12 @@ namespace Avalonia3DControl.Rendering
             program.Set("uHasDetail", material[StageTextureSlot.DetailNormal] != null);
             program.Set("uHasReflection", material[StageTextureSlot.Reflection] != null);
             program.Set("uHasSecondLayer", material[StageTextureSlot.SecondLayer] != null);
-            program.Set("uColor", material.Color);
+            var isSky = material.Shader == StageShader.Sky;
+            program.Set("uColor", isSky ? material.Color * new Vector4(sky.Color, 1) : material.Color);
             program.Set("uSpecularColor", material.SpecularColor);
             program.Set("uAmbientColor", material.AmbientColor);
             program.Set("uDetail", material.Detail);
-            program.Set("uGlow", material.Glow);
+            program.Set("uGlow", isSky ? sky.FogCover ?? material.Glow : material.Glow);
         }
 
         private IReadOnlyList<StageShadowFit> DrawShadows(Camera camera, IReadOnlyList<Part> parts, StageSun sun)
@@ -400,6 +403,9 @@ namespace Avalonia3DControl.Rendering
             var max = casters.Aggregate(new Vector3(float.MinValue), (value, box) => Vector3.ComponentMax(value, box.Max));
             yield return ((min + max) * 0.5f, (max - min).Length * 0.5f);
         }
+
+        private static bool IsInside(Vector3 min, Vector3 max, Vector3 point) =>
+            point.X > min.X && point.Y > min.Y && point.Z > min.Z && point.X < max.X && point.Y < max.Y && point.Z < max.Z;
 
         private static bool IsInPicture(Model3D model) =>
             model.StageMaterial!.Shader != StageShader.Hidden && !model.StageMesh!.IsOnlyShadow;

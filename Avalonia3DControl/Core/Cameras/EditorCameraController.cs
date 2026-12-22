@@ -143,7 +143,7 @@ namespace Avalonia3DControl.Core.Cameras
 
                 foreach (var model in _scene.Models)
                 {
-                    if (model.Visible)
+                    if (model.Visible && !model.IsSky)
                     {
                         var (min, max) = model.GetBoundingBox();
                         overallMin = Vector3.ComponentMin(overallMin, min);

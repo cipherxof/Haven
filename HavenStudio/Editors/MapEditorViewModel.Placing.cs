@@ -56,6 +56,7 @@ public sealed partial class MapEditorViewModel
             return camera.Target;
         }
         var surfaces = _sceneHost.GetLayerModels(SceneLayer.VisualModels)
+            .Where(model => !model.IsDecoration)
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Collision))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Grid));
         if (SelectionRaycaster.TryPickPoint(point, control, surfaces, out var hit) &&

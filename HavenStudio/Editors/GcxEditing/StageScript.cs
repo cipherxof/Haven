@@ -10,22 +10,27 @@ namespace HavenStudio.Editors.GcxEditing;
 
 /// <summary>A model that is built in the coordinates of the stage, so its command names no place.</summary>
 /// <param name="Script">The script with the command that loads the model.</param>
+/// <param name="IsSolid">False for water, rain, light and the sky.</param>
 /// <param name="Ways">The conditions of every command that loads it. A way without conditions always loads it.</param>
 public sealed record StageModelReference(
     uint Hash,
     string Script,
+    bool IsSky,
+    bool IsSolid,
     IReadOnlyList<IReadOnlyList<ScriptBranch>> Ways)
 {
     public bool IsConditional => Ways.All(way => way.Count > 0);
 }
 
-/// <summary>One of the looks that a stage can have: its sun, fog, exposure and color filter.</summary>
+/// <summary>One of the looks that a stage can have: its sun, fog, exposure, color filter and sky.</summary>
 /// <param name="Commands">Everything that sets the look up. The first command of a kind counts.</param>
 public sealed record StageLookOption(string Name, IReadOnlyList<ScriptCommand> Commands);
 
 /// <summary>What the script of a stage loads and sets up, with the conditions for it.</summary>
 public sealed class StageScript
 {
+    public const uint SkyCommand = 0xCE2D24;
+    private const uint SolidCommand = 0x7E641F;
     private const int MostDecisions = 6;
     private const int NoChoice = -1;
 
@@ -37,7 +42,15 @@ public sealed class StageScript
     /// </summary>
     private static readonly Dictionary<uint, uint> StageModelCommands = new()
     {
-        [0x7E641F] = ModelOption // NewPutStageModelSet
+        [SolidCommand] = ModelOption, // NewPutStageModelSet
+        [SkyCommand] = ModelOption,
+        [0xB4478D] = ModelOption, // water that runs over floors and walls
+        [0x303BCB] = ModelOption, // splashes of rain
+        [0x4A6C41] = ModelOption, // rivers
+        [0x4D885B] = ModelOption, // water to walk in
+        [0xA25B4A] = ModelOption, // mirrored water
+        [0xD1715E] = ModelOption, // waterfalls
+        [0x81700D] = GclNames.Hash("model_id") // beams of light and rain
     };
 
     private static readonly uint[] PlaceOptions =
@@ -86,7 +99,12 @@ public sealed class StageScript
             }
         }
         return found
-            .Select(pair => new StageModelReference(pair.Key, pair.Value.First.Script, pair.Value.Ways))
+            .Select(pair => new StageModelReference(
+                pair.Key,
+                pair.Value.First.Script,
+                pair.Value.First.Kind == SkyCommand,
+                pair.Value.First.Kind == SolidCommand,
+                pair.Value.Ways))
             .ToArray();
     }
 
