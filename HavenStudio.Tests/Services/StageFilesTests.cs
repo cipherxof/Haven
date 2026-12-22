@@ -60,6 +60,42 @@ public sealed class StageFilesTests
     }
 
     [Fact]
+    public void Files_that_cannot_be_read_do_not_hide_the_key()
+    {
+        using var temp = new TempDirectory();
+        var stage = Directory.CreateDirectory(temp.GetPath("o/stage/n004a")).FullName;
+        var geometry = Path.Combine(stage, "n004a.geom");
+        var crypto = new CryptoService();
+        File.WriteAllBytes(geometry, crypto.Encrypt(Bytes(90), Key));
+        var locked = Enumerable.Range(1, 3)
+            .Select(size => new FileStream(Path.Combine(stage, $"{size}.lock"), FileMode.Create, FileAccess.Write, FileShare.None))
+            .ToList();
+        try
+        {
+            foreach (var file in locked)
+            {
+                file.Write(Bytes(locked.IndexOf(file) + 1));
+                file.Flush();
+            }
+
+            using (var stream = new StageFiles().OpenRead(geometry))
+            {
+                Assert.Equal(90, stream.Length);
+            }
+            var added = Path.Combine(stage, "new.zon");
+            Assert.Equal(Bytes(5), crypto.TryDecrypt(new StageFiles().Encode(added, Bytes(5)), Key));
+
+            // Nothing says whether the stage is encrypted now.
+            locked.Add(new FileStream(geometry, FileMode.Open, FileAccess.Read, FileShare.None));
+            Assert.Throws<IOException>(() => new StageFiles().Encode(added, Bytes(5)));
+        }
+        finally
+        {
+            locked.ForEach(file => file.Dispose());
+        }
+    }
+
+    [Fact]
     public async Task The_collision_gives_the_key_of_a_folder_that_was_renamed()
     {
         using var temp = new TempDirectory();

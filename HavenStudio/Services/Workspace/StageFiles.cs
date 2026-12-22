@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Serilog;
 
 namespace HavenStudio.Services.Workspace;
 
@@ -12,6 +13,8 @@ namespace HavenStudio.Services.Workspace;
 /// </summary>
 public sealed class StageFiles
 {
+    private static readonly ILogger Log = Serilog.Log.ForContext<StageFiles>();
+
     private const int SampleCount = 3;
     private const string StageFolderName = "stage";
     private const string GeometryExtension = ".geom";
@@ -54,13 +57,38 @@ public sealed class StageFiles
             .Where(Directory.Exists)
             .Select(folder => new DirectoryInfo(folder).GetFiles())
             .ToArray();
-        var samples = folders
-            .Select(files => files.Where(file => file.Length > 0).OrderBy(file => file.Length).Take(SampleCount).ToArray())
-            .FirstOrDefault(files => files.Length > 0)?
-            .Select(file => File.ReadAllBytes(file.FullName))
-            .ToArray() ?? [];
+        var samples = folders.Select(ReadSamples).FirstOrDefault(found => found.Count > 0) ?? [];
         return KeyCandidates(directory, folders.SelectMany(files => files)).FirstOrDefault(key =>
             samples.Any(sample => _crypto.TryDecrypt(sample, key) != null));
+    }
+
+    /// <summary>Reads the smallest files of a folder.</summary>
+    /// <exception cref="IOException">The folder has files, but none of them can be read.</exception>
+    private static List<byte[]> ReadSamples(FileInfo[] files)
+    {
+        var samples = new List<byte[]>();
+        Exception? error = null;
+        foreach (var file in files.Where(file => file.Length > 0).OrderBy(file => file.Length))
+        {
+            try
+            {
+                samples.Add(File.ReadAllBytes(file.FullName));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // A file that is opened alone can lie between files of other programs, such as sockets in /tmp.
+                Log.Debug(exception, "Skipped {Path} in the search for a key", file.FullName);
+                error = exception;
+            }
+            if (samples.Count == SampleCount)
+            {
+                break;
+            }
+        }
+        // Without a sample, an encrypted stage would look like one that is not and lose its encryption.
+        return samples.Count > 0 || error == null
+            ? samples
+            : throw new IOException($"No file in {files[0].DirectoryName} can be read: {error.Message}", error);
     }
 
     private static IEnumerable<string> KeyCandidates(string directory, IEnumerable<FileInfo> files)
