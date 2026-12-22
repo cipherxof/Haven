@@ -32,8 +32,14 @@ public partial class ScenePanelView : UserControl
         tab.IsChecked = true;
     }
 
+    /// <summary>Focuses the filter of the files when they are shown, and that of the scene list otherwise.</summary>
     public void FocusFilter()
     {
+        if (FilesTab.IsChecked == true)
+        {
+            FilesView.FocusFilter();
+            return;
+        }
         SceneTab.IsChecked = true;
         FilterBox.Focus();
         FilterBox.SelectAll();

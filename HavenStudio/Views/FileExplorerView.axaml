@@ -3,12 +3,24 @@
         xmlns:local="clr-namespace:HavenStudio"
         x:Class="HavenStudio.Views.FileExplorerView"
         x:DataType="local:MainWindowViewModel">
-        <Panel>
-                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+        <Grid RowDefinitions="Auto,*">
+                <TextBox x:Name="FilterBox"
+                         Margin="12,0,12,9"
+                         Watermark="Filter by name or type"
+                         Text="{Binding FileFilter}"
+                         KeyDown="OnFilterKeyDown"/>
+                <ScrollViewer Grid.Row="1"
+                              HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Auto">
-                    <TreeView ItemsSource="{Binding RootItems}"
+                    <TreeView x:Name="FileTree"
+                              ItemsSource="{Binding RootItems}"
                               Margin="7,0,7,9"
                               DoubleTapped="OnFileTreeDoubleTapped">
+                        <TreeView.Styles>
+                            <Style Selector="TreeViewItem" x:DataType="local:FileNode">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                            </Style>
+                        </TreeView.Styles>
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate DataType="local:FileNode"
                                               ItemsSource="{Binding Children}">
@@ -88,10 +100,17 @@
                         </TreeView.ItemTemplate>
                     </TreeView>
                 </ScrollViewer>
-                <TextBlock Classes="muted"
+                <TextBlock Grid.Row="1"
+                           Classes="muted"
                            Margin="19,9"
                            TextWrapping="Wrap"
-                           IsVisible="{Binding !RootItems.Count}"
+                           IsVisible="{Binding !HasStage}"
                            Text="Open a stage folder to see its files."/>
-        </Panel>
+                <TextBlock Grid.Row="1"
+                           Classes="muted"
+                           Margin="19,9"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding HasNoFileMatches}"
+                           Text="No file matches the filter."/>
+        </Grid>
 </UserControl>

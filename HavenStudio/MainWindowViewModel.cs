@@ -30,6 +30,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public SceneHost SceneHost { get; } = new();
     public Avalonia3DControl.OpenGL3DControl ViewportControl => SceneHost.ViewportControl;
+    /// <summary>The files of the stage that pass <see cref="FileFilter"/>.</summary>
     public ObservableCollection<FileNode> RootItems { get; } = new();
     public GcxEditorViewModel GcxEditor { get; }
     public CollisionEditorViewModel CollisionEditor { get; }
@@ -43,6 +44,24 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public GameLibrary Library { get; }
     public PrefabTrayViewModel Prefabs { get; }
     public GameBrowserViewModel GameBrowser { get; }
+    public string FileFilter
+    {
+        get => _fileFilter;
+        set
+        {
+            value ??= string.Empty;
+            if (_fileFilter == value)
+            {
+                return;
+            }
+            _fileFilter = value;
+            OnPropertyChanged();
+            ShowFiles();
+        }
+    }
+
+    public bool HasNoFileMatches => _fileNodes.Count > 0 && RootItems.Count == 0;
+
     public IWorkspaceCatalog? Workspace => _workspaceSession.Catalog;
     public WorkspaceSnapshot? WorkspaceSnapshot => Workspace?.Snapshot ?? _workspaceSession.Snapshot;
 
@@ -59,6 +78,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private IReadOnlyList<string> _unsavedDocuments = [];
     private string _rootFolderName = string.Empty;
     private string? _rootFolderPath;
+    private string _fileFilter = string.Empty;
+    private IReadOnlyList<FileNode> _fileNodes = [];
     private readonly WorkspaceSession _workspaceSession = new();
     private long _workspaceLoadGeneration;
     private bool _isWorkspaceScanning;
@@ -389,13 +410,19 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        var children = BuildNodes(snapshot);
-        RootItems.Clear();
-        foreach (var child in children)
-        {
-            RootItems.Add(child);
-        }
+        _fileNodes = BuildNodes(snapshot);
+        ShowFiles();
         OnPropertyChanged(nameof(WorkspaceSnapshot));
+    }
+
+    private void ShowFiles()
+    {
+        RootItems.Clear();
+        foreach (var node in FileNode.Filter(_fileNodes, _fileFilter))
+        {
+            RootItems.Add(node);
+        }
+        OnPropertyChanged(nameof(HasNoFileMatches));
     }
 
     public async Task LoadFromFolderAsync(string folderPath)
@@ -457,13 +484,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
 
         var snapshot = _workspaceSession.Snapshot!;
-        var children = BuildNodes(snapshot);
-
-        RootItems.Clear();
-        foreach (var child in children)
-        {
-            RootItems.Add(child);
-        }
+        _fileNodes = BuildNodes(snapshot);
+        ShowFiles();
 
         _rootFolderName = rootDirectory.Name;
         _rootFolderPath = folderPath;

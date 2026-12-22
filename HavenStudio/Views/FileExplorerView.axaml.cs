@@ -25,6 +25,26 @@ public partial class FileExplorerView : UserControl
         _operations = null;
     }
 
+    public void FocusFilter()
+    {
+        FilterBox.Focus();
+        FilterBox.SelectAll();
+    }
+
+    private void OnFilterKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && !string.IsNullOrEmpty(FilterBox.Text))
+        {
+            FilterBox.Text = string.Empty;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down)
+        {
+            FileTree.Focus();
+            e.Handled = true;
+        }
+    }
+
     public void CloseContextMenu()
     {
         _openContextMenu?.Close();

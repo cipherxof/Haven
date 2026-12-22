@@ -1,5 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using Avalonia.Media;
 using HavenStudio.Services.Workspace;
 
@@ -37,6 +40,38 @@ public sealed class FileNode
         IconStrokeThickness = GetIconStrokeThickness(isDirectory, Extension);
     }
 
+    /// <summary>
+    /// The nodes whose path has every word of the filter. A folder or archive that only holds matches is opened.
+    /// </summary>
+    public static IEnumerable<FileNode> Filter(IEnumerable<FileNode> nodes, string filter)
+    {
+        var words = filter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length == 0 ? nodes : Match(nodes, string.Empty);
+
+        IEnumerable<FileNode> Match(IEnumerable<FileNode> level, string folder)
+        {
+            foreach (var node in level)
+            {
+                var path = $"{folder}{node.Name}";
+                if (words.All(word => path.Contains(word, StringComparison.OrdinalIgnoreCase)))
+                {
+                    yield return node;
+                    continue;
+                }
+                var children = Match(node.Children, $"{path}/").ToArray();
+                if (children.Length > 0)
+                {
+                    yield return new FileNode(
+                        node.Name, node.WorkspacePath, new ObservableCollection<FileNode>(children), node.IsDirectory)
+                    {
+                        IsExpanded = true
+                    };
+                }
+            }
+        }
+    }
+
+    public bool IsExpanded { get; set; }
     public string Name { get; }
     public WorkspacePath WorkspacePath { get; }
     public string FullPath { get; }
