@@ -9,6 +9,11 @@
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding IsScriptingSelected}" Text="{Binding GcxEditor.Text.StatusText}"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="21">
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Agents.IsConnected}"
+                        Background="Transparent" ToolTip.Tip="An AI agent works in this window. You can turn that off in the preferences.">
+                <LucideIcon Kind="Bot" Size="15" VerticalAlignment="Center"/>
+                <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Agents.Text}"/>
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding GcxEditor.IsBusy}">
                 <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding GcxEditor.ProgressText}"/>
                 <ProgressBar Width="139" MinWidth="0" Height="5" VerticalAlignment="Center" Minimum="0" Maximum="1"

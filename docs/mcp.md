@@ -1,8 +1,8 @@
 # Working on maps with agents
 
 `HavenStudio.Mcp` is a server for the [Model Context Protocol](https://modelcontextprotocol.io). It lets an agent such as
-Claude Code open a stage, look around in it, change it and save it. It runs the editors of Haven without a window, so
-edits are checked, undone and saved exactly as in Haven.
+Claude Code open a stage, look around in it, change it and save it. The agent uses the editors of Haven, so its edits are
+checked, undone and saved exactly as yours.
 
 ## Setting it up
 
@@ -14,8 +14,24 @@ claude mcp add haven -- dotnet ~/haven-mcp/HavenStudio.Mcp.dll
 Other clients need the same command, `dotnet` with the full path of `HavenStudio.Mcp.dll`. They start the server
 themselves and talk to it over its standard streams.
 
-The server reads the game and the game folder from Haven's preferences, and never changes them. Without a game folder it
-can still open stages, but it does not know the shared models and those of other stages.
+The server and Haven should be built from the same version. Publish the server again after an update.
+
+## In the open window, or in the background
+
+**When Haven is open, the agent works in its window**, on the stage that you have open. You see every edit at once, it is
+a step in your undo history, and it is saved with **Save map** or by the agent. The status bar shows which agent is
+connected. While it edits, the window does not take clicks and keys, so that your edits and its edits cannot get mixed up.
+With several windows, it takes the one that was used last.
+
+An agent cannot throw away your unsaved changes: opening another stage in the window is refused until they are saved.
+
+**File → Preferences → Let agents work in this window** turns this off. Only programs of your own user account can
+connect.
+
+**Without a window, the agent works in the background**, on its own copy of the editors. Nobody sees its edits until it
+saves them, and what is not saved is lost when the server stops. The server reads the game and the game folder from
+Haven's preferences then, and never changes them. An agent can also choose this while Haven is open, with
+`open_stage where="background"`.
 
 ## What an agent can do
 
@@ -42,13 +58,12 @@ There are no pictures of the scene. An agent has to compare numbers, or ask you 
 
 ## What to know
 
-- **Nothing is written before `save_stage`.** Edits that are not saved are lost when the server stops.
+- **Nothing is written before `save_stage`** or **Save map**.
 - Haven keeps the originals of stages inside the game folder before their first change. **Restore original files…** in
   Haven or `restore_files` brings them back. Work on a copy of any other stage. The copy needs a folder with the same
   name, because the key of encrypted stages is made of it.
-- `save_stage` refuses to overwrite a file that another program changed since the stage was opened. **Haven itself
-  only checks that for files that are changed in memory.** When a stage is open in both, open it again in Haven after the
-  agent saved it.
+- `save_stage` refuses to overwrite a file that another program changed since the stage was opened. **Save map** checks
+  that only for textures, models and other files that an agent replaced as a whole.
 - A script edit clears the undo history and gives all objects new ids. So does replacing the open script, GEOM, lights or
   navigation as a whole.
 - `generate_navigation` gives nodes only to the largest connected area with even floors. On rough ground these can be
@@ -56,8 +71,12 @@ There are no pictures of the scene. An agent has to compare numbers, or ask you 
 
 ## How it is built
 
-- `HavenStudio.Mcp` is the program that agents start. `EditorThread` runs the editors there on one thread.
-- The tools are in `HavenStudio/Mcp`. The classes in `Tools` throw a `ToolException` with a text for the agent when
-  something is not possible. `OpenStage.EditAsync` makes one undo step of an edit, or takes it back when it fails halfway.
-- `MapSession` holds the game and the open stage, and `EditorQueue` lets requests take turns.
+- The tools are in `HavenStudio/Mcp`, because the window uses them as well. The classes in `Tools` throw a
+  `ToolException` with a text for the agent when something is not possible. `OpenStage.EditAsync` makes one undo step of
+  an edit, or takes it back when it fails halfway.
+- `MapSession` holds the game and the open stage of one agent. `EditorQueue` lets the calls of all agents take turns.
+- `WindowHost` serves the tools in the window, over a pipe. `WindowRegistration` leaves a file for each window in the
+  `windows` folder next to Haven's preferences, where servers find it.
+- `HavenStudio.Mcp` is the program that agents start. `WindowRouter` passes a call on to a window or runs it there.
+  `EditorThread` runs the editors when there is no window.
 - The standard output of the server belongs to the protocol. Everything else goes to the standard error output.

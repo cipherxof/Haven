@@ -200,6 +200,11 @@ public partial class MainWindow
     /// <summary>Handles Ctrl shortcuts before the viewport, which reads bare letters as camera movement.</summary>
     private async void OnShortcut(object? sender, KeyEventArgs e)
     {
+        if (_viewModel.Agents.IsEditing)
+        {
+            e.Handled = true;
+            return;
+        }
         // Some window managers leave the keyboard with the main window while a dialog waits for an answer.
         if (OwnedWindows.LastOrDefault(window => window is { IsVisible: true, IsDialog: true }) is { } dialog)
         {

@@ -36,6 +36,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private WindowPlacement? _window;
     private double? _prefabTrayHeight;
     private bool _isInspectorMinimized;
+    private bool _letAgentsUseWindow = true;
 
     private SettingsStore()
     {
@@ -181,6 +182,21 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Whether AI agents can work in the window of Haven.</summary>
+    public bool LetAgentsUseWindow
+    {
+        get => _letAgentsUseWindow;
+        set
+        {
+            if (_letAgentsUseWindow != value)
+            {
+                _letAgentsUseWindow = value;
+                OnPropertyChanged();
+                Save();
+            }
+        }
+    }
+
     public bool IsMgs3 => SelectedGame == GameType.MetalGearSolid3GcxOnly;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -213,6 +229,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _window = dto.Window;
                 _prefabTrayHeight = dto.PrefabTrayHeight;
                 _isInspectorMinimized = dto.IsInspectorMinimized;
+                _letAgentsUseWindow = dto.LetAgentsUseWindow;
             }
         }
         catch (Exception ex)
@@ -240,7 +257,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 RecentStages = _recentStages.ToArray(),
                 Window = _window,
                 PrefabTrayHeight = _prefabTrayHeight,
-                IsInspectorMinimized = _isInspectorMinimized
+                IsInspectorMinimized = _isInspectorMinimized,
+                LetAgentsUseWindow = _letAgentsUseWindow
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
@@ -266,5 +284,6 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public WindowPlacement? Window { get; set; }
         public double? PrefabTrayHeight { get; set; }
         public bool IsInspectorMinimized { get; set; }
+        public bool LetAgentsUseWindow { get; set; } = true;
     }
 }

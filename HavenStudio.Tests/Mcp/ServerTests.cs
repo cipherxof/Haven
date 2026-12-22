@@ -34,6 +34,7 @@ public sealed class ServerTests
 
         Assert.Contains("open_stage first", await FailAsync(client, "list_objects"));
         Assert.Contains("n002a could not be opened", await FailAsync(client, "open_stage", ("folder", damaged)));
+        Assert.Contains("folder", await FailAsync(client, "open_stage"));
 
         var game = EndianBinaryReader.DefaultEndianness == Endianness.Big ? "mgs4" : "arcade";
         var stage = await CallAsync(client, "open_stage", ("folder", folder), ("game", game));

@@ -188,6 +188,7 @@ public partial class MainWindow : Window
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        StartAgentAccess();
         _ = _viewModel.LoadGameAsync();
         // A stage folder given on the command line, as a file manager does.
         if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Args is [var folder, ..] &&
@@ -617,6 +618,7 @@ public partial class MainWindow : Window
 
         _isClosed = true;
         _lifetimeCancellation.Cancel();
+        StopAgentAccess();
         Closing -= OnWindowClosing;
         Closed -= OnWindowClosed;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;

@@ -17,6 +17,11 @@ public sealed partial class MapEditorViewModel
     /// <summary>Raised when files of the stage were changed, added or deleted here.</summary>
     public event Action? FilesChanged;
 
+    /// <summary>
+    /// Whether the user is dragging something in the viewport. An edit from elsewhere would cancel that.
+    /// </summary>
+    public bool IsManipulating => _history.IsCoalescing || _manipulationController.IsPointerPressed;
+
     /// <summary>Changes files as one undoable edit. They are written when the map is saved.</summary>
     public async Task EditFilesAsync(
         string description, IReadOnlyList<WorkspaceChange> changes, CancellationToken cancellationToken = default)

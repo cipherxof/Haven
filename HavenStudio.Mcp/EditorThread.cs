@@ -4,7 +4,7 @@ using Avalonia.Threading;
 
 namespace HavenStudio.Mcp;
 
-/// <summary>The thread that the editors of Haven run on. There is no window.</summary>
+/// <summary>The thread that the editors of Haven run on when there is no window.</summary>
 public sealed class EditorThread : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();

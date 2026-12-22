@@ -52,6 +52,10 @@ public sealed class ObjectTools(MapSession session)
         {
             throw new ToolException("This stage has no script, and models are placed by the script.");
         }
+        if (!SettingsStore.Current.LoadSceneFromGcx)
+        {
+            throw new ToolException(StageTools.SceneIsOff);
+        }
         var found = ModelTools.Find(session, model);
         procedure = FindProcedure(stage, procedure);
         var (mesh, warning) = await FindCollisionAsync(stage, found, collision);

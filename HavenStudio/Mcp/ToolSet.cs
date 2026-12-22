@@ -21,8 +21,9 @@ public static class ToolSet
         """
         Edits maps ("stages") of Metal Gear Solid 4, Metal Gear Online 2 and Metal Gear Arcade with the editors of Haven Studio.
 
-        Work in this order: open_stage, look around with the list_ and find_ tools, edit, save_stage. All edits stay in memory until save_stage, and are lost when the server stops.
+        Work in this order: open_stage or get_stage, look around with the list_ and find_ tools, edit, save_stage. All edits stay in memory until save_stage.
 
+        - When Haven is open on the user's screen, you work in that window, on the stage that the user has open, and the user sees every edit at once. get_stage tells you what is open and whether there are unsaved changes of the user. undo can take back edits of the user, and save_stage saves them too, so ask before you do either when the last changes are not yours. Pass where = "background" to open_stage to work on a stage without showing it. Without a window everything happens in the background, and edits that are not saved are lost when the server stops.
         - Positions are [x, y, z] with y up, in units of a millimetre: 1000 is one metre. Rotations are [x, y, z] in degrees. Scripts store positions as whole units, and in the order x z y.
         - An object is a model that the script of the stage places. A marker is a named position in the GEOM file, which scripts refer to. Moving a marker moves every object that stands on it.
         - The ids of objects and markers are valid until the stage is opened again. edit_script gives all objects new ids.
@@ -64,6 +65,7 @@ public static class ToolSet
             {
                 tools.Add(new EditorTool(
                     McpServerTool.Create(method, target, new McpServerToolCreateOptions { SerializerOptions = Json }),
+                    session,
                     queue));
             }
         }
@@ -71,7 +73,7 @@ public static class ToolSet
     }
 
     /// <summary>Runs a tool on the thread of the editors and tells the agent why something was not possible.</summary>
-    private sealed class EditorTool(McpServerTool tool, EditorQueue queue) : DelegatingMcpServerTool(tool)
+    private sealed class EditorTool(McpServerTool tool, MapSession session, EditorQueue queue) : DelegatingMcpServerTool(tool)
     {
         public override async ValueTask<CallToolResult> InvokeAsync(
             RequestContext<CallToolRequestParams> request,
@@ -79,7 +81,21 @@ public static class ToolSet
         {
             try
             {
-                return await queue.RunAsync(async () => await base.InvokeAsync(request, cancellationToken), cancellationToken);
+                return await queue.RunAsync(
+                    async () =>
+                    {
+                        session.Connect(request.Server?.ClientInfo);
+                        await session.WaitUntilLoadedAsync();
+                        try
+                        {
+                            return await base.InvokeAsync(request, cancellationToken);
+                        }
+                        finally
+                        {
+                            session.EndEdit();
+                        }
+                    },
+                    cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

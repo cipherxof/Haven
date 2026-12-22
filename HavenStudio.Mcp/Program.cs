@@ -29,6 +29,8 @@ using var library = new GameLibrary();
 using var session = new MapSession(library, () => SettingsStore.Current.GameDirectory);
 MessageDialog.IsHidden = true;
 
+await using var router = new WindowRouter();
 var options = ToolSet.CreateOptions(session, new EditorQueue());
+options.ToolCollection = router.Route(options.ToolCollection!);
 await using var server = McpServer.Create(new StdioServerTransport(options), options);
 await server.RunAsync();

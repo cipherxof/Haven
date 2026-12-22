@@ -30,6 +30,11 @@
         <CheckBox Content="Load scene from GCX" IsChecked="{Binding Settings.LoadSceneFromGcx}"/>
         <CheckBox Content="Auto-load geom when opening stage" IsChecked="{Binding Settings.AutoLoadGeomWhenOpeningStage}"/>
 
+        <TextBlock Classes="heading" Text="AI agents" Margin="0,16,0,0"/>
+        <CheckBox Content="Let agents work in this window" IsChecked="{Binding Settings.LetAgentsUseWindow}"/>
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="Agents that you set up with the Haven MCP server see and edit the open stage here. Only programs on this computer that run as you can connect."/>
+
         <TextBlock Classes="heading" Text="Script language" Margin="0,16,0,0"/>
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
             <StackPanel Spacing="3" VerticalAlignment="Center">

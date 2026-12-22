@@ -28,6 +28,9 @@ public sealed class OpenStage : IDisposable
     public IWorkspaceCatalog Files { get; }
     public string Name => Path.GetFileName(Files.RootPath);
 
+    /// <summary>False when the user of the window opened another stage since.</summary>
+    public bool IsOpen => ReferenceEquals(Editors.Workspace, Files);
+
     public SceneHost Scene => Editors.SceneHost;
     public GcxEditorViewModel Script => Editors.GcxEditor;
     public CollisionEditorViewModel Collision => Editors.CollisionEditor;
@@ -91,12 +94,23 @@ public sealed class OpenStage : IDisposable
     /// <summary>Runs an edit as one undo step. An edit that fails halfway is taken back.</summary>
     public async Task EditAsync(string description, Func<Task> edit)
     {
+        // The agent asked for this while the other stage was open.
+        if (!IsOpen)
+        {
+            throw new ToolException($"The user opened another stage instead of {Name}. Nothing was changed.");
+        }
         Map.DismissNotice();
         try
         {
             using var group = Map.GroupEdits(description);
             await edit();
             group.Complete();
+        }
+        catch
+        {
+            // It would tell the user of the window about something that was taken back.
+            Map.DismissNotice();
+            throw;
         }
         finally
         {
@@ -122,6 +136,10 @@ public sealed class OpenStage : IDisposable
     public async Task<bool> ChangeFilesAsync(
         string description, IReadOnlyList<WorkspaceChange> changes, bool discardEdits = false)
     {
+        if (!IsOpen)
+        {
+            throw new ToolException($"The user opened another stage instead of {Name}. Nothing was changed.");
+        }
         var hasScript = IsChanged(ScriptPath) || (ScriptPath == null && IsAdded(".gcx"));
         var hasGeometry = IsChanged(GeometryPath) || (GeometryPath == null && IsAdded(".geom"));
         var hasLights = Map.LightDocuments.Any(light => IsChanged(light.Path)) || IsAdded(".lt2", ".lt3");

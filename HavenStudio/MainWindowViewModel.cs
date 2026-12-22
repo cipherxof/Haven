@@ -13,6 +13,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using HavenStudio.Editors;
+using HavenStudio.Mcp;
 using HavenStudio.Rendering;
 using HavenStudio.Services;
 using HavenStudio.Services.Game;
@@ -36,6 +37,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public MinimapViewModel Minimap { get; } = new();
     public SceneTreeViewModel SceneTree { get; }
     public CommandPaletteViewModel Palette { get; }
+    /// <summary>The AI agents that work in this window.</summary>
+    public AgentStatus Agents { get; } = new();
+
     public GameLibrary Library { get; }
     public PrefabTrayViewModel Prefabs { get; }
     public GameBrowserViewModel GameBrowser { get; }
@@ -58,6 +62,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private readonly WorkspaceSession _workspaceSession = new();
     private long _workspaceLoadGeneration;
     private bool _isWorkspaceScanning;
+    private int _runningLoads;
     private WorkspaceScanProgress? _workspaceScanProgress;
     private DispatcherTimer? _statusTimer;
     private readonly bool _ownsLibrary;
@@ -180,6 +185,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public string StageName => string.IsNullOrEmpty(_rootFolderName) ? "Open a stage" : _rootFolderName;
     public string? RootFolderPath => _rootFolderPath;
     public bool IsWorkspaceScanning => _isWorkspaceScanning;
+    /// <summary>A stage is being opened, and its files are not all there yet.</summary>
+    public bool IsLoadingStage => _runningLoads > 0;
     public WorkspaceScanProgress? WorkspaceScanProgress => _workspaceScanProgress;
     /// <param name="library">A game that others use, too. The default is one of its own.</param>
     public MainWindowViewModel(GameLibrary? library = null)
@@ -392,6 +399,19 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public async Task LoadFromFolderAsync(string folderPath)
+    {
+        _runningLoads++;
+        try
+        {
+            await LoadStageAsync(folderPath);
+        }
+        finally
+        {
+            _runningLoads--;
+        }
+    }
+
+    private async Task LoadStageAsync(string folderPath)
     {
         MapEditor.BeginNavigationWorkspaceChange();
         folderPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
