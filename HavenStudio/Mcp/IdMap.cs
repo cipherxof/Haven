@@ -10,11 +10,13 @@ public sealed class StageIds
 {
     public IdMap<PlacedModelReference> Objects { get; } = new();
     public IdMap<GeoEffect> Markers { get; } = new();
+    public IdMap<GeoBlock> Blocks { get; } = new();
 
     public void Clear()
     {
         Objects.Clear();
         Markers.Clear();
+        Blocks.Clear();
     }
 }
 

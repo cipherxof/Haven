@@ -362,6 +362,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     /// <summary>False for blocks that hold only records without vertices, which are not drawn.</summary>
     public bool HasBlockMesh(CollisionBlockViewModel block) => _sceneController.HasBlockModel(block);
 
+    public Avalonia3DControl.Core.Models.Model3D? FindBlockModel(CollisionBlockViewModel block) => _sceneController.FindBlockModel(block);
+
     public void FocusOnBlock(CollisionBlockViewModel block) => _sceneController.FocusOnBlock(block);
 
     public void FocusOnPrim(CollisionPrimViewModel prim)

@@ -11,12 +11,19 @@ internal static class GeomFixtures
     private const int RadixOffset = 0xC0;
     private const int GroupBlockOffset = 0xD0;
     private const int GroupDataOffset = 0xF0;
+    private const int PartSize = 0x30;
+    private const int FieldSize = 0x40;
 
     /// <summary>
     /// A GEOM with collision meshes of two blocks each. Its static collision uses the last mesh, and a further block
     /// is found through the table behind the list of meshes.
     /// </summary>
-    public static byte[] Build(Endianness endianness, params uint[] meshes)
+    public static byte[] Build(Endianness endianness, params uint[] meshes) => Build(endianness, hasField: false, meshes);
+
+    /// <summary>The same with two parts in every block of a mesh, which are the children of a field.</summary>
+    public static byte[] BuildWithFields(Endianness endianness, params uint[] meshes) => Build(endianness, hasField: true, meshes);
+
+    private static byte[] Build(Endianness endianness, bool hasField, uint[] meshes)
     {
         using var stream = new MemoryStream();
         using var writer = new EndianBinaryWriter(stream, endianness, leaveOpen: true);
@@ -44,11 +51,11 @@ internal static class GeomFixtures
             for (var block = 0; block < 2; block++)
             {
                 var data = end;
-                end = WriteBlockData(writer, data, seed: index * 10 + block);
+                end = WriteBlockData(writer, data, seed: index * 10 + block, hasField);
                 stream.Position = offsets[index] + block * 0x20;
                 var isLast = block == 1;
                 var flag = !isLast ? 0x10 : index == meshes.Length - 1 ? 0x13 : 0x11;
-                WriteBlock(writer, (byte)flag, (ushort)(end - data), data, data + 0x30, material);
+                WriteBlock(writer, (byte)flag, (ushort)(end - data), data, data + (hasField ? FieldSize + 2 * PartSize : PartSize), material, (byte)(hasField ? 3 : 1));
             }
             stream.Position = material;
             writer.Write(new byte[] { 0, 2, 2, 2 });
@@ -136,36 +143,47 @@ internal static class GeomFixtures
         }.WriteTo(writer);
     }
 
-    /// <summary>One polygon and its corners. Returns the offset behind them.</summary>
-    private static int WriteBlockData(EndianBinaryWriter writer, int offset, int seed)
+    /// <summary>One polygon and its corners, or a field with two. Returns the offset behind them.</summary>
+    private static int WriteBlockData(EndianBinaryWriter writer, int offset, int seed, bool hasField = false)
     {
         writer.BaseStream.Position = offset;
-        WriteFaceHeader(writer, type: 2);
-        writer.Write(new byte[] { 0, 1, 2, 3, 0, 0, 0, 0 });
-        writer.Write(new byte[8]);
+        if (hasField)
+        {
+            WriteFaceHeader(writer, type: 4, child: FieldSize / 0x10);
+            writer.Write(new byte[0x20]);
+            WritePolygon(next: PartSize / 0x10);
+        }
+        WritePolygon(next: 0);
         new GeoVertexHeader(
         [
             new Vector4(seed, 0, 0, 1), Vector4.UnitY, Vector4.Zero, new Vector4(100, 0, 0, 0),
             new Vector4(100, 0, 100, 0), new Vector4(0, 0, 100, 0)
         ]).WriteTo(writer);
         return (int)writer.BaseStream.Position;
+
+        void WritePolygon(int next)
+        {
+            WriteFaceHeader(writer, type: 2, next);
+            writer.Write(new byte[] { 0, 1, 2, 3, 0, 0, 0, 0 });
+            writer.Write(new byte[8]);
+        }
     }
 
-    private static void WriteFaceHeader(EndianBinaryWriter writer, uint type)
+    private static void WriteFaceHeader(EndianBinaryWriter writer, uint type, int next = 0, int child = 0)
     {
         writer.Write(1u << 24 | type);
+        writer.Write(next);
         writer.Write(0);
-        writer.Write(0);
-        writer.Write(0);
+        writer.Write(child);
         writer.Write(0x10203040u);
         writer.Write(0);
         writer.Write(GeoCollisionAttributes.Bullet);
     }
 
-    private static void WriteBlock(EndianBinaryWriter writer, byte flag, ushort size, int faces, int vertices, int material) =>
+    private static void WriteBlock(EndianBinaryWriter writer, byte flag, ushort size, int faces, int vertices, int material, byte count = 1) =>
         new GeoBlock
         {
-            Flag = flag, GeomCount = 1, Size = size, Free = ushort.MaxValue, FaceOffset = faces,
+            Flag = flag, GeomCount = count, Size = size, Free = ushort.MaxValue, FaceOffset = faces,
             VertexOffset = vertices, MaterialOffset = material, Attribute = GeoCollisionAttributes.Bullet
         }.WriteTo(writer);
 

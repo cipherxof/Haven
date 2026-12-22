@@ -167,7 +167,7 @@ public sealed class ObjectTools(MapSession session)
         var surfaces = SelectionRaycaster.FindSurfaces(new Vector3(x, top, z), -Vector3.UnitY, models)
             .Select(hit => Describe(stage, hit, top - hit.Distance))
             // Two triangles share every edge.
-            .DistinctBy(surface => (surface.Kind, surface.Name, surface.Object, surface.Y))
+            .DistinctBy(surface => (surface.Kind, surface.Name, surface.Object, surface.Block, surface.Y))
             .ToArray();
         return new SurfaceList(surfaces);
     }
@@ -232,17 +232,14 @@ public sealed class ObjectTools(MapSession session)
                 "collision",
                 null,
                 null,
-                DescribeAttributes(attributes));
+                collision.Block is { } block ? stage.Ids.Blocks.GetId(block.Block) : null,
+                collision.Prim?.Index,
+                CollisionTools.DescribeAttributes(attributes));
         }
         return stage.Scene.TryGetPlacement(hit.Model, out var placement)
-            ? new Surface(y, "object", stage.FindEntity(placement)?.ModelName, stage.Objects.GetId(placement), null)
-            : new Surface(y, "model", hit.Model.Name, null, null);
+            ? new Surface(y, "object", stage.FindEntity(placement)?.ModelName, stage.Objects.GetId(placement), null, null, null)
+            : new Surface(y, "model", hit.Model.Name, null, null, null, null);
     }
-
-    private static IReadOnlyList<string> DescribeAttributes(ulong attributes) => GeoCollisionAttributes.Definitions
-        .Where(definition => (attributes & definition.Flag) != 0)
-        .Select(definition => definition.DisplayName)
-        .ToArray();
 
     private static PlacedModelReference FindObject(OpenStage stage, int id) =>
         stage.Objects.TryGet(id, out var placement) &&
@@ -369,7 +366,9 @@ public sealed record ObjectResult(ObjectInfo Object, string? Notice);
 public sealed record DeleteResult(IReadOnlyList<int> Deleted, string? Notice);
 
 /// <param name="Kind">"collision", "object" or "model", which is a part of the stage itself.</param>
+/// <param name="Block">The block of the collision, for edit_collision.</param>
+/// <param name="Part">The part of the block.</param>
 public sealed record Surface(
-    float Y, string Kind, string? Name, int? Object, IReadOnlyList<string>? Attributes);
+    float Y, string Kind, string? Name, int? Object, int? Block, int? Part, IReadOnlyList<string>? Attributes);
 
 public sealed record SurfaceList(IReadOnlyList<Surface> Surfaces);
