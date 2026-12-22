@@ -152,18 +152,24 @@ namespace Avalonia3DControl.Rendering.OpenGL
             GL.UseProgram(mainShaderProgram);
         }
 
-        /// <summary>
-        /// 渲染所有模型
-        /// </summary>
-        /// <summary>From outside, or as lines, the sky would cover the stage.</summary>
+        /// <summary>As lines, the sky would cover the stage.</summary>
         private bool IsSkyAround(Model3D sky, Camera camera)
         {
             var (min, max) = sky.GetBoundingBox();
             return (sky.RenderModeOverride ?? _currentRenderMode) == RenderMode.Fill &&
-                Vector3.ComponentMin(min, camera.Position) == min &&
-                Vector3.ComponentMax(max, camera.Position) == max;
+                IsUnderSky(min, max, camera.Position);
         }
 
+        /// <summary>
+        /// From outside, the sky would cover the stage. Some skies are domes that start above the ground, so a camera
+        /// below the lowest point of the sky still sees it.
+        /// </summary>
+        internal static bool IsUnderSky(Vector3 min, Vector3 max, Vector3 camera) =>
+            camera.X > min.X && camera.X < max.X && camera.Z > min.Z && camera.Z < max.Z && camera.Y < max.Y;
+
+        /// <summary>
+        /// 渲染所有模型
+        /// </summary>
         private void RenderModels(List<Model3D> models, int shaderProgram)
         {
             // Draw opaque geometry first so translucent overlays remain visible regardless

@@ -178,8 +178,7 @@ namespace Avalonia3DControl.Rendering
             var planes = GetPlanes(view * projection);
             var visible = parts
                 .Where(part => IsInPicture(part.Model) && IsInside(planes, part.Min, part.Max))
-                // From outside, the sky would cover the stage.
-                .Where(part => !part.Model.IsSky || IsInside(part.Min, part.Max, camera.Position))
+                .Where(part => !part.Model.IsSky || OpenGL.SceneRenderer.IsUnderSky(part.Min, part.Max, camera.Position))
                 .ToArray();
             StageMaterial? material = null;
             GL.CullFace(TriangleFace.Back);
@@ -405,9 +404,6 @@ namespace Avalonia3DControl.Rendering
             var max = casters.Aggregate(new Vector3(float.MinValue), (value, box) => Vector3.ComponentMax(value, box.Max));
             yield return ((min + max) * 0.5f, (max - min).Length * 0.5f);
         }
-
-        private static bool IsInside(Vector3 min, Vector3 max, Vector3 point) =>
-            point.X > min.X && point.Y > min.Y && point.Z > min.Z && point.X < max.X && point.Y < max.Y && point.Z < max.Z;
 
         private static bool IsInPicture(Model3D model) =>
             model.StageMaterial!.Shader != StageShader.Hidden && !model.StageMesh!.IsOnlyShadow;

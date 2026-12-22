@@ -1,5 +1,6 @@
 using Avalonia3DControl.Core.Cameras;
 using Avalonia3DControl.Rendering;
+using Avalonia3DControl.Rendering.OpenGL;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Rendering;
@@ -90,6 +91,16 @@ public sealed class StagePictureTests
 
         Assert.Equal(MathF.Round(moved.X), moved.X, 2);
         Assert.Equal(MathF.Round(moved.Y), moved.Y, 2);
+    }
+
+    [Theory]
+    [InlineData(0, -50, true)]
+    [InlineData(0, 100, true)]
+    [InlineData(0, 900, false)]
+    [InlineData(1500, 100, false)]
+    public void Sky_that_starts_above_the_ground_is_there_for_a_camera_below_it(float x, float y, bool expected)
+    {
+        Assert.Equal(expected, SceneRenderer.IsUnderSky(new Vector3(-1000, 22, -1000), new Vector3(1000, 800, 1000), new Vector3(x, y, 0)));
     }
 
     [Fact]
