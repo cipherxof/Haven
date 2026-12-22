@@ -23,8 +23,15 @@ public partial class PrefabTrayView : UserControl
     private const double WheelDistance = 158;
     private static readonly Size GhostSize = new(132, 99);
 
+    /// <summary>With margin. The picture is 148 by 111.</summary>
+    public static Size CardSize { get; } = new(161, 167);
+
+    /// <summary>From here on, a second row shows more than larger pictures would.</summary>
+    private const double SeveralRowsHeight = 240;
+
     private (Point Start, PrefabCard Card)? _pressed;
     private Border? _ghost;
+    private PrefabTrayViewModel? _shown;
 
     public PrefabTrayView()
     {
@@ -34,6 +41,30 @@ public partial class PrefabTrayView : UserControl
         AddHandler(PointerMovedEvent, OnDragMoved, RoutingStrategies.Tunnel | RoutingStrategies.Direct, true);
         AddHandler(PointerReleasedEvent, OnDragReleased, RoutingStrategies.Tunnel | RoutingStrategies.Direct, true);
         PointerCaptureLost += (_, _) => EndDrag();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_shown != null)
+        {
+            _shown.PropertyChanged -= OnTrayChanged;
+        }
+        _shown = ViewModel;
+        if (_shown != null)
+        {
+            _shown.PropertyChanged += OnTrayChanged;
+        }
+    }
+
+    /// <summary>Another filter gives another list, which is read from its start.</summary>
+    private void OnTrayChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PrefabTrayViewModel.Filter) or nameof(PrefabTrayViewModel.Scope))
+        {
+            Dispatcher.UIThread.Post(
+                () => List.ScrollIntoView(Math.Max(0, List.SelectedIndex)), DispatcherPriority.Loaded);
+        }
     }
 
     private MainWindow? OwnerWindow => TopLevel.GetTopLevel(this) as MainWindow;
@@ -140,10 +171,32 @@ public partial class PrefabTrayView : UserControl
 
     private void OnMenuOpening(object? sender, CancelEventArgs e) => e.Cancel = Selected == null;
 
-    /// <summary>The wheel moves along the strip, because there is nothing above or below.</summary>
+    private bool HasSeveralRows =>
+        ScrollViewer.GetHorizontalScrollBarVisibility(List) == ScrollBarVisibility.Disabled;
+
+    /// <summary>A low strip is one row that scrolls sideways. A tall one has rows that scroll down.</summary>
+    private void OnListSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        var severalRows = e.NewSize.Height >= SeveralRowsHeight;
+        if (severalRows == HasSeveralRows)
+        {
+            return;
+        }
+        // What the user looks at stays in view.
+        var index = List.SelectedIndex >= 0 && List.ContainerFromIndex(List.SelectedIndex) != null
+            ? List.SelectedIndex
+            : (List.ItemsPanelRoot as CardPanel)?.FirstVisible ?? 0;
+        ScrollViewer.SetHorizontalScrollBarVisibility(
+            List, severalRows ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto);
+        ScrollViewer.SetVerticalScrollBarVisibility(
+            List, severalRows ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
+        Dispatcher.UIThread.Post(() => List.ScrollIntoView(index), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>The wheel moves along a single row, because there is nothing above or below.</summary>
     private void OnListWheel(object? sender, PointerWheelEventArgs e)
     {
-        if (e.Delta.X == 0 && List.FindDescendantOfType<ScrollViewer>() is { } scroll)
+        if (!HasSeveralRows && e.Delta.X == 0 && List.FindDescendantOfType<ScrollViewer>() is { } scroll)
         {
             var end = Math.Max(0, scroll.Extent.Width - scroll.Viewport.Width);
             scroll.Offset = scroll.Offset.WithX(Math.Clamp(scroll.Offset.X - e.Delta.Y * WheelDistance, 0, end));

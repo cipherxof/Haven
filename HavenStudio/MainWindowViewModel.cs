@@ -183,7 +183,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         MapEditor = new MapEditorViewModel(SceneHost, CollisionEditor, GcxEditor);
         SceneTree = new SceneTreeViewModel(MapEditor);
         Palette = new CommandPaletteViewModel(SceneTree, OpenMatch);
-        Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails());
+        Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails(() => Library.Index?.SharedStage));
         GcxEditor.PropertyChanged += OnGcxEditorChanged;
         GameBrowser = new GameBrowserViewModel(Library);
         GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);

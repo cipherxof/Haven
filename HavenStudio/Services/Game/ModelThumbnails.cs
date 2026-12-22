@@ -31,7 +31,7 @@ public sealed class ModelThumbnails : IDisposable
     /// <summary>Part of the file names. A new number replaces the stored pictures.</summary>
     private const int Version = 1;
     private const int Samples = 2;
-    private const int OpenStageLimit = 2;
+    private const int OpenStageLimit = 3;
     private const int PictureLimit = 12;
     private const int BitmapLimit = 240;
     private const int StoredLimit = 4000;
@@ -40,6 +40,7 @@ public sealed class ModelThumbnails : IDisposable
     private static readonly ILogger Log = Serilog.Log.ForContext<ModelThumbnails>();
 
     private readonly string _folder;
+    private readonly Func<GameStage?> _sharedStage;
     private readonly object _lock = new();
     private readonly List<Request> _requests = [];
     private readonly SemaphoreSlim _requested = new(0);
@@ -52,13 +53,15 @@ public sealed class ModelThumbnails : IDisposable
     private bool _isWorking;
     private bool _isPruned;
 
-    public ModelThumbnails() : this(AppPaths.Thumbnails)
+    /// <param name="sharedStage">Gives the stage with the textures that models of other stages can use as well.</param>
+    public ModelThumbnails(Func<GameStage?> sharedStage) : this(AppPaths.Thumbnails, sharedStage)
     {
     }
 
-    public ModelThumbnails(string folder)
+    public ModelThumbnails(string folder, Func<GameStage?>? sharedStage = null)
     {
         _folder = folder;
+        _sharedStage = sharedStage ?? (() => null);
     }
 
     /// <summary>Gives a picture that was shown before, without waiting.</summary>
@@ -206,26 +209,20 @@ public sealed class ModelThumbnails : IDisposable
             return _pictures[known].Picture;
         }
 
-        var endianness = EndianBinaryReader.DefaultEndianness;
-        var stage = _stages.Find(open => open.Stage == request.Source.Stage && open.Catalog.Endianness == endianness);
-        if (stage.Catalog == null)
-        {
-            var catalog = new WorkspaceCatalog(request.Source.Stage.Folder, endianness);
-            await catalog.ScanAsync(_lifetime.Token);
-            stage = (request.Source.Stage, catalog, new MdnTextureResolver());
-            lock (_lock)
-            {
-                _stages.Insert(0, stage);
-                if (_stages.Count > OpenStageLimit)
-                {
-                    _stages.RemoveAt(OpenStageLimit);
-                }
-            }
-        }
-
+        var stage = await OpenAsync(request.Source.Stage);
         using var stream = stage.Catalog.OpenRead(request.Source.Path);
         var document = MdnFile.Read(stream);
         stage.Textures.TryResolveAll(document, stage.Catalog, out var textures);
+        if (_sharedStage() is { } sharedStage && sharedStage.Folder != request.Source.Stage.Folder &&
+            document.Textures.Any(texture => !textures.ContainsKey(unchecked((uint)texture.NameHash))))
+        {
+            var shared = await OpenAsync(sharedStage);
+            shared.Textures.TryResolveAll(document, shared.Catalog, out var others);
+            foreach (var (hash, texture) in others)
+            {
+                textures.TryAdd(hash, texture);
+            }
+        }
         var picture = ModelPicture.Create(document, textures);
         _pictures.Insert(0, (request.Key, picture));
         if (_pictures.Count > PictureLimit)
@@ -233,6 +230,27 @@ public sealed class ModelThumbnails : IDisposable
             _pictures.RemoveAt(PictureLimit);
         }
         return picture;
+    }
+
+    private async Task<(IWorkspaceCatalog Catalog, MdnTextureResolver Textures)> OpenAsync(GameStage stage)
+    {
+        var endianness = EndianBinaryReader.DefaultEndianness;
+        var open = _stages.Find(open => open.Stage == stage && open.Catalog.Endianness == endianness);
+        if (open.Catalog == null)
+        {
+            var catalog = new WorkspaceCatalog(stage.Folder, endianness);
+            await catalog.ScanAsync(_lifetime.Token);
+            open = (stage, catalog, new MdnTextureResolver());
+            lock (_lock)
+            {
+                _stages.Insert(0, open);
+                if (_stages.Count > OpenStageLimit)
+                {
+                    _stages.RemoveAt(OpenStageLimit);
+                }
+            }
+        }
+        return (open.Catalog, open.Textures);
     }
 
     private Bitmap? Remember(string key, Bitmap? bitmap)
@@ -249,10 +267,10 @@ public sealed class ModelThumbnails : IDisposable
         return bitmap;
     }
 
-    private static string GetKey(GamePrefabSource source)
+    private string GetKey(GamePrefabSource source)
     {
         var changed = File.GetLastWriteTimeUtc(source.Path.PhysicalPath).Ticks;
-        var id = $"{Version}|{EndianBinaryReader.DefaultEndianness}|{source.Path}|{source.Length}|{changed}";
+        var id = $"{Version}|{EndianBinaryReader.DefaultEndianness}|{source.Path}|{source.Length}|{changed}|{_sharedStage()?.Folder}";
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32];
     }
 

@@ -55,16 +55,18 @@
                      ItemsSource="{Binding Cards}" SelectedItem="{Binding Selected}"
                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
                      ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                     SizeChanged="OnListSizeChanged"
                      DoubleTapped="OnDoubleTapped" KeyDown="OnListKeyDown">
                 <ListBox.Styles>
                     <Style Selector="ListBoxItem">
                         <Setter Property="Padding" Value="5"/>
-                        <Setter Property="Margin" Value="0,0,3,0"/>
-                        <Setter Property="VerticalContentAlignment" Value="Top"/>
+                        <Setter Property="Margin" Value="0,0,3,3"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
                     </Style>
                 </ListBox.Styles>
                 <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    <ItemsPanelTemplate><views:CardPanel CardSize="{x:Static views:PrefabTrayView.CardSize}"/></ItemsPanelTemplate>
                 </ListBox.ItemsPanel>
                 <ListBox.ContextMenu>
                     <ContextMenu Opening="OnMenuOpening">
@@ -78,7 +80,7 @@
                 </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                     <DataTemplate DataType="editors:PrefabCard">
-                        <Grid Width="148" RowDefinitions="111,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding ToolTip}" ToolTip.ShowDelay="900" ToolTip.Placement="Top">
+                        <Grid RowDefinitions="*,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding ToolTip}" ToolTip.ShowDelay="900" ToolTip.Placement="Top">
                             <Border Background="{DynamicResource InputBackgroundBrush}" CornerRadius="6"/>
                             <views:PrefabThumbnail Card="{Binding}" Margin="3"/>
                             <Border Width="20" Height="20" CornerRadius="10" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Top"

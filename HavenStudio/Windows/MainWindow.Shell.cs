@@ -17,6 +17,10 @@ public partial class MainWindow
 {
     private const double MinimumPanelWidth = 266;
     private const double MaximumPanelWidth = 534;
+    private const double DefaultPrefabTrayHeight = 232;
+    private const double MinimumPrefabTrayHeight = 160;
+    /// <summary>What the strip of models leaves of the 3D view.</summary>
+    private const double MinimumViewHeight = 260;
     private const double MacTrafficLightWidth = 78;
     private const double SearchLabelWidth = 1690;
     private const double ModeLabelWidth = 1420;
@@ -116,6 +120,21 @@ public partial class MainWindow
 
     private void OnInspectorResize(object? sender, VectorEventArgs e) =>
         InspectorPanel.Width = Math.Clamp(InspectorPanel.Width - e.Vector.X, MinimumPanelWidth, MaximumPanelWidth);
+
+    /// <summary>The strip gets the height that the user chose as long as the 3D view stays usable.</summary>
+    private void SetPrefabTrayHeight(double height) => PrefabTrayPanel.Height = Math.Clamp(
+        height,
+        MinimumPrefabTrayHeight,
+        Math.Max(MinimumPrefabTrayHeight, CenterArea.Bounds.Height - MinimumViewHeight));
+
+    private void OnPrefabTrayResize(object? sender, VectorEventArgs e) =>
+        SetPrefabTrayHeight(PrefabTrayPanel.Height - e.Vector.Y);
+
+    private void OnPrefabTrayResized(object? sender, VectorEventArgs e) =>
+        SettingsStore.Current.PrefabTrayHeight = PrefabTrayPanel.Height;
+
+    private void OnCenterAreaSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        SetPrefabTrayHeight(SettingsStore.Current.PrefabTrayHeight ?? DefaultPrefabTrayHeight);
 
     private void OnUndo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Undo();
     private void OnRedo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Redo();

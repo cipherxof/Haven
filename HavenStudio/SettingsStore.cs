@@ -34,6 +34,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private Dictionary<GameType, string> _gameDirectories = [];
     private IReadOnlyList<string> _recentStages = [];
     private WindowPlacement? _window;
+    private double? _prefabTrayHeight;
 
     private SettingsStore()
     {
@@ -149,6 +150,20 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The height of the strip of models. Null until the user changes it.</summary>
+    public double? PrefabTrayHeight
+    {
+        get => _prefabTrayHeight;
+        set
+        {
+            if (_prefabTrayHeight != value)
+            {
+                _prefabTrayHeight = value;
+                Save();
+            }
+        }
+    }
+
     public bool IsMgs3 => SelectedGame == GameType.MetalGearSolid3GcxOnly;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -179,6 +194,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _gameDirectories = dto.GameDirectories ?? [];
                 _recentStages = dto.RecentStages ?? [];
                 _window = dto.Window;
+                _prefabTrayHeight = dto.PrefabTrayHeight;
             }
         }
         catch (Exception ex)
@@ -200,7 +216,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 SelectedGame = _selectedGame,
                 GameDirectories = _gameDirectories,
                 RecentStages = _recentStages.ToArray(),
-                Window = _window
+                Window = _window,
+                PrefabTrayHeight = _prefabTrayHeight
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
@@ -224,5 +241,6 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public Dictionary<GameType, string>? GameDirectories { get; set; }
         public string[]? RecentStages { get; set; }
         public WindowPlacement? Window { get; set; }
+        public double? PrefabTrayHeight { get; set; }
     }
 }
