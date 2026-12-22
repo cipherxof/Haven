@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using HavenStudio.Extensions;
 
 namespace HavenStudio.Formats.Gcx;
@@ -116,7 +115,7 @@ public class Gcx
 
             if (def.Type == 0x80)
             {
-                def.Value = Encoding.UTF8.GetString(stringSection, offset, length);
+                def.SetData(stringSection.AsSpan(offset, length));
             }
             else
             {
@@ -138,9 +137,7 @@ public class Gcx
 
             if (def.Type == 0x80)
             {
-                if (def.Value is null) def.Value = string.Empty;
-                var bytes = Encoding.UTF8.GetBytes(def.Value);
-                w.BaseStream.Write(bytes, 0, bytes.Length);
+                w.BaseStream.Write(def.Data);
             }
             else
             {
