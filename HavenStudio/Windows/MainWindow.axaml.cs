@@ -342,6 +342,10 @@ public partial class MainWindow : Window
             _viewModel.MapEditor.CancelManipulation();
             _viewModel.MapEditor.CancelTool();
             _viewModel.MapEditor.ClearMultiSelection();
+            if (_viewModel.MapEditor.IsCollisionMode && !_viewModel.MapEditor.IsCamoView)
+            {
+                _viewModel.MapEditor.ClearSelection();
+            }
         }
     }
 

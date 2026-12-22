@@ -1269,6 +1269,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 : PickEntityAt(point, control);
         if (entity == null)
         {
+            // A click beside everything deselects collision. The camo view keeps its faces.
+            if (IsCollisionMode && !IsCamoView)
+            {
+                ClearSelection();
+            }
             return;
         }
 
