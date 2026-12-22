@@ -40,7 +40,7 @@ public sealed class StageFolders
             return new StageFolders(folder, null);
         }
         var released = ToReleased(folder);
-        var updated = released.Insert(FindStages(released), UpdatesFolder);
+        var updated = released != folder ? folder : released.Insert(FindStages(released), UpdatesFolder);
         return new StageFolders(released, Directory.Exists(updated) ? updated : null);
     }
 

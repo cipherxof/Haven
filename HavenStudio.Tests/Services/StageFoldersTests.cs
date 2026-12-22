@@ -164,6 +164,15 @@ public sealed class StageFoldersTests
     }
 
     [Fact]
+    public async Task The_folders_can_be_in_capitals()
+    {
+        using var temp = new TempDirectory();
+        var folder = WriteStage(temp, "game/O/DL/P/STAGE/n002a", ("scenerio.gcx", "script"u8.ToArray()));
+
+        Assert.Equal("script", Read(await OpenAsync(folder), "scenerio.gcx"));
+    }
+
+    [Fact]
     public async Task Opening_a_replaced_file_opens_the_one_that_the_game_uses()
     {
         using var temp = new TempDirectory();
