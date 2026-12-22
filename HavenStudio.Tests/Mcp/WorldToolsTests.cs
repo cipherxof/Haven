@@ -8,7 +8,7 @@ using static HavenStudio.Tests.TestSupport.AgentTools;
 
 namespace HavenStudio.Tests.Mcp;
 
-/// <summary>Collision and lights. Files with a byte order of their own are tried in both.</summary>
+/// <summary>Collision, lights and navigation, in the byte order of both games.</summary>
 public sealed class WorldToolsTests
 {
     private const uint Mesh = 0x222222;
@@ -58,9 +58,10 @@ public sealed class WorldToolsTests
     [Theory]
     [InlineData("mgs4", Endianness.Big)]
     [InlineData("arcade", Endianness.Little)]
-    public void Collision_is_built_from_a_mesh(string game, Endianness endianness) =>
+    public void Collision_and_navigation_are_built_from_a_mesh(string game, Endianness endianness) =>
         Run(game, GeomFixtures.BuildWithMarkers(endianness, GeomFixtures.Marker(0x123456, 2, new Vector3(1, 2, 3))), async (tools, temp) =>
         {
+            await Fails(() => Task.Run(() => tools.Navigation.ListNodes()), "no .zon file");
             await Fails(() => tools.Collision.ImportCollision(WriteFloor(temp), "melt"), "not a mode");
 
             var built = await tools.Collision.ImportCollision(WriteFloor(temp), "replace");
@@ -70,6 +71,27 @@ public sealed class WorldToolsTests
             var ground = tools.Objects.FindGround(3000, 3000);
             Assert.Equal(500, ground.Surfaces[0].Y);
             Assert.Contains("Floor", ground.Surfaces[0].Attributes!);
+
+            var navigation = await tools.Navigation.GenerateNavigation();
+            Assert.True(navigation.Nodes > 1);
+            Assert.Equal(["stage.zon", "stage.nv2"], navigation.Files.Select(file => file.Path));
+            var node = tools.Navigation.ListNodes(near: [0, 500, 0]).Nodes[0];
+            Assert.Equal(navigation.Nodes, tools.Navigation.ListNodes(limit: 1).Total);
+            Assert.False(File.Exists(Path.Combine(tools.Folder, "stage.zon")));
+
+            await tools.Stage.SaveStage();
+            await tools.Stage.OpenStage(tools.Folder);
+            Assert.Equal(navigation.Nodes, tools.Navigation.ListNodes().Total);
+            var link = node.Links[0].Node;
+            Assert.Equal(777, (await tools.Navigation.LinkNodes(0, node.Node, link, 777)).Links.Single(item => item.Node == link).Distance);
+            Assert.Equal(777, Node(link).Links.Single(item => item.Node == node.Node).Distance);
+            var moved = await tools.Navigation.EditNode(0, node.Node, [1, 2, 3]);
+            Assert.Equal([1, 2, 3], moved.Position);
+            Assert.Equal([$"edit node {node.Node}", $"link nodes {node.Node} and {link}"], (await tools.Stage.Undo(2)).Done);
+            Assert.Equal(node.Position, Node(node.Node).Position);
+            await Fails(() => tools.Navigation.EditNode(0, 9999, [1, 2, 3]), "no node 9999");
+
+            NodeInfo Node(int id) => tools.Navigation.ListNodes().Nodes.Single(item => item.Node == id);
         });
 
     [Fact]
