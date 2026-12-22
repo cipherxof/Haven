@@ -230,6 +230,40 @@ public partial class GeomFile
         stream.Position = end;
     }
 
+    /// <summary>
+    /// Removes the shapes that tell the game which groups it has to look at in places where two groups meet. They name
+    /// the groups by number, so they are wrong once the groups are others.
+    /// </summary>
+    private void RemoveGroupLinks()
+    {
+        foreach (var block in GeomBlocksUnk)
+        {
+            GeomBlocks.Remove(block);
+            BlockFaceData.Remove(block);
+            BlockVertexData.Remove(block);
+            BlockMaterialData.Remove(block);
+        }
+        GeomBlocksUnk.Clear();
+        Array.Clear(GeomRefRegionLinks.Offsets);
+    }
+
+    /// <summary>Removes all static collision, and leaves the markers, routes and collision meshes of objects.</summary>
+    internal void RemoveGroups()
+    {
+        foreach (var block in GeomGroupBlocks.Values.SelectMany(blocks => blocks).ToArray())
+        {
+            GeomBlocks.Remove(block);
+            BlockFaceData.Remove(block);
+            BlockVertexData.Remove(block);
+            BlockMaterialData.Remove(block);
+        }
+        GeomGroups.Clear();
+        GeomGroupBlocks.Clear();
+        GroupMaterialData.Clear();
+        GroupRadixData.Clear();
+        RemoveGroupLinks();
+    }
+
     private void WriteReferenceList(EndianBinaryWriter writer)
     {
         foreach (var reference in GeomRefs)

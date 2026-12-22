@@ -565,7 +565,17 @@ public static partial class GeomMeshExchange
                 {
                     return false;
                 }
-                quad = [a, b, c, d];
+                int[] corners = [a, b, c, d];
+                for (var corner = 0; corner < 4; corner++)
+                {
+                    var side = positions[corners[(corner + 1) % 4]] - positions[corners[corner]];
+                    var next = positions[corners[(corner + 2) % 4]] - positions[corners[(corner + 1) % 4]];
+                    if (Vector3.Dot(Vector3.Cross(side, next), firstNormal) <= 0f)
+                    {
+                        return false;
+                    }
+                }
+                quad = corners;
                 return true;
             }
         }

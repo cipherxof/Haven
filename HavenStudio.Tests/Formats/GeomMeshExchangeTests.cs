@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
+using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Formats;
 
@@ -192,14 +193,14 @@ public sealed class GeomMeshExchangeTests
         var summary = GeomMeshExchange.ImportAsNew(
             authoredStream,
             output,
-            cellSize: 50f,
+            cellSize: new Vector3(50f),
             endianness: endianness);
 
         Assert.Equal(1, summary.Blocks);
         Assert.Equal(4, summary.Vertices);
         Assert.Equal(2, summary.Triangles);
         Assert.Equal(1, summary.Materials);
-        Assert.Equal(50f, summary.CellSize);
+        Assert.Equal(new Vector3(50f), summary.CellSize);
 
         using var rebuiltStream = new MemoryStream(output.ToArray(), writable: false);
         var rebuilt = new GeomFile(rebuiltStream, endianness);
@@ -225,7 +226,7 @@ public sealed class GeomMeshExchangeTests
         GeomMeshExchange.ImportAsNew(
             reexportedStream,
             secondOutput,
-            cellSize: 50f,
+            cellSize: new Vector3(50f),
             endianness: endianness);
         Assert.Equal(output.ToArray(), secondOutput.ToArray());
     }

@@ -15,6 +15,7 @@ using HavenStudio.Services.FileOpening;
 using HavenStudio.Services.Persistence;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Utils;
+using OpenTK.Mathematics;
 using Serilog;
 
 namespace HavenStudio.Services.FileExplorer;
@@ -626,7 +627,7 @@ public sealed class FileExplorerOperations
             MessageDialog.Info(
                 "Create GEOM from glTF",
                 $"Created {summary.Blocks} GEOM blocks from {summary.Triangles} triangles " +
-                $"using a {summary.CellSize:0.##}-unit grid.{warningText}");
+                $"in cells of {summary.CellSize.X:0.##} by {summary.CellSize.Y:0.##} by {summary.CellSize.Z:0.##} units.{warningText}");
         }
         catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
         {
@@ -772,17 +773,10 @@ public sealed class FileExplorerOperations
         }
     }
 
-    private async Task<float?> PickNewGeomCellSizeAsync()
+    private async Task<Vector3?> PickNewGeomCellSizeAsync()
     {
-        var input = new NumericUpDown
-        {
-            Minimum = 1,
-            Maximum = 100_000,
-            Increment = 10,
-            Value = 100,
-            FormatString = "0.##",
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
+        var width = CreateInput(GeomMeshExchange.DefaultCellSize.X);
+        var height = CreateInput(GeomMeshExchange.DefaultCellSize.Y);
         var create = new Button { Content = "Create", Width = 90 };
         var cancel = new Button { Content = "Cancel", Width = 90 };
         var buttons = new StackPanel
@@ -796,15 +790,19 @@ public sealed class FileExplorerOperations
         var panel = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
         panel.Children.Add(new TextBlock
         {
-            Text = "Radix cell size",
+            Text = "Collision cell size",
             FontWeight = Avalonia.Media.FontWeight.SemiBold
         });
         panel.Children.Add(new TextBlock
         {
-            Text = "100 units matches the common MGO2 grid. Increase it if a very large mesh would create too many cells.",
+            Text = "The game looks up collision in cells. Most stages have cells of 7,000 by 7,000 units with a " +
+                   "height of 10,000, and large open ones have cells of 14,000.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         });
-        panel.Children.Add(input);
+        panel.Children.Add(new TextBlock { Text = "Width and depth" });
+        panel.Children.Add(width);
+        panel.Children.Add(new TextBlock { Text = "Height" });
+        panel.Children.Add(height);
         panel.Children.Add(buttons);
         var dialog = new Window
         {
@@ -815,18 +813,28 @@ public sealed class FileExplorerOperations
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = panel
         };
-        float? result = null;
+        Vector3? result = null;
         create.Click += (_, _) =>
         {
-            if (input.Value is { } value)
+            if (width.Value is { } horizontal && height.Value is { } vertical)
             {
-                result = (float)value;
+                result = new Vector3((float)horizontal, (float)vertical, (float)horizontal);
                 dialog.Close();
             }
         };
         cancel.Click += (_, _) => dialog.Close();
         await dialog.ShowDialog(_owner);
         return result;
+
+        static NumericUpDown CreateInput(float value) => new()
+        {
+            Minimum = 100,
+            Maximum = 100_000,
+            Increment = 1000,
+            Value = (decimal)value,
+            FormatString = "0.##",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
     }
 
     private WorkspacePath FindPairedGeomPath(IWorkspaceCatalog workspace, WorkspacePath gcxPath)
