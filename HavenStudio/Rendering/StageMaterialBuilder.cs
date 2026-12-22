@@ -50,7 +50,7 @@ public static class StageMaterialBuilder
             IsOpaque = layout.IsOpaque,
             Layer = layout.Layer,
             ReflectsThroughLayer = layout.ReflectsThroughLayer,
-            Color = values[0],
+            Color = layout.HasColor ? values[0] : Vector4.One,
             SpecularColor = layout.SpecularValue < 0 ? Vector4.Zero : values[layout.SpecularValue],
             AmbientColor = layout.AmbientValue < 0 ? Vector4.One : values[layout.AmbientValue],
             Detail = layout.DetailValue < 0 ? Vector4.Zero : values[layout.DetailValue],
@@ -108,6 +108,12 @@ public static class StageMaterialBuilder
             AmbientValue = 1,
             SpecularValue = 2,
             Textures = [(StageTextureSlot.Base, 0), (StageTextureSlot.Normal, 0), (StageTextureSlot.Reflection, 0)]
+        },
+        // The paint of cars and other varnish. The first value says how it shines and is no color.
+        (>= 0x50 and < 0x70) or (>= 0x1050 and < 0x1070) => new(StageShader.Object)
+        {
+            HasColor = false,
+            Textures = [(StageTextureSlot.Base, 0), (StageTextureSlot.Normal, 0), (StageTextureSlot.Specular, 0)]
         },
         0xE0 or 0x10E0 => new(StageShader.Object) { AmbientValue = 1, Textures = [(StageTextureSlot.Base, 0)] },
         >= 0x100000 and < 0x140000 => GetSurface(type),
@@ -190,6 +196,7 @@ public static class StageMaterialBuilder
     private sealed record Layout(StageShader Shader)
     {
         public bool IsOpaque { get; init; }
+        public bool HasColor { get; init; } = true;
         public StageLayerMode Layer { get; init; }
         public bool ReflectsThroughLayer { get; init; }
         public int AmbientValue { get; init; } = -1;

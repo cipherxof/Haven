@@ -80,6 +80,19 @@ public sealed class StageMaterialTests
         Assert.Equal(expected, Build(type).Shader);
     }
 
+    [Theory]
+    [InlineData(0x61)]
+    [InlineData(0x1052)]
+    [InlineData(0x1061)]
+    public void Shine_of_car_paint_is_not_taken_for_its_color(int type)
+    {
+        var material = Build(type);
+
+        Assert.Equal(StageShader.Object, material.Shader);
+        Assert.Equal(Vector4.One, material.Color);
+        Assert.Equal(new Vector4(1, 2, 3, 4), Build(0x1001).Color);
+    }
+
     [Fact]
     public void Models_get_the_material_of_their_group()
     {
