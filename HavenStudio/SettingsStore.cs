@@ -35,6 +35,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private IReadOnlyList<string> _recentStages = [];
     private WindowPlacement? _window;
     private double? _prefabTrayHeight;
+    private bool _isInspectorMinimized;
 
     private SettingsStore()
     {
@@ -164,6 +165,19 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    public bool IsInspectorMinimized
+    {
+        get => _isInspectorMinimized;
+        set
+        {
+            if (_isInspectorMinimized != value)
+            {
+                _isInspectorMinimized = value;
+                Save();
+            }
+        }
+    }
+
     public bool IsMgs3 => SelectedGame == GameType.MetalGearSolid3GcxOnly;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -195,6 +209,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _recentStages = dto.RecentStages ?? [];
                 _window = dto.Window;
                 _prefabTrayHeight = dto.PrefabTrayHeight;
+                _isInspectorMinimized = dto.IsInspectorMinimized;
             }
         }
         catch (Exception ex)
@@ -217,7 +232,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 GameDirectories = _gameDirectories,
                 RecentStages = _recentStages.ToArray(),
                 Window = _window,
-                PrefabTrayHeight = _prefabTrayHeight
+                PrefabTrayHeight = _prefabTrayHeight,
+                IsInspectorMinimized = _isInspectorMinimized
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
@@ -242,5 +258,6 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public string[]? RecentStages { get; set; }
         public WindowPlacement? Window { get; set; }
         public double? PrefabTrayHeight { get; set; }
+        public bool IsInspectorMinimized { get; set; }
     }
 }

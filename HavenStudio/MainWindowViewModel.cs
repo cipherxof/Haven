@@ -46,7 +46,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     private EditorMode _mode = EditorMode.Scene;
     private EditorMode _lastMapMode = EditorMode.Scene;
-    private bool _isInspectorVisible = true;
+    private bool _isInspectorVisible = !SettingsStore.Current.IsInspectorMinimized;
     private bool _isScenePanelVisible = true;
     private bool _isOverhead;
     private bool _isPrefabTrayOpen;
@@ -87,6 +87,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(IsMapSelected));
             OnPropertyChanged(nameof(IsScriptingSelected));
             OnPropertyChanged(nameof(IsInspectorShown));
+            OnPropertyChanged(nameof(IsInspectorMinimized));
             OnPropertyChanged(nameof(IsPrefabTrayShown));
         }
     }
@@ -138,12 +139,17 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             _isInspectorVisible = value;
+            SettingsStore.Current.IsInspectorMinimized = !value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsInspectorShown));
+            OnPropertyChanged(nameof(IsInspectorMinimized));
         }
     }
 
     public bool IsInspectorShown => _isInspectorVisible && IsMapSelected;
+
+    /// <summary>A narrow strip stays in its place to open it again.</summary>
+    public bool IsInspectorMinimized => !_isInspectorVisible && IsMapSelected;
 
     public bool IsOverhead
     {

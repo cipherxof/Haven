@@ -10,7 +10,7 @@
         <Style Selector="views|InspectorHeader">
             <Setter Property="Template">
                 <ControlTemplate>
-                    <StackPanel Margin="16,16,16,16" Spacing="14">
+                    <StackPanel Margin="16,8,16,16" Spacing="14">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
                             <Border Width="39" Height="39" CornerRadius="8" Background="{DynamicResource ChipBackgroundBrush}">
                                 <LucideIcon Size="20" HorizontalAlignment="Center"

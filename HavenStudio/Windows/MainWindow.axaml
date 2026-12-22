@@ -184,11 +184,24 @@
 
                 <Border x:Name="InspectorPanel" Grid.Column="2" Width="353" Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsInspectorShown}">
                     <Panel>
-                        <views:InspectorView/>
+                        <Grid RowDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,8,8,0">
+                                <TextBlock Classes="muted" VerticalAlignment="Center" Text="Inspector"/>
+                                <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="7" Click="OnToggleInspector" ToolTip.Tip="Minimize the inspector (Ctrl+I)">
+                                    <LucideIcon Kind="PanelRightClose" Size="16"/>
+                                </Button>
+                            </Grid>
+                            <views:InspectorView Grid.Row="1"/>
+                        </Grid>
                         <Thumb Theme="{x:Null}" Width="6" HorizontalAlignment="Left" Cursor="SizeWestEast" DragDelta="OnInspectorResize">
                             <Thumb.Template><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
                         </Thumb>
                     </Panel>
+                </Border>
+                <Border Grid.Column="2" Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsInspectorMinimized}">
+                    <Button Theme="{StaticResource QuietButtonTheme}" Margin="6,8" Padding="7" VerticalAlignment="Top" Click="OnToggleInspector" ToolTip.Tip="Show the inspector (Ctrl+I)">
+                        <LucideIcon Kind="PanelRightOpen" Size="16"/>
+                    </Button>
                 </Border>
             </Grid>
 

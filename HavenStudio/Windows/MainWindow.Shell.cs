@@ -113,6 +113,7 @@ public partial class MainWindow
 
     private void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void OnToggleMaximize(object? sender, RoutedEventArgs e) => ToggleMaximize();
+    private void OnToggleInspector(object? sender, RoutedEventArgs e) => ToggleInspector();
     private void OnQuit(object? sender, RoutedEventArgs e) => Close();
 
     private void OnScenePanelResize(object? sender, VectorEventArgs e) =>
@@ -120,6 +121,8 @@ public partial class MainWindow
 
     private void OnInspectorResize(object? sender, VectorEventArgs e) =>
         InspectorPanel.Width = Math.Clamp(InspectorPanel.Width - e.Vector.X, MinimumPanelWidth, MaximumPanelWidth);
+
+    private void ToggleInspector() => _viewModel.IsInspectorVisible = !_viewModel.IsInspectorVisible;
 
     /// <summary>The strip gets the height that the user chose as long as the 3D view stays usable.</summary>
     private void SetPrefabTrayHeight(double height) => PrefabTrayPanel.Height = Math.Clamp(
@@ -222,7 +225,7 @@ public partial class MainWindow
             (>= Key.D1 and <= Key.D5, false) => () => Run(() => _viewModel.SelectedModeIndex = e.Key - Key.D1),
             (Key.S, false) when _viewModel.IsScriptingSelected && _viewModel.GcxEditor.HasDocument => SaveGcxScriptAsync,
             (Key.S, false) => SaveMapAsync,
-            (Key.I, false) when _viewModel.IsMapSelected => () => Run(() => _viewModel.IsInspectorVisible = !_viewModel.IsInspectorVisible),
+            (Key.I, false) when _viewModel.IsMapSelected => () => Run(ToggleInspector),
             (Key.F, false) when _viewModel.IsMapSelected => () => Run(FilterScene),
             // A text field keeps its own undo.
             (Key.Z, false) when CanUseHistory(e) => () => Run(_viewModel.MapEditor.Undo),
