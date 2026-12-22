@@ -375,6 +375,8 @@
                                 <TextBlock Classes="label" Text="Attribute"/>
                                 <TextBox Grid.Column="1" Classes="mono" Text="{Binding GeoPrim.AttributeText, UpdateSourceTrigger=LostFocus}"/>
                             </Grid>
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="{Binding Prim.Children.Count, StringFormat='Polygons in this primitive: {0}. The attributes below apply to all of them.'}"/>
                         </StackPanel>
                     </Border>
                     <Border Classes="section" DataContext="{Binding $parent[views:InspectorView].((local:MainWindowViewModel)DataContext).MapEditor.SelectedAttributes}">
