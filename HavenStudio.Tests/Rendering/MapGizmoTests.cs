@@ -56,6 +56,98 @@ public sealed class MapGizmoTests
     }
 
     [Fact]
+    public void Rings_can_be_grabbed_and_follow_the_pointer()
+    {
+        var camera = Camera(new Vector3(6000, 5000, 8000), Vector3.Zero);
+        Assert.Empty(MapGizmo.Create(camera, Viewport, Vector3.Zero)!.Rings);
+        var gizmo = MapGizmo.Create(camera, Viewport, Vector3.Zero, canTurn: true)!;
+        Assert.Equal([MapDragAxis.TurnX, MapDragAxis.TurnY, MapDragAxis.TurnZ], gizmo.Rings.Select(ring => ring.Axis));
+        foreach (var ring in gizmo.Rings)
+        {
+            // Arrows and other rings cross the ring, but most of it belongs to it alone.
+            Assert.True(ring.Front.Concat(ring.Back).Count(point => gizmo.HitTest(point) == ring.Axis) > 40);
+            Assert.True(ring.Front.Average(point => Depth(ring, point)) < ring.Back.Average(point => Depth(ring, point)));
+
+            var start = ring.GetAngle(ring.Front[3]);
+            var turn = 0.0;
+            foreach (var degrees in Enumerable.Range(1, 40).Select(step => step * 10))
+            {
+                turn = ring.GetTurn(ring.Front[3], ring.GetArc(start, degrees * Math.PI / 180)[^1], turn);
+                Assert.Equal(degrees, turn * 180 / Math.PI, 3.0);
+            }
+        }
+        Assert.Equal(MapDragAxis.Ground, gizmo.HitTest(gizmo.Center));
+
+        // The arc goes on where the pointer is, so its angle gives the point in the world.
+        float Depth(GizmoRing ring, Point point)
+        {
+            var (first, second) = ring.Axis switch
+            {
+                MapDragAxis.TurnX => (Vector3.UnitY, Vector3.UnitZ),
+                MapDragAxis.TurnY => (Vector3.UnitZ, Vector3.UnitX),
+                _ => (Vector3.UnitX, Vector3.UnitY)
+            };
+            var angle = (float)ring.GetAngle(point);
+            return (camera.Position - (first * MathF.Cos(angle) + second * MathF.Sin(angle))).Length;
+        }
+    }
+
+    [Fact]
+    public void A_ring_seen_from_its_side_turns_along_its_line()
+    {
+        var gizmo = MapGizmo.Create(Camera(new Vector3(0, 0, 9000), Vector3.Zero), Viewport, Vector3.Zero, canTurn: true)!;
+        // The ring for X is seen from its side as well and would cover the arrow for Y.
+        Assert.Equal([MapDragAxis.TurnY, MapDragAxis.TurnZ], gizmo.Rings.Select(ring => ring.Axis));
+
+        var ring = gizmo.Rings[0];
+        var center = gizmo.Center;
+        // The front goes to the right, however far the pointer leaves the line.
+        Assert.Equal(1, ring.GetTurn(center, center + new Point(76.8, 0), 0), 0.03);
+        Assert.Equal(-5, ring.GetTurn(center, center + new Point(-5 * 76.8, 90), 0), 0.15);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 0, 100, 0, 0, 100, 0)]
+    [InlineData(0, 170, 0, 0, 30, 0, 0, -160, 0)]
+    [InlineData(20, 30, 40, 0, 0, 90, 20, 30, 130)]
+    [InlineData(0, 0, 0, 25, 0, 0, 25, 0, 0)]
+    [InlineData(0, 90, 0, 0, 0, 30, 0, 90, 30)]
+    public void Turning_changes_only_the_angles_it_has_to(
+        float x, float y, float z, float turnX, float turnY, float turnZ, float expectedX, float expectedY, float expectedZ)
+    {
+        var turn = new Vector3(turnX, turnY, turnZ);
+        var turned = EulerRotation.Turn(Radians(x, y, z), Vector3.Normalize(turn), MathHelper.DegreesToRadians(turn.Length));
+        Assert.True((turned - Radians(expectedX, expectedY, expectedZ)).Length < 0.001f, $"{turned * 180 / MathF.PI}");
+    }
+
+    [Fact]
+    public void Turning_gives_the_rotation_that_is_drawn()
+    {
+        var random = new Random(1);
+        for (var round = 0; round < 500; round++)
+        {
+            // Quarter turns are where the angles are ambiguous.
+            var rotation = Radians(Pick(), Pick(), Pick());
+            var axis = new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ }[round % 3];
+            var angle = MathHelper.DegreesToRadians((float)Pick());
+            var model = new Avalonia3DControl.Core.Models.Model3D { Rotation = rotation };
+            var expected = model.GetModelMatrix() * Matrix4.CreateFromAxisAngle(axis, angle);
+
+            model.Rotation = EulerRotation.Turn(rotation, axis, angle);
+
+            var actual = model.GetModelMatrix();
+            foreach (var corner in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+            {
+                Assert.True(
+                    (Vector3.TransformPosition(corner, expected) - Vector3.TransformPosition(corner, actual)).Length < 0.002f,
+                    $"{rotation} around {axis} by {angle}");
+            }
+        }
+
+        int Pick() => random.Next(2) == 0 ? random.Next(-4, 5) * 45 : random.Next(-180, 181);
+    }
+
+    [Fact]
     public void Effect_pins_stand_on_their_position_and_face_the_camera()
     {
         var camera = Camera(new Vector3(0, 0, 30000), Vector3.Zero);
@@ -81,6 +173,8 @@ public sealed class MapGizmoTests
         Assert.NotSame(colors, pin.Colors);
         Assert.Equal(pin.VertexCount * 4, pin.Colors.Length);
     }
+
+    private static Vector3 Radians(float x, float y, float z) => new Vector3(x, y, z) * MathF.PI / 180;
 
     private static Point Round(Point point) => new(Math.Round(point.X, 1), Math.Round(point.Y, 1));
 

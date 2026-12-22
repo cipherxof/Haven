@@ -14,7 +14,8 @@ public readonly record struct GizmoArrow(MapDragAxis Axis, Point Start, Point Ti
 public readonly record struct GizmoPlane(MapDragAxis Axis, IReadOnlyList<Point> Corners);
 
 /// <summary>
-/// Where the arrows to move an object appear on screen. They keep their size, so far objects can be grabbed as well.
+/// Where the arrows to move an object and the rings to turn it appear on screen. They keep their size, so far objects
+/// can be grabbed as well.
 /// </summary>
 public sealed class MapGizmo
 {
@@ -27,6 +28,11 @@ public sealed class MapGizmo
     /// <summary>An arrow that points at the camera is too short to be dragged.</summary>
     private const double ShortestArrow = 20;
     private const float FlattestPlane = 0.17f;
+    /// <summary>The rings lie between the planes and the heads of the arrows.</summary>
+    private const float RingRadius = 0.8f;
+    private const double RingGrabDistance = 6;
+    /// <summary>A ring that is seen from its side covers an arrow.</summary>
+    private const float FlattestRing = 0.1f;
 
     private static readonly (MapDragAxis Axis, Vector3 Direction)[] Axes =
     [
@@ -42,19 +48,34 @@ public sealed class MapGizmo
         (MapDragAxis.YZ, Vector3.UnitY, Vector3.UnitZ)
     ];
 
-    private MapGizmo(Point center, IReadOnlyList<GizmoArrow> arrows, IReadOnlyList<GizmoPlane> planes)
+    /// <summary>A turn goes from the first direction to the second.</summary>
+    private static readonly (MapDragAxis Axis, Vector3 First, Vector3 Second)[] RingAxes =
+    [
+        (MapDragAxis.TurnX, Vector3.UnitY, Vector3.UnitZ),
+        (MapDragAxis.TurnY, Vector3.UnitZ, Vector3.UnitX),
+        (MapDragAxis.TurnZ, Vector3.UnitX, Vector3.UnitY)
+    ];
+
+    private MapGizmo(
+        Point center,
+        IReadOnlyList<GizmoArrow> arrows,
+        IReadOnlyList<GizmoPlane> planes,
+        IReadOnlyList<GizmoRing> rings)
     {
         Center = center;
         Arrows = arrows;
         Planes = planes;
+        Rings = rings;
     }
 
     public Point Center { get; }
     public IReadOnlyList<GizmoArrow> Arrows { get; }
     public IReadOnlyList<GizmoPlane> Planes { get; }
+    public IReadOnlyList<GizmoRing> Rings { get; }
 
     /// <summary>Returns null for a position behind the camera.</summary>
-    public static MapGizmo? Create(Camera camera, Size viewport, Vector3 position)
+    /// <param name="canTurn">Whether there are rings.</param>
+    public static MapGizmo? Create(Camera camera, Size viewport, Vector3 position, bool canTurn = false)
     {
         if (viewport.Width < 1 || viewport.Height < 1)
         {
@@ -99,7 +120,24 @@ public sealed class MapGizmo
                 planes.Add(new GizmoPlane(axis, corners));
             }
         }
-        return new MapGizmo(center, arrows, planes);
+
+        var rings = new List<GizmoRing>();
+        foreach (var (axis, first, second) in canTurn ? RingAxes : [])
+        {
+            var facing = MathF.Abs(Vector3.Dot(Vector3.Cross(first, second), toCamera));
+            // Objects are mostly turned around Y, so that ring is always there.
+            if (facing < FlattestRing && axis != MapDragAxis.TurnY)
+            {
+                continue;
+            }
+            rings.Add(new GizmoRing(
+                axis,
+                center,
+                angle => Project(position + (first * (float)Math.Cos(angle) + second * (float)Math.Sin(angle)) * length * RingRadius),
+                Math.Atan2(Vector3.Dot(second, toCamera), Vector3.Dot(first, toCamera)),
+                facing));
+        }
+        return new MapGizmo(center, arrows, planes, rings);
 
         Point? Project(Vector3 point) => ScreenProjection.Project(transform, viewport, point);
     }
@@ -117,9 +155,16 @@ public sealed class MapGizmo
             .OrderBy(arrow => arrow.Distance)
             .Select(arrow => arrow.Axis)
             .FirstOrDefault();
-        return nearest != MapDragAxis.None
-            ? nearest
-            : Planes.FirstOrDefault(plane => Contains(plane.Corners, point)).Axis;
+        if (nearest != MapDragAxis.None)
+        {
+            return nearest;
+        }
+        return Rings
+            .Select(ring => (ring.Axis, Distance: ring.GetDistance(point)))
+            .Where(ring => ring.Distance <= RingGrabDistance)
+            .OrderBy(ring => ring.Distance)
+            .Select(ring => (MapDragAxis?)ring.Axis)
+            .FirstOrDefault() ?? Planes.FirstOrDefault(plane => Contains(plane.Corners, point)).Axis;
     }
 
     private static bool Contains(IReadOnlyList<Point> corners, Point point)
@@ -137,7 +182,7 @@ public sealed class MapGizmo
         return !(positive && negative);
     }
 
-    private static double DistanceToLine(Point point, Point start, Point end)
+    internal static double DistanceToLine(Point point, Point start, Point end)
     {
         var line = end - start;
         var length = line.X * line.X + line.Y * line.Y;

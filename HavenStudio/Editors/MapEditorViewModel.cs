@@ -187,7 +187,7 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     /// <summary>In a command with a position, a missing direction is added.</summary>
     public bool CanEditRotation => Placement.Binding?.Site is { Editable: true } site
         ? site.Direction?.HasThreeLiteralComponents != false
-        : Placement.SourceEffect is { } marker && GeoEffectLayout.GetPositionSlot(marker.Index) != 0;
+        : Placement.SourceEffect is { } marker && GeoEffectLayout.CanRotate(marker);
     public string RotationEditMessage => _rotationEditStatus ??
         (CanEditRotation
             ? string.Empty
@@ -199,24 +199,20 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     /// <summary>In degrees. The game stores steps of about 0.005°.</summary>
     public float RotationX
     {
-        get => ToDegrees(Rotation.X);
-        set => TryUpdateRotation(Rotation with { X = MathHelper.DegreesToRadians(value) });
+        get => Angle.ToDegrees(Rotation.X);
+        set => TryUpdateRotation(Rotation with { X = Angle.ToRadians(value) });
     }
     public float RotationY
     {
-        get => ToDegrees(Rotation.Y);
-        set => TryUpdateRotation(Rotation with { Y = MathHelper.DegreesToRadians(value) });
+        get => Angle.ToDegrees(Rotation.Y);
+        set => TryUpdateRotation(Rotation with { Y = Angle.ToRadians(value) });
     }
     public float RotationZ
     {
-        get => ToDegrees(Rotation.Z);
-        set => TryUpdateRotation(Rotation with { Z = MathHelper.DegreesToRadians(value) });
+        get => Angle.ToDegrees(Rotation.Z);
+        set => TryUpdateRotation(Rotation with { Z = Angle.ToRadians(value) });
     }
     private Vector3 Rotation => Placement.Rotation ?? Vector3.Zero;
-
-    /// <summary>The game stores half a turn as a negative angle.</summary>
-    private static float ToDegrees(float radians) =>
-        MathF.Round(MathHelper.RadiansToDegrees(radians), 2) is var degrees && degrees == -180 ? 180 : degrees;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -225,7 +221,8 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     {
         // Leaving a field writes its rounded text back, which must not change anything.
         if (!CanEditRotation ||
-            (ToDegrees(rotation.X), ToDegrees(rotation.Y), ToDegrees(rotation.Z)) == (RotationX, RotationY, RotationZ))
+            (Angle.ToDegrees(rotation.X), Angle.ToDegrees(rotation.Y), Angle.ToDegrees(rotation.Z)) ==
+            (RotationX, RotationY, RotationZ))
         {
             return CanEditRotation;
         }
@@ -537,7 +534,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         (MapTool.RouteTo, _) => $"Click a node to preview the route from node {NavigationEditor.SelectedSlotText}. Esc to cancel",
         (_, EditorMode.Collision) => "Click to select collision. Double-click to frame it",
         (_, EditorMode.Navigation) => "Click to select. Drag a movement node to move it; hold Shift for height only, or X, Y or Z to lock an axis",
-        _ => "Click to select. Drag an arrow or the object itself to move it; hold Shift for height only"
+        _ => "Click to select. Drag an arrow to move or a ring to turn; hold Shift for height only or steps of 15°"
     };
 
     public ViewportShading Shading
@@ -1241,9 +1238,13 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             _manipulationController.PointerPressed(point, null);
         }
-        else if (GetGizmo(control)?.HitTest(point) is { } handle and not MapDragAxis.None)
+        else if (GetGizmo(control) is { } gizmo && gizmo.HitTest(point) is var handle and not MapDragAxis.None)
         {
-            _manipulationController.PointerPressed(point, CreateManipulationTarget(GetMovableSelection()), handle);
+            _manipulationController.PointerPressed(
+                point,
+                CreateManipulationTarget(GetMovableSelection()),
+                handle,
+                gizmo.Rings.FirstOrDefault(ring => ring.Axis == handle));
         }
         else
         {
@@ -1252,13 +1253,14 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         GizmoChanged?.Invoke();
     }
 
-    public void PointerMoved(Point point, OpenGL3DControl control, bool heightOnly)
+    /// <param name="isShiftHeld">Moves only up and down, or turns in large steps.</param>
+    public void PointerMoved(Point point, OpenGL3DControl control, bool isShiftHeld)
     {
         if (!_manipulationController.IsPointerPressed)
         {
             HoverGizmo(GetGizmo(control)?.HitTest(point) ?? MapDragAxis.None);
         }
-        if (_manipulationController.TryUpdate(point, control, heightOnly, out var update))
+        if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update))
         {
             ProcessDragUpdate(update);
             if (update.Target.Entity is not (LightEntity or NavigationEntity))
@@ -1268,9 +1270,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
-    public void PointerReleased(Point point, OpenGL3DControl control, bool heightOnly)
+    public void PointerReleased(Point point, OpenGL3DControl control, bool isShiftHeld)
     {
-        if (_manipulationController.TryUpdate(point, control, heightOnly, out var update))
+        if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update))
         {
             ProcessDragUpdate(update);
         }
@@ -1298,6 +1300,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
 
         var entity = (MapEntity)completion.Target.Entity;
+        if (completion.EndRotation is { } rotation)
+        {
+            FinishTurn(entity, completion.Target, rotation);
+            return;
+        }
         if (entity is NavigationEntity navigation)
         {
             try
@@ -1588,6 +1595,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private void ProcessDragUpdate(MapDragUpdate update)
     {
         var entity = (MapEntity)update.Target.Entity;
+        if (update.IsTurn) return; // The whole turn is one edit on release.
         if (entity is NavigationEntity) return; // Ghost preview only; one atomic session edit on release.
         if (update.Started)
         {
@@ -1623,7 +1631,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 {
                     models.Add(effectModel);
                 }
-                return new MapManipulationTarget(placement, position, models);
+                return new MapManipulationTarget(
+                    placement, position, models, placement.Placement.Rotation ?? Vector3.Zero);
             }
             case EffectEntity effect:
             {
@@ -1645,7 +1654,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                     : new MapManipulationTarget(
                         effect,
                         new Vector3(effect.Effect.X, effect.Effect.Y, effect.Effect.Z),
-                        models);
+                        models,
+                        new Vector3(effect.Effect.RotationX, effect.Effect.RotationY, effect.Effect.RotationZ));
             }
             case LightEntity light when light.CanEditPosition && light.GetPosition() is { } position:
                 return new MapManipulationTarget(light, position, light.Models);

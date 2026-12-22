@@ -1,8 +1,10 @@
+using Avalonia3DControl;
 using HavenStudio.Editors;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
+using HavenStudio.Rendering;
 using HavenStudio.Tests.TestSupport;
 using OpenTK.Mathematics;
 using static HavenStudio.Tests.TestSupport.MapFixture;
@@ -145,6 +147,72 @@ public sealed class ObjectEditTests
     });
 
     [Fact]
+    public void Dragging_a_ring_turns_the_object_in_one_step() => Run(TwoCrates, NoMarkers(), (map, gcx, _) =>
+    {
+        var before = gcx.CopyDocument();
+        var crate = Object(map, 1);
+        Select(map, crate.Placement);
+        var control = CreateViewport(new Vector3(1, 2, 3));
+        var ring = map.GetGizmo(control)!.Rings.Single(ring => ring.Axis == MapDragAxis.TurnY);
+        var start = ring.GetAngle(ring.Front[10]);
+
+        Drag(50, isShiftHeld: false);
+        Assert.Equal(50, map.TurnedDegrees);
+        Assert.All(crate.Models, model => Assert.Equal(50, model.Rotation.Y * 180 / MathF.PI, 0.1f));
+        map.CancelManipulation();
+        Assert.All(crate.Models, model => Assert.Equal(Vector3.Zero, model.Rotation));
+        Assert.Equal(before, gcx.CopyDocument());
+
+        Drag(50, isShiftHeld: true);
+        map.PointerReleased(At(50), control, isShiftHeld: true);
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Equal((0, 45, 0), (crate.RotationX, crate.RotationY, crate.RotationZ));
+        Assert.Equal((1, 2, 3), (crate.PositionX, crate.PositionY, crate.PositionZ));
+        Assert.Equal("Undo rotate placement (Ctrl+Z)", map.UndoToolTip);
+        map.Undo();
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.False(map.CanUndo);
+        return Task.CompletedTask;
+
+        void Drag(double degrees, bool isShiftHeld)
+        {
+            map.PointerPressed(At(0), control);
+            Assert.Equal(MapDragAxis.TurnY, map.ActiveHandle);
+            map.PointerMoved(At(degrees / 2), control, isShiftHeld);
+            map.PointerMoved(At(degrees), control, isShiftHeld);
+        }
+
+        Avalonia.Point At(double degrees) => ring.GetArc(start, degrees * Math.PI / 180)[^1];
+    });
+
+    [Fact]
+    public void Objects_follow_the_marker_that_they_stand_on() => Run(
+        "main {\n    chara [07a516] [111111] -model crate -eft [aaaaaa]\n}\n",
+        Markers(GeomFixtures.Marker(0xAAAAAA, 4098, new Vector3(10, 20, 30))),
+        (map, _, collision) =>
+        {
+            var crate = Assert.Single(Objects(map));
+            var marker = Assert.Single(collision.Effects);
+            marker.X = 500;
+            marker.DegreesY = 90;
+            Assert.Equal((500, 90), (crate.PositionX, crate.RotationY));
+            Assert.All(crate.Models, model => Assert.Equal(new Vector3(500, 20, 30), model.Position));
+            Assert.All(crate.Models, model => Assert.Equal(MathF.PI / 2, model.Rotation.Y, 0.0001f));
+
+            collision.SelectedEffect = marker;
+            var control = CreateViewport(new Vector3(500, 20, 30));
+            var ring = map.GetGizmo(control)!.Rings.Single(ring => ring.Axis == MapDragAxis.TurnY);
+            var end = ring.GetArc(ring.GetAngle(ring.Front[10]), -Math.PI / 6)[^1];
+            map.PointerPressed(ring.Front[10], control);
+            map.PointerReleased(end, control, isShiftHeld: false);
+            Assert.Equal((60, 60), (marker.DegreesY, crate.RotationY));
+            Assert.Equal("Undo rotate effect (Ctrl+Z)", map.UndoToolTip);
+            map.Undo();
+            Assert.Equal((90, 90), (marker.DegreesY, crate.RotationY));
+            return Task.CompletedTask;
+        });
+
+    [Fact]
     public void A_marker_without_a_rotation_gets_one_that_is_saved() => Run(
         "main {\n    chara [07a516] [111111] -model crate -eft [aaaaaa]\n}\n",
         Markers(GeomFixtures.Marker(0xAAAAAA, 2, new Vector3(10, 20, 30))),
@@ -262,6 +330,17 @@ public sealed class ObjectEditTests
     {
         map.SelectedOutlineItem = Objects(map).Single(entity => ReferenceEquals(entity.Placement, placement));
         Assert.True(map.CanDeleteSelection);
+    }
+
+    /// <summary>A viewport that looks at a point from above.</summary>
+    private static OpenGL3DControl CreateViewport(Vector3 target)
+    {
+        var control = new OpenGL3DControl();
+        control.Measure(new Avalonia.Size(1200, 800));
+        control.Arrange(new Avalonia.Rect(0, 0, 1200, 800));
+        control.Scene.Camera.Position = target + new Vector3(3000, 4000, 6000);
+        control.Scene.Camera.Target = target;
+        return control;
     }
 
     private static byte[] Script(string statements) => GcxFile

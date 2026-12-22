@@ -1,12 +1,13 @@
 using System;
 using Avalonia3DControl;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Zon;
 using HavenStudio.Rendering;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Editors;
 
-/// <summary>The arrows that move the selected object.</summary>
+/// <summary>The arrows and rings that move and turn the selected object.</summary>
 public sealed partial class MapEditorViewModel
 {
     private MapDragAxis _hoveredHandle;
@@ -18,10 +19,16 @@ public sealed partial class MapEditorViewModel
     public MapDragAxis ActiveHandle =>
         _manipulationController.IsPointerPressed ? _manipulationController.Handle : _hoveredHandle;
 
-    public bool IsMovingSelection => _manipulationController.IsDragging;
+    /// <summary>Whether the selected object is moved or turned right now.</summary>
+    public bool IsDraggingSelection => _manipulationController.IsDragging;
 
     /// <summary>How far the object was dragged since the button was pressed.</summary>
     public Vector3 DragOffset => _manipulationController.Offset;
+
+    /// <summary>The ring that is held and the angle where it was grabbed, while the object is turned.</summary>
+    public (GizmoRing Ring, double Start)? HeldRing => _manipulationController.HeldRing;
+
+    public int TurnedDegrees => _manipulationController.TurnedDegrees;
 
     public MapGizmo? GetGizmo(OpenGL3DControl control)
     {
@@ -29,7 +36,33 @@ public sealed partial class MapEditorViewModel
         var position = _manipulationController.IsDragging
             ? _manipulationController.Position
             : _activeTool == MapTool.Select ? GetMovablePosition(GetMovableSelection()) : null;
-        return position is { } point ? MapGizmo.Create(control.Scene.Camera, control.Bounds.Size, point) : null;
+        return position is { } point
+            ? MapGizmo.Create(control.Scene.Camera, control.Bounds.Size, point, CanTurnSelection)
+            : null;
+    }
+
+    private bool CanTurnSelection => _selectedEntity switch
+    {
+        PlacementEntity placement => placement.CanEditRotation,
+        EffectEntity effect => GeoEffectLayout.CanRotate(effect.Effect.Effect),
+        _ => false
+    };
+
+    private void FinishTurn(MapEntity entity, MapManipulationTarget target, Vector3 rotation)
+    {
+        var problem = rotation == target.Rotation ? null : entity switch
+        {
+            PlacementEntity { Placement: var placement } => RotatePlacement(placement, rotation),
+            EffectEntity { Effect.Effect: var effect } => EditEffect(
+                "rotate effect", effect, marker => marker.SetRotation(rotation.X, rotation.Y, rotation.Z)),
+            _ => null
+        };
+        if (problem != null)
+        {
+            _manipulationController.PreviewRotation(target, target.Rotation);
+        }
+        (entity as PlacementEntity)?.RefreshTransformFromSource();
+        SetManipulationStatus(problem ?? string.Empty);
     }
 
     /// <summary>The selected object, if it can be moved and is shown.</summary>

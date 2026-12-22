@@ -398,11 +398,11 @@
                                 </StackPanel>
                             </Grid>
                             <Grid ColumnDefinitions="88,*">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Rotation"/>
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Rotation °"/>
                                 <StackPanel Grid.Column="1" Spacing="7">
-                                    <TextBox Classes="x" Text="{Binding Effect.RotationX, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Classes="y" Text="{Binding Effect.RotationY, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBox Classes="z" Text="{Binding Effect.RotationZ, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="x" Text="{Binding Effect.DegreesX, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="y" Text="{Binding Effect.DegreesY, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="z" Text="{Binding Effect.DegreesZ, UpdateSourceTrigger=LostFocus}"/>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

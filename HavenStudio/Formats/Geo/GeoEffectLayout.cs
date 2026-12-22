@@ -31,6 +31,9 @@ public static class GeoEffectLayout
         return index | slot << 10;
     }
 
+    /// <summary>Without a position there is nothing to turn around.</summary>
+    public static bool CanRotate(GeoEffect effect) => GetPositionSlot(effect.Index) != 0;
+
     public static int GetPositionOffset(GeoEffect effect) =>
         GetPayloadOffset(effect, GetPositionSlot(effect.Index));
 

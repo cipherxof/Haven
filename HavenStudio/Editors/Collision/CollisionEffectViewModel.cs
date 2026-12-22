@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using HavenStudio.Formats.Geo;
+using HavenStudio.Utils;
 
 namespace HavenStudio.Editors;
 
@@ -209,6 +210,7 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>In radians, like the others. <see cref="DegreesX"/> is for people.</summary>
     public float RotationX
     {
         get => _rotationX;
@@ -225,6 +227,33 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
     {
         get => _rotationZ;
         set => SetRotation(ref _rotationZ, value, axis: 2);
+    }
+
+    public float DegreesX
+    {
+        get => Angle.ToDegrees(_rotationX);
+        set => SetDegrees(value, DegreesX, radians => RotationX = radians);
+    }
+
+    public float DegreesY
+    {
+        get => Angle.ToDegrees(_rotationY);
+        set => SetDegrees(value, DegreesY, radians => RotationY = radians);
+    }
+
+    public float DegreesZ
+    {
+        get => Angle.ToDegrees(_rotationZ);
+        set => SetDegrees(value, DegreesZ, radians => RotationZ = radians);
+    }
+
+    /// <summary>Leaving a field writes its rounded text back, which must not change the exact angle.</summary>
+    private static void SetDegrees(float value, float shown, Action<float> set)
+    {
+        if (value != shown)
+        {
+            set(Angle.ToRadians(value));
+        }
     }
 
     public CollisionEffectViewModel(GeoEffect effect, Action onChanged, Action<CollisionEffectViewModel> onEffectChanged)
@@ -266,6 +295,12 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
             0 => nameof(RotationX),
             1 => nameof(RotationY),
             _ => nameof(RotationZ)
+        });
+        OnPropertyChanged(axis switch
+        {
+            0 => nameof(DegreesX),
+            1 => nameof(DegreesY),
+            _ => nameof(DegreesZ)
         });
     }
 
