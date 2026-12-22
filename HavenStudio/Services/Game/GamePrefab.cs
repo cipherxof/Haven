@@ -27,7 +27,7 @@ public sealed record GamePrefab(
     public static IReadOnlyList<GamePrefab> FindAll(GameIndex index)
     {
         var models = new Dictionary<uint, List<GamePrefabSource>>();
-        foreach (var file in index.Files)
+        foreach (var file in index.Files.Where(index.IsUsed))
         {
             var path = Path.Combine(index.Root, file.Path);
             if (file.Entries == null && !IsModel(file.Path) || index.FindStage(path) is not { } stage)

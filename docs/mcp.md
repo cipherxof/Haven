@@ -63,6 +63,9 @@ There are no pictures of the scene. An agent has to compare numbers, or ask you 
   Haven or `restore_files` brings them back. Work on a copy of any other stage.
 - **Encrypted stages** of Metal Gear Online 2 open like any other and are saved encrypted. The key is made of the name of
   the stage. Keep that name for the folder of a copy, or keep the `.geom` file that is named after the stage.
+- **Metal Gear Online 2 keeps updated files apart**, in `o/dl/p/stage` instead of `o/stage`. Either folder opens both as
+  one stage. The list `o/dl/.p` says which files the game takes from the update. Haven shows and changes only the copy that
+  the game uses, and puts new files in `o/stage`. To copy such a stage, copy both folders and the list.
 - `save_stage` refuses to overwrite a file that another program changed since the stage was opened. **Save map** checks
   that only for textures, models and other files that an agent replaced as a whole.
 - A script edit clears the undo history and gives all objects new ids. So does replacing the open script, GEOM, lights or

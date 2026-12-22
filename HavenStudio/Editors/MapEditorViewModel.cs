@@ -774,6 +774,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         var normalizedStage = NormalizeStageStem(preferredStageStem);
         var paths = snapshot.WithExtension(".lt2")
             .Concat(snapshot.WithExtension(".lt3"))
+            // Archives of updates have newer copies of the lights, and the game only uses the first one.
+            .DistinctBy(file => (
+                Path.GetDirectoryName(StageFolders.ToReleased(file.Path.PhysicalPath)), file.Name.ToLowerInvariant()))
             .OrderBy(file => LightDiscoveryRank(file.Name, normalizedStage))
             .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
             .Select(file => file.Path)

@@ -62,7 +62,6 @@ public sealed class GameBrowserViewModel : INotifyPropertyChanged, IDisposable
     private readonly GameLibrary _library;
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private GameIndex? _index;
-    private Dictionary<string, GameStage> _stages = [];
     private ILookup<string, GameFile> _filesByFolder = Array.Empty<GameFile>().ToLookup(_ => string.Empty);
     private ILookup<string, string> _foldersByParent = Array.Empty<string>().ToLookup(_ => string.Empty);
     private string _filter = string.Empty;
@@ -134,7 +133,6 @@ public sealed class GameBrowserViewModel : INotifyPropertyChanged, IDisposable
     private void IndexFolders()
     {
         var files = _index?.Files ?? [];
-        _stages = _library.Stages.ToDictionary(stage => stage.Folder, StringComparer.Ordinal);
         _filesByFolder = files.ToLookup(file => ParentOf(file.Path), StringComparer.Ordinal);
         var folders = new HashSet<string>(StringComparer.Ordinal);
         foreach (var group in _filesByFolder)
@@ -234,7 +232,7 @@ public sealed class GameBrowserViewModel : INotifyPropertyChanged, IDisposable
             this,
             IoPath.GetFileName(path),
             WorkspacePath.Physical(path),
-            _stages.GetValueOrDefault(path),
+            _index.GetStage(path),
             isFolder: true,
             detail ?? string.Empty,
             () => CreateFolderContents(folder == "." ? string.Empty : folder));

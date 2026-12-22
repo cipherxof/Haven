@@ -80,6 +80,29 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public void Both_folders_of_a_stage_are_the_one_in_the_window() => Run(async (window, agent, temp) =>
+    {
+        var released = WriteStage(temp, "o/stage/n001a");
+        var updated = Directory.CreateDirectory(temp.GetPath("o/dl/p/stage/n001a")).FullName;
+        File.Move(Path.Combine(released, "scenerio.gcx"), Path.Combine(updated, "scenerio.gcx"));
+
+        await window.LoadFromFolderAsync(released);
+        Assert.Equal(("n001a", updated), (window.StageName, window.RootFolderPath));
+        await agent.CallAsync("get_stage");
+        await agent.CallAsync("place_object", ("model", "crate"), ("position", new[] { 1, 2, 3 }));
+
+        // The stage is open already, so the change that is not saved is no reason to refuse.
+        foreach (var folder in new[] { released, updated })
+        {
+            await agent.CallAsync("open_stage", ("folder", folder), ("where", "window"));
+            Assert.Single(window.GcxEditor.Placements);
+            Assert.Equal(["scenerio.gcx"], window.MapEditor.UnsavedDocuments);
+        }
+        await agent.CallAsync("save_stage");
+        Assert.False(File.Exists(Path.Combine(released, "scenerio.gcx")));
+    });
+
+    [Fact]
     public void An_agent_is_told_when_the_window_is_gone() => Run(async (window, agent, temp) =>
     {
         var folder = WriteStage(temp, "n001a");

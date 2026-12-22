@@ -128,7 +128,7 @@ public sealed class CollisionTools(MapSession session)
             {
                 throw new ToolException("This stage has no GEOM file yet. Only \"replace\" can make one.");
             }
-            path = WorkspacePath.Physical(Path.Combine(stage.Files.RootPath, $"{stage.Name}.geom"));
+            path = WorkspacePath.Physical(stage.Files.GetPhysicalPath($"{stage.Name}.geom"));
         }
 
         var data = stage.GeometryPath == null ? null : stage.Read(path);

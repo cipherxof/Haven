@@ -89,6 +89,44 @@ internal static class GameFixtures
         return stream.ToArray();
     }
 
+    /// <summary>The list o/dl/.p of MGO2, with a header that has the name of one package.</summary>
+    public static byte[] BuildUpdateList(params string[] paths)
+    {
+        var folders = new List<string>();
+        using var stream = new MemoryStream();
+        stream.Write("DLT2"u8);
+        stream.Write(Enumerable.Repeat((byte)0xCC, 24).ToArray());
+        stream.Write([0, .. ".p"u8, 0, 0, .. "p"u8, 0, 0]);
+        foreach (var path in paths)
+        {
+            var parts = path.Split('/');
+            for (var i = 1; i < parts.Length; i++)
+            {
+                var folder = string.Join('/', parts[..i]);
+                if (!folders.Contains(folder))
+                {
+                    WriteEntry(folder, isFolder: true);
+                    folders.Add(folder);
+                }
+            }
+            WriteEntry(path, isFolder: false);
+            // Files have numbers too.
+            folders.Add(string.Empty);
+        }
+        return stream.ToArray();
+
+        void WriteEntry(string path, bool isFolder)
+        {
+            var parent = path.Contains('/') ? folders.IndexOf(path[..path.LastIndexOf('/')]) : 0xFFFF;
+            stream.Write([.. System.Text.Encoding.Latin1.GetBytes(path[(path.LastIndexOf('/') + 1)..]), 0]);
+            stream.Write([(byte)(parent >> 8), (byte)parent, (byte)(isFolder ? 1 : 0)]);
+            if (!isFolder)
+            {
+                stream.Write(Enumerable.Repeat((byte)0xDD, 24).ToArray());
+            }
+        }
+    }
+
     public static string WriteStage(TempDirectory temp, string folder, params (string Name, byte[] Data)[] files)
     {
         var path = Directory.CreateDirectory(temp.GetPath(folder)).FullName;

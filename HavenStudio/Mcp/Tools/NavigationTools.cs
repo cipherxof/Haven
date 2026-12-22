@@ -133,7 +133,7 @@ public sealed class NavigationTools(MapSession session)
 
         WorkspacePath Place(string extension) =>
             stage.Files.Snapshot!.WithExtension(extension).FirstOrDefault(file => Path.GetFileNameWithoutExtension(file.Name) == name)?.Path
-            ?? WorkspacePath.Physical(Path.Combine(stage.Files.RootPath, name + extension));
+            ?? WorkspacePath.Physical(stage.Files.GetPhysicalPath(name + extension));
     }
 
     private static async Task EditAsync(OpenStage stage, string description, Action<ZonDocumentSession> edit)

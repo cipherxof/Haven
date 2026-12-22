@@ -934,7 +934,7 @@ public sealed class FileExplorerOperations
             ?? throw new InvalidOperationException("The workspace has not been scanned.");
         var candidates = snapshot.WithExtension(".geom")
             .Select(file => file.Path)
-            .Where(path => IsSameLogicalDirectory(gcxPath, path))
+            .Where(gcxPath.IsSameDirectoryAs)
             .OrderBy(path => path.FileName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
         if (candidates.Length == 0)
@@ -964,34 +964,9 @@ public sealed class FileExplorerOperations
         return candidates[0];
     }
 
-    private static bool IsSameLogicalDirectory(WorkspacePath left, WorkspacePath right)
-    {
-        if (left.IsArchiveEntry != right.IsArchiveEntry)
-        {
-            return false;
-        }
-        if (left.IsArchiveEntry)
-        {
-            return left.PhysicalPath.Equals(right.PhysicalPath, StringComparison.OrdinalIgnoreCase) &&
-                GetArchiveDirectory(left.ArchiveEntryName)
-                    .Equals(GetArchiveDirectory(right.ArchiveEntryName), StringComparison.OrdinalIgnoreCase);
-        }
-        return string.Equals(
-            Path.GetDirectoryName(left.PhysicalPath),
-            Path.GetDirectoryName(right.PhysicalPath),
-            StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string GetArchiveDirectory(string? entryName)
-    {
-        var normalized = (entryName ?? string.Empty).Replace('\\', '/');
-        var separator = normalized.LastIndexOf('/');
-        return separator < 0 ? string.Empty : normalized[..separator];
-    }
-
     private static string ToWorkspaceRelativeSource(IWorkspaceCatalog workspace, WorkspacePath path)
     {
-        var physical = Path.GetRelativePath(workspace.RootPath, path.PhysicalPath).Replace('\\', '/');
+        var physical = workspace.GetRelativePath(path.PhysicalPath).Replace('\\', '/');
         return path.IsArchiveEntry
             ? $"{physical}::{path.ArchiveEntryName!.Replace('\\', '/')}"
             : physical;
@@ -1007,11 +982,11 @@ public sealed class FileExplorerOperations
         var physicalPart = separator < 0 ? source : source[..separator];
         var physicalPath = Path.GetFullPath(
             Path.Combine(workspace.RootPath, physicalPart.Replace('/', Path.DirectorySeparatorChar)));
-        var relative = Path.GetRelativePath(workspace.RootPath, physicalPath);
-        if (relative == ".." || relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        if (!workspace.Contains(physicalPath))
         {
             throw new InvalidDataException($"Map source '{source}' escapes the workspace root.");
         }
+        physicalPath = workspace.GetPhysicalPath(workspace.GetRelativePath(physicalPath));
 
         var path = separator < 0
             ? WorkspacePath.Physical(physicalPath)

@@ -18,6 +18,7 @@ using Serilog;
 namespace HavenStudio.Services.Game;
 
 /// <summary>A folder of the game that can be opened in the editor.</summary>
+/// <param name="Folder">The folder to open. Files of the stage can also be in another one, see <see cref="StageFolders"/>.</param>
 /// <param name="Location">The folder that holds the stage, relative to the game folder.</param>
 /// <param name="IsShared">The game keeps its files loaded, so every other stage can use them.</param>
 public sealed record GameStage(string Name, string Folder, string Location, bool IsShared = false);
@@ -63,7 +64,7 @@ public sealed class GameIndex
         new(StringComparer.OrdinalIgnoreCase) { CollisionExtension, ".qar", ".dar" };
 
     private readonly IReadOnlySet<string> _sharedFolders;
-    private readonly Dictionary<string, GameStage> _stagesByFolder;
+    private readonly Dictionary<string, (GameStage Stage, StageFolders Folders)> _stagesByFolder;
 
     /// <param name="sharedFolders">Folders of shared stages, relative to the game folder.</param>
     private GameIndex(string root, IReadOnlyList<GameFile> files, IReadOnlySet<string> sharedFolders)
@@ -71,8 +72,13 @@ public sealed class GameIndex
         Root = root;
         Files = files;
         _sharedFolders = sharedFolders;
-        Stages = FindStages(root, files, sharedFolders);
-        _stagesByFolder = Stages.ToDictionary(stage => stage.Folder, StringComparer.Ordinal);
+        _stagesByFolder = FindStages(root, files, sharedFolders);
+        Stages = _stagesByFolder.Values
+            .Select(found => found.Stage)
+            .Distinct()
+            .OrderBy(stage => stage.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(stage => stage.Location, StringComparer.OrdinalIgnoreCase)
+            .ToList();
         SharedStage = Stages.Where(stage => stage.IsShared).MaxBy(GetArchiveSize);
     }
 
@@ -90,13 +96,26 @@ public sealed class GameIndex
         name.EndsWith(".dat", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The stage that a file or folder belongs to.</summary>
-    public GameStage? FindStage(string path)
+    public GameStage? FindStage(string path) => Find(path)?.Stage;
+
+    /// <summary>The stage with files in exactly this folder.</summary>
+    public GameStage? GetStage(string folder) => _stagesByFolder.GetValueOrDefault(folder).Stage;
+
+    /// <summary>False when a stage has the file twice and the game uses the other one.</summary>
+    public bool IsUsed(GameFile file)
+    {
+        var path = Path.Combine(Root, file.Path);
+        return Find(path) is not { Folders: var folders } ||
+               folders.GetCopies(folders.GetRelativePath(path)).FirstOrDefault(File.Exists) == path;
+    }
+
+    private (GameStage Stage, StageFolders Folders)? Find(string path)
     {
         for (var folder = path; folder?.Length >= Root.Length; folder = Path.GetDirectoryName(folder))
         {
-            if (_stagesByFolder.TryGetValue(folder, out var stage))
+            if (_stagesByFolder.TryGetValue(folder, out var found))
             {
-                return stage;
+                return found;
             }
         }
         return null;
@@ -166,14 +185,10 @@ public sealed class GameIndex
         return new GameIndex(Root, files, _sharedFolders);
     }
 
-    private long GetArchiveSize(GameStage stage)
-    {
-        var folder = Path.GetRelativePath(Root, stage.Folder) + Path.DirectorySeparatorChar;
-        return Files
-            .Where(file => file.Path.StartsWith(folder, StringComparison.Ordinal) &&
-                           file.Path.EndsWith(ArchiveExtension, StringComparison.OrdinalIgnoreCase))
-            .Sum(file => file.Length);
-    }
+    private long GetArchiveSize(GameStage stage) => Files
+        .Where(file => HasExtension(file.Path, ArchiveExtension) &&
+                       FindStage(Path.Combine(Root, file.Path)) == stage && IsUsed(file))
+        .Sum(file => file.Length);
 
     private static HashSet<string> FindSharedFolders(
         string root,
@@ -327,7 +342,8 @@ public sealed class GameIndex
     /// <summary>
     /// A stage is a folder with a manifest or a script. Without those it is the topmost folder with a map or archives.
     /// </summary>
-    private static List<GameStage> FindStages(
+    /// <returns>The stages by their folders. A stage with files in two folders is there for both.</returns>
+    private static Dictionary<string, (GameStage Stage, StageFolders Folders)> FindStages(
         string root,
         IReadOnlyList<GameFile> files,
         IReadOnlySet<string> sharedFolders)
@@ -339,17 +355,21 @@ public sealed class GameIndex
         stages.UnionWith(others
             .Where(folder => !Parents(folder).Any(parent => stages.Contains(parent) || others.Contains(parent)))
             .ToArray());
-        return stages
-            .Select(folder => folder.Length == 0
-                ? new GameStage(Path.GetFileName(root), root, string.Empty)
-                : new GameStage(
-                    Path.GetFileName(folder),
-                    Path.Combine(root, folder),
-                    (Path.GetDirectoryName(folder) ?? string.Empty).Replace('\\', '/'),
-                    sharedFolders.Contains(folder)))
-            .OrderBy(stage => stage.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(stage => stage.Location, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var found = new Dictionary<string, (GameStage Stage, StageFolders Folders)>(StringComparer.Ordinal);
+        foreach (var folder in stages)
+        {
+            var folders = StageFolders.Find(Path.Combine(root, folder));
+            var stage = new GameStage(
+                Path.GetFileName(folders.Root),
+                folders.Root,
+                (Path.GetDirectoryName(Path.GetRelativePath(root, folders.Root)) ?? string.Empty).Replace('\\', '/'),
+                folders.All.Any(part => sharedFolders.Contains(Path.GetRelativePath(root, part))));
+            foreach (var part in folders.All)
+            {
+                found[part] = (stage, folders);
+            }
+        }
+        return found;
     }
 
     private static HashSet<string> FoldersOf(IEnumerable<GameFile> files) =>

@@ -112,11 +112,13 @@ public sealed class OctocamoStage
     private static IEnumerable<WorkspaceFile> FindBeside(
         IWorkspaceCatalog files, WorkspacePath geometry, string extension)
     {
-        var folder = Path.GetDirectoryName(geometry.PhysicalPath);
+        var folder = GetFolder(geometry);
         return files.Snapshot?.WithExtension(extension).Where(file =>
-            string.Equals(Path.GetDirectoryName(file.Path.PhysicalPath), folder, StringComparison.Ordinal) &&
+            string.Equals(GetFolder(file.Path), folder, StringComparison.Ordinal) &&
             (!file.Path.IsArchiveEntry || Path.GetFileName(file.Path.PhysicalPath)
                 .StartsWith("cache", StringComparison.OrdinalIgnoreCase))) ?? [];
+
+        static string? GetFolder(WorkspacePath path) => Path.GetDirectoryName(StageFolders.ToReleased(path.PhysicalPath));
     }
 
     private static bool IsArchiveNamed(WorkspacePath path, string name) =>

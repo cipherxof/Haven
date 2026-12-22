@@ -109,6 +109,20 @@ public sealed class StageExporterTests
     }
 
     [Fact]
+    public void An_updated_file_that_the_game_ignores_is_not_exported()
+    {
+        using var temp = new TempDirectory();
+        var stage = WriteOnlineStage(temp);
+        WriteStage(temp, $"mgo2/o/dl/p/stage/{Name}", Encrypt(("scenerio.gcx", [6, 6, 6])));
+        File.WriteAllBytes(temp.GetPath("mgo2/o/dl/.p"), BuildUpdateList(
+            $"stage/{Name}/data.cnf", $"stage/{Name}/cache_012000.dar", $"stage/{Name}/cache_012000.dlz"));
+
+        var result = StageExporter.Export(stage, GameType.MetalGearOnline2, temp.GetPath("out"), targetGame: null);
+
+        Assert.Equal(Script, File.ReadAllBytes(Path.Combine(result.Folder, "scenerio.gcx")));
+    }
+
+    [Fact]
     public void Nothing_is_written_over_other_files()
     {
         using var temp = new TempDirectory();

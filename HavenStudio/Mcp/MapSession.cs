@@ -199,7 +199,7 @@ public sealed class MapSession : IDisposable
     private async Task<OpenStage> OpenInWindowAsync(
         MainWindowViewModel window, string? folder, GameType? game, bool discardChanges)
     {
-        if (folder == null || folder == window.Workspace?.RootPath)
+        if (folder == null || StageFolders.Find(folder).Root == window.Workspace?.RootPath)
         {
             return LookAtWindow();
         }

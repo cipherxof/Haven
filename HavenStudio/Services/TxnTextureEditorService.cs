@@ -387,7 +387,8 @@ public sealed class TxnTextureEditorService
         var directory = Path.GetDirectoryName(_txnWorkspacePath.PhysicalPath)
             ?? throw new InvalidOperationException("The TXN path has no directory.");
         var stem = Path.GetFileNameWithoutExtension(_txnWorkspacePath.PhysicalPath);
-        var newContainerPath = WorkspacePath.Physical(Path.Combine(directory, $"{stem}.dld"));
+        var newContainerPath = WorkspacePath.Physical(_workspace.GetPhysicalPath(
+            _workspace.GetRelativePath(Path.Combine(directory, $"{stem}.dld"))));
         var newContainer = new ContainerRef(
             newContainerPath, isDlz: false, new DldFile { Dci = _dci.For(newContainerPath) }) { IsDirty = true };
         _containers.Add(newContainer);

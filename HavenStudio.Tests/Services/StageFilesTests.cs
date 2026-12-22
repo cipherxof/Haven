@@ -31,6 +31,7 @@ public sealed class StageFilesTests
     [Theory]
     [InlineData("game/o/stage/n004a")]
     [InlineData("copies/n004a")]
+    [InlineData("game/o/dl/p/stage/n004a")]
     public async Task An_encrypted_stage_is_read_decrypted_and_written_encrypted(string folder)
     {
         using var temp = new TempDirectory();

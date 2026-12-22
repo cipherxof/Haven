@@ -43,7 +43,7 @@ internal sealed class GameMeshFinder
 
     public GameMeshFinder(GameIndex index)
     {
-        foreach (var file in index.Files.Where(file => file.Meshes?.Count > 0))
+        foreach (var file in index.Files.Where(file => file.Meshes?.Count > 0 && index.IsUsed(file)))
         {
             var path = Path.Combine(index.Root, file.Path);
             if (index.FindStage(path) is not { } stage)
@@ -64,7 +64,7 @@ internal sealed class GameMeshFinder
                 sources.Add(new GameMeshSource(stage, path));
             }
         }
-        foreach (var file in index.Files.Where(file => file.PlacedMeshes?.Count > 0))
+        foreach (var file in index.Files.Where(file => file.PlacedMeshes?.Count > 0 && index.IsUsed(file)))
         {
             foreach (var placed in file.PlacedMeshes!.Where(placed => _sources.ContainsKey(placed.Mesh)))
             {

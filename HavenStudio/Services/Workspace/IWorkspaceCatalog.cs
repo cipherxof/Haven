@@ -15,6 +15,14 @@ public interface IWorkspaceCatalog
     Endianness Endianness { get; }
     WorkspaceSnapshot? Snapshot { get; }
 
+    /// <summary>The folders with the files of the stage, <see cref="RootPath"/> first. See <see cref="StageFolders"/>.</summary>
+    IReadOnlyList<string> Folders => [RootPath];
+    bool Contains(string physicalPath) => StageFolders.IsInside(physicalPath, RootPath);
+    /// <summary>The path of a file as if all files of the stage were in one folder.</summary>
+    string GetRelativePath(string physicalPath) => Path.GetRelativePath(RootPath, physicalPath);
+    /// <summary>Where the file with this relative path is. For a new file, where the game looks for it.</summary>
+    string GetPhysicalPath(string relativePath) => Path.GetFullPath(relativePath, RootPath);
+
     Task<WorkspaceSnapshot> ScanAsync(
         CancellationToken cancellationToken = default,
         IProgress<WorkspaceScanProgress>? progress = null);

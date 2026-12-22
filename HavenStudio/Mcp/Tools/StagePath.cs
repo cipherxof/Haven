@@ -21,7 +21,7 @@ internal static class StagePath
 
     public static string Write(OpenStage stage, WorkspacePath path)
     {
-        var file = Path.GetRelativePath(stage.Files.RootPath, path.PhysicalPath).Replace('\\', '/');
+        var file = stage.Files.GetRelativePath(path.PhysicalPath).Replace('\\', '/');
         return path.IsArchiveEntry ? $"{file}{Separator}{path.ArchiveEntryName}" : file;
     }
 
@@ -29,9 +29,8 @@ internal static class StagePath
     public static WorkspacePath Read(OpenStage stage, string text)
     {
         var parts = text.Trim().Split(Separator, 2);
-        var root = stage.Files.RootPath;
-        var file = Path.GetFullPath(parts[0].Replace('\\', '/'), root);
-        if (parts[0].Length == 0 || !file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        var file = Path.GetFullPath(parts[0].Replace('\\', '/'), stage.Files.RootPath);
+        if (parts[0].Length == 0 || !stage.Files.Contains(file) || stage.Files.Folders.Contains(file))
         {
             throw new ToolException($"\"{text}\" is not a file in the folder of {stage.Name}. {Description}");
         }
@@ -39,6 +38,7 @@ internal static class StagePath
         {
             throw new ToolException($"\"{text}\" is not a file in an archive. {Description}");
         }
+        file = stage.Files.GetPhysicalPath(stage.Files.GetRelativePath(file));
         var path = parts.Length == 2 ? WorkspacePath.ArchiveEntry(file, parts[1]) : WorkspacePath.Physical(file);
         // On Windows a name in other capitals is the same file.
         return stage.Files.Snapshot!.Files
@@ -86,7 +86,7 @@ internal static class StagePath
             throw new ToolException($"{name} needs a full path.");
         }
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
-        string?[] forbidden = [session.Stage.Files.RootPath, session.Library.Index?.Root];
+        string?[] forbidden = [.. session.Stage.Files.Folders, session.Library.Index?.Root];
         if (forbidden.OfType<string>().FirstOrDefault(root =>
                 full == root || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) is { } folder)
         {

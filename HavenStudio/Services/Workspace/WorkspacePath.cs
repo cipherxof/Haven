@@ -80,8 +80,8 @@ public sealed record WorkspacePath
 
     /// <summary>
     /// Whether this path and <paramref name="other"/> live in the same logical directory,
-    /// meaning the same archive and entry folder for archive entries, or the same physical
-    /// directory for loose files.
+    /// meaning the same archive and entry folder for archive entries, or the same folder of a
+    /// stage for loose files. The files of an update count as beside those of the release.
     /// </summary>
     public bool IsSameDirectoryAs(WorkspacePath other)
     {
@@ -100,8 +100,8 @@ public sealed record WorkspacePath
         }
 
         return string.Equals(
-            Path.GetDirectoryName(PhysicalPath),
-            Path.GetDirectoryName(other.PhysicalPath),
+            Path.GetDirectoryName(StageFolders.ToReleased(PhysicalPath)),
+            Path.GetDirectoryName(StageFolders.ToReleased(other.PhysicalPath)),
             physicalComparison);
     }
 

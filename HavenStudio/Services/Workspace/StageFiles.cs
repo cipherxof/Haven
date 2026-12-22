@@ -51,7 +51,8 @@ public sealed class StageFiles
     {
         if (!Directory.Exists(directory))
         {
-            return null;
+            // The first file of a new folder is encrypted like those in the other folder of the stage.
+            return StageFolders.Find(directory).All.FirstOrDefault(Directory.Exists) is { } other ? FindKey(other) : null;
         }
         var files = new DirectoryInfo(directory).GetFiles();
         var samples = files

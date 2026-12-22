@@ -27,7 +27,7 @@ public sealed class FileTools(MapSession session)
         var stage = session.Stage;
         var edited = stage.Files.UnsavedFiles.Concat(stage.GetEditedDocuments()).ToHashSet();
         var originals = stage.AreOriginalsKept
-            ? session.Library.Originals!.GetChangedFiles(stage.Files.RootPath).ToHashSet(StringComparer.Ordinal)
+            ? stage.Files.Folders.SelectMany(session.Library.Originals!.GetChangedFiles).ToHashSet(StringComparer.Ordinal)
             : [];
         var found = Arguments.Take(stage.Files.Snapshot!.Files
             .Select(file => new FileItem(
@@ -184,12 +184,19 @@ public sealed class FileTools(MapSession session)
         }
         // The files of an archive go with it.
         found = found.Where(path => !path.IsArchiveEntry || !found.Contains(WorkspacePath.Physical(path.PhysicalPath))).ToArray();
+        var warnings = found
+            .Where(path => !path.IsArchiveEntry)
+            .SelectMany(path => stage.Files.Folders
+                .Select(folder => Path.Combine(folder, stage.Files.GetRelativePath(path.PhysicalPath)))
+                .Where(copy => copy != path.PhysicalPath && File.Exists(copy)))
+            .Select(copy => $"The stage had {Path.GetFileName(copy)} twice, because the game keeps updated files apart. The other one is still in {Path.GetDirectoryName(copy)}. Delete {Path.GetFileName(copy)} again to remove it too.")
+            .ToList();
         return await ChangeAsync(
             stage,
             found.Length == 1 ? $"delete {found[0].FileName}" : $"delete {found.Length} files",
             found.Select(path => new WorkspaceChange(path, null)).ToArray(),
             0,
-            []);
+            warnings);
     }
 
     [McpServerTool(Name = "restore_files", Title = "Put files back", Destructive = true, Idempotent = true, OpenWorld = false)]

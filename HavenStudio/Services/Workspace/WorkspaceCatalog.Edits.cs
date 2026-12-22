@@ -213,7 +213,7 @@ public sealed partial class WorkspaceCatalog
         {
             return [];
         }
-        var relativePath = Path.GetRelativePath(RootPath, physicalPath);
+        var relativePath = GetRelativePath(physicalPath);
         var length = edit?.Data?.LongLength ?? new FileInfo(physicalPath).Length;
         var file = new WorkspaceFile(path, relativePath, length, edit?.Revision ?? 0);
         return !file.IsArchiveContainer

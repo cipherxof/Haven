@@ -364,9 +364,9 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
             new ZonGenerateOptions { Endianness = source.Workspace.Endianness },
             new Nv2GenerateOptions { Endianness = source.Workspace.Endianness }), token);
         string stem = Path.GetFileNameWithoutExtension(source.SourcePath.FileName);
-        string directory = Path.GetDirectoryName(source.SourcePath.PhysicalPath) ?? string.Empty;
-        var zonPath = WorkspacePath.Physical(Path.Combine(directory, stem + ".gen.zon"));
-        var nv2Path = WorkspacePath.Physical(Path.Combine(directory, stem + ".gen.nv2"));
+        string directory = Path.GetDirectoryName(source.Workspace.GetRelativePath(source.SourcePath.PhysicalPath)) ?? string.Empty;
+        var zonPath = WorkspacePath.Physical(source.Workspace.GetPhysicalPath(Path.Combine(directory, stem + ".gen.zon")));
+        var nv2Path = WorkspacePath.Physical(source.Workspace.GetPhysicalPath(Path.Combine(directory, stem + ".gen.nv2")));
         await Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();

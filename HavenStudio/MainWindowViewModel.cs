@@ -442,8 +442,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private async Task LoadStageAsync(string folderPath)
     {
         MapEditor.BeginNavigationWorkspaceChange();
-        folderPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
-        var rootDirectory = new DirectoryInfo(folderPath);
         var loadGeneration = Interlocked.Increment(ref _workspaceLoadGeneration);
         _isWorkspaceScanning = true;
         _workspaceScanProgress = null;
@@ -454,6 +452,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             folderPath,
             Extensions.EndianBinaryReader.DefaultEndianness,
             () => Library.Originals);
+        folderPath = catalog.RootPath;
         var progress = new Progress<WorkspaceScanProgress>(value =>
         {
             if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration))
@@ -488,7 +487,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         _fileNodes = BuildNodes(snapshot);
         ShowFiles();
 
-        _rootFolderName = rootDirectory.Name;
+        _rootFolderName = Path.GetFileName(folderPath);
         _rootFolderPath = folderPath;
         OnPropertyChanged(nameof(RootFolderName));
         OnPropertyChanged(nameof(StageName));

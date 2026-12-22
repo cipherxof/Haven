@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Extensions;
@@ -10,6 +11,7 @@ using HavenStudio.Formats;
 using HavenStudio.Formats.Dar;
 using HavenStudio.Formats.Qar;
 using HavenStudio.Services;
+using HavenStudio.Services.Game;
 using Serilog;
 
 namespace HavenStudio.Services.Workspace;
@@ -25,6 +27,7 @@ public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
     private static object WriteLock(WorkspacePath path) => WriteLocks.GetOrAdd(path.PhysicalPath, _ => new object());
 
     private readonly StageFiles _files = new();
+    private readonly StageFolders _folders;
     private readonly object _cacheLock = new();
     private readonly Dictionary<string, CachedArchive> _archiveCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _snapshotLock = new();
@@ -39,12 +42,13 @@ public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
             throw new ArgumentException("A workspace root is required.", nameof(rootPath));
         }
 
-        RootPath = Path.GetFullPath(rootPath);
+        _folders = StageFolders.Find(rootPath);
         Endianness = endianness;
         _originals = originals;
     }
 
-    public string RootPath { get; }
+    public string RootPath => _folders.Root;
+    public IReadOnlyList<string> Folders => _folders.All;
     public Endianness Endianness { get; }
 
     public WorkspaceSnapshot? Snapshot
@@ -63,6 +67,20 @@ public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
         IProgress<WorkspaceScanProgress>? progress = null)
     {
         return Task.Run(() => Scan(cancellationToken, progress), cancellationToken);
+    }
+
+    public bool Contains(string physicalPath) => _folders.Contains(physicalPath);
+
+    public string GetRelativePath(string physicalPath) => _folders.GetRelativePath(physicalPath);
+
+    public string GetPhysicalPath(string relativePath)
+    {
+        var edits = _edits;
+        return _folders.GetCopies(relativePath).FirstOrDefault(copy =>
+                   Path.Exists(copy) || edits.GetValueOrDefault(WorkspacePath.Physical(copy)) is { Data: not null })
+               ?? Snapshot?.Files.FirstOrDefault(file => !file.IsArchiveEntry &&
+                   file.RelativePath.Equals(relativePath, StringComparison.OrdinalIgnoreCase))?.Path.PhysicalPath
+               ?? _folders.GetNewPath(relativePath);
     }
 
     public Stream OpenRead(WorkspacePath path)
@@ -214,12 +232,8 @@ public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
         }
 
         var directories = new List<string>();
-        var files = new List<WorkspaceFile>();
-        var discoveredArchives = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var pendingDirectories = new Stack<string>();
-        pendingDirectories.Push(RootPath);
-        var physicalFilesScanned = 0;
-        var archiveEntriesIndexed = 0;
+        var looseFiles = new List<WorkspaceFile>();
+        var pendingDirectories = new Stack<string>(_folders.All.Where(Directory.Exists).Reverse());
 
         while (pendingDirectories.Count > 0)
         {
@@ -228,52 +242,59 @@ public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
             foreach (var entryPath in Directory.EnumerateFileSystemEntries(directory))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var relativePath = _folders.GetRelativePath(entryPath);
                 if (Directory.Exists(entryPath))
                 {
-                    var relativeDirectory = Path.GetRelativePath(RootPath, entryPath);
-                    directories.Add(relativeDirectory);
+                    directories.Add(relativePath);
                     pendingDirectories.Push(entryPath);
                     continue;
                 }
 
-                if (!File.Exists(entryPath))
+                // An updated file hides the one of the release.
+                if (File.Exists(entryPath) && _folders.GetCopies(relativePath).FirstOrDefault(File.Exists) == entryPath)
                 {
-                    continue;
+                    looseFiles.Add(new WorkspaceFile(
+                        WorkspacePath.Physical(entryPath), relativePath, new FileInfo(entryPath).Length));
                 }
-
-                var info = new FileInfo(entryPath);
-                var physicalPath = WorkspacePath.Physical(info.FullName);
-                var relativePath = Path.GetRelativePath(RootPath, info.FullName);
-                files.Add(new WorkspaceFile(physicalPath, relativePath, info.Length));
-                physicalFilesScanned++;
-
-                if (physicalPath.Extension is ".qar" or ".dar")
-                {
-                    discoveredArchives.Add(physicalPath.PhysicalPath);
-                    try
-                    {
-                        var archive = GetArchive(physicalPath.PhysicalPath);
-                        foreach (var archiveEntry in archive.Entries)
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            files.Add(new WorkspaceFile(
-                                WorkspacePath.ArchiveEntry(physicalPath.PhysicalPath, archiveEntry.Name),
-                                relativePath,
-                                archiveEntry.Data.LongLength));
-                            archiveEntriesIndexed++;
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        Log.Error(ex, "Failed to index archive {ArchivePath}", physicalPath.PhysicalPath);
-                    }
-                }
-
-                progress?.Report(new WorkspaceScanProgress(
-                    physicalFilesScanned,
-                    archiveEntriesIndexed,
-                    relativePath));
             }
+        }
+
+        var files = new List<WorkspaceFile>();
+        var discoveredArchives = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var physicalFilesScanned = 0;
+        var archiveEntriesIndexed = 0;
+        foreach (var file in InGameOrder(looseFiles))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            files.Add(file);
+            physicalFilesScanned++;
+
+            if (file.IsArchiveContainer)
+            {
+                discoveredArchives.Add(file.Path.PhysicalPath);
+                try
+                {
+                    var archive = GetArchive(file.Path.PhysicalPath);
+                    foreach (var archiveEntry in archive.Entries)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        files.Add(new WorkspaceFile(
+                            WorkspacePath.ArchiveEntry(file.Path.PhysicalPath, archiveEntry.Name),
+                            file.RelativePath,
+                            archiveEntry.Data.LongLength));
+                        archiveEntriesIndexed++;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.Error(ex, "Failed to index archive {ArchivePath}", file.Path.PhysicalPath);
+                }
+            }
+
+            progress?.Report(new WorkspaceScanProgress(
+                physicalFilesScanned,
+                archiveEntriesIndexed,
+                file.RelativePath));
         }
 
         RemoveUndiscoveredArchives(discoveredArchives);
@@ -287,6 +308,33 @@ public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
 
         RefreshInSnapshot(_edits.Keys.Select(path => path.PhysicalPath));
         return Snapshot!;
+    }
+
+    /// <summary>
+    /// Puts the files in the order of data.cnf. Archives of updates come first there, and the game uses the first file
+    /// of a name. Files that the game does not load, such as copies that somebody left in the folder, come last.
+    /// </summary>
+    private IEnumerable<WorkspaceFile> InGameOrder(IReadOnlyList<WorkspaceFile> files)
+    {
+        if (files.FirstOrDefault(file =>
+                file.RelativePath.Equals(ModelImporter.ManifestName, StringComparison.OrdinalIgnoreCase)) is not { } manifest)
+        {
+            return files;
+        }
+        var places = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var line in Encoding.Latin1.GetString(ReadAllBytes(manifest.Path)).Split('\n'))
+            {
+                // Lines can have a mark or a folder in front of the name.
+                places.TryAdd(line[(line.LastIndexOfAny(['@', '?', '/', '\\']) + 1)..].Trim(), places.Count);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning(exception, "Failed to read {ManifestPath}, so the order of the files is not known", manifest.Path);
+        }
+        return files.OrderBy(file => places.GetValueOrDefault(file.RelativePath, int.MaxValue));
     }
 
     private CachedArchive GetSavedArchive(string archivePath)
@@ -465,15 +513,18 @@ public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
             }
 
             var files = _snapshot.Files.ToList();
-            foreach (var physicalPath in physicalPaths.Distinct(StringComparer.Ordinal))
+            foreach (var relativePath in physicalPaths.Select(_folders.GetRelativePath).Distinct(StringComparer.Ordinal))
             {
                 // The first file of a kind is the one that the stage uses, so files keep their place.
+                var copies = _folders.GetCopies(relativePath);
                 var index = files.FindIndex(IsPartOf);
                 files.RemoveAll(IsPartOf);
-                files.InsertRange(index < 0 ? files.Count : index, Describe(physicalPath));
+                files.InsertRange(
+                    index < 0 ? files.Count : index,
+                    copies.Select(copy => Describe(copy).ToArray()).FirstOrDefault(found => found.Length > 0) ?? []);
 
                 bool IsPartOf(WorkspaceFile file) =>
-                    file.Path.PhysicalPath.Equals(physicalPath, StringComparison.OrdinalIgnoreCase);
+                    copies.Contains(file.Path.PhysicalPath, StringComparer.OrdinalIgnoreCase);
             }
             _snapshot = new WorkspaceSnapshot(RootPath, _snapshot.Directories.Concat(files.SelectMany(GetFolders)), files);
         }
@@ -502,9 +553,7 @@ public sealed partial class WorkspaceCatalog : IWorkspaceCatalog
 
     private void EnsureBelongsToWorkspace(WorkspacePath path)
     {
-        var relative = Path.GetRelativePath(RootPath, path.PhysicalPath);
-        if (Path.IsPathRooted(relative) || relative == ".." ||
-            relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        if (!Contains(path.PhysicalPath))
         {
             throw new ArgumentException(
                 $"Path '{path.PhysicalPath}' is outside workspace '{RootPath}'.",

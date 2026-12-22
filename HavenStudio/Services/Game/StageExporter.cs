@@ -44,7 +44,7 @@ public sealed class StageExporter
     private readonly CryptoService _crypto = new();
     private readonly List<string> _warnings = [];
     private readonly SortedSet<string> _copied = new(StringComparer.OrdinalIgnoreCase);
-    private readonly IReadOnlyList<string> _layers;
+    private readonly StageFolders _folders;
     private readonly string _name;
     private readonly Endianness _from;
     private readonly bool _toArcade;
@@ -52,7 +52,7 @@ public sealed class StageExporter
 
     private StageExporter(string folder, GameType from)
     {
-        _layers = FindLayers(folder);
+        _folders = StageFolders.Find(folder);
         _name = Path.GetFileName(folder);
         _from = from.GetByteOrder();
         _toArcade = from == GameType.MetalGearOnline2;
@@ -80,7 +80,7 @@ public sealed class StageExporter
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         var exporter = new StageExporter(folder, from);
         var target = Path.Combine(Path.GetFullPath(output), exporter._name);
-        if (exporter._layers.Any(layer => IsInside(target, layer) || IsInside(layer, target)))
+        if (exporter._folders.All.Any(part => StageFolders.IsInside(target, part) || StageFolders.IsInside(part, target)))
         {
             throw new InvalidOperationException("Choose a folder outside the stage.");
         }
@@ -93,37 +93,9 @@ public sealed class StageExporter
         return new StageExport(target, exporter._warnings);
     }
 
-    private static bool IsInside(string path, string folder) =>
-        (path + Path.DirectorySeparatorChar).StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-
-    /// <summary>
-    /// The folders of a stage, the one whose files win first. MGO2 keeps the files that its updates changed under
-    /// dl/p, beside the folder of the files it was released with.
-    /// </summary>
-    private static List<string> FindLayers(string folder)
+    private byte[]? Read(StageFolders folders, string name)
     {
-        var name = Path.GetFileName(folder);
-        var stages = Path.GetDirectoryName(folder);
-        var root = Path.GetDirectoryName(stages);
-        if (stages == null || root == null || !Path.GetFileName(stages).Equals("stage", StringComparison.OrdinalIgnoreCase))
-        {
-            return [folder];
-        }
-        var patches = Path.GetDirectoryName(root);
-        if (Path.GetFileName(root) == "p" && Path.GetFileName(patches) == "dl" &&
-            Path.GetDirectoryName(patches) is { } game)
-        {
-            var released = Path.Combine(game, "stage", name);
-            return Directory.Exists(released) ? [folder, released] : [folder];
-        }
-        var patch = Path.Combine(root, "dl", "p", "stage", name);
-        return Directory.Exists(patch) ? [patch, folder] : [folder];
-    }
-
-    private byte[]? Read(IReadOnlyList<string> layers, string name)
-    {
-        var path = layers.Select(layer => Path.Combine(layer, name)).FirstOrDefault(File.Exists);
-        if (path == null)
+        if (folders.GetCopies(name).FirstOrDefault(File.Exists) is not { } path)
         {
             return null;
         }
@@ -146,7 +118,7 @@ public sealed class StageExporter
     /// <returns>The files of the new stage.</returns>
     private Dictionary<string, byte[]> Convert(string? targetGame, CancellationToken cancellationToken)
     {
-        var manifest = Read(_layers, ManifestName)
+        var manifest = Read(_folders, ManifestName)
                        ?? throw new InvalidDataException($"The stage has no {ManifestName}.");
         var lines = Lines(manifest);
         var names = lines.Select(FileOf).OfType<string>().ToList();
@@ -171,7 +143,7 @@ public sealed class StageExporter
                 dropped.Add(name);
                 continue;
             }
-            if (Read(_layers, name) is not { } data)
+            if (Read(_folders, name) is not { } data)
             {
                 dropped.Add(name);
                 // The Arcade version lists the data of its HUD, which is not in the folder of a stage.
@@ -204,7 +176,7 @@ public sealed class StageExporter
             _warnings.Add("Copied as they are, without knowing whether the other game stores them the same way: " +
                           $"{string.Join(", ", _copied)}");
         }
-        var unlisted = _layers.SelectMany(Directory.EnumerateFiles).Select(path => Path.GetFileName(path))
+        var unlisted = _folders.All.Where(Directory.Exists).SelectMany(Directory.EnumerateFiles).Select(path => Path.GetFileName(path))
             .Except(names.Append(ManifestName), StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
@@ -220,7 +192,7 @@ public sealed class StageExporter
         var files = new List<DciFile>();
         foreach (var name in names.Where(name => Has(name, ".dci")))
         {
-            if (Read(_layers, name) is { } data)
+            if (Read(_folders, name) is { } data)
             {
                 using var stream = new MemoryStream(data, writable: false);
                 files.Add(DciFile.Read(stream, _from));
@@ -378,16 +350,17 @@ public sealed class StageExporter
                           "Choose the game folder of Metal Gear Arcade in the preferences, then export again.");
             return;
         }
+        var templateFolders = StageFolders.Find(template);
         var isSameStage = Path.GetFileName(template).Equals(_name, StringComparison.OrdinalIgnoreCase);
         var navigation = new List<string>();
         var shared = new List<string>();
-        foreach (var line in Lines(Read([template], ManifestName)!))
+        foreach (var line in Lines(Read(templateFolders, ManifestName)!))
         {
             if (FileOf(line) is not { } name || files.ContainsKey(name) || name != Path.GetFileName(name))
             {
                 continue;
             }
-            var data = Read([template], name);
+            var data = Read(templateFolders, name);
             if (data == null)
             {
                 // Files of the HUD are kept elsewhere in the game.
@@ -419,11 +392,10 @@ public sealed class StageExporter
         {
             return;
         }
-        var folders = FindStages(targetGame, _name).SelectMany(FindLayers).Distinct(StringComparer.Ordinal)
-            .OrderByDescending(folder => folder.Contains(
-                $"{Path.DirectorySeparatorChar}dl{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .ToArray();
-        if (Read(folders, ShaderFile) is not { } shaders)
+        var shaders = FindStages(targetGame, _name)
+            .Select(folder => Read(StageFolders.Find(folder), ShaderFile))
+            .FirstOrDefault(data => data != null);
+        if (shaders == null)
         {
             _warnings.Add($"MGO2 keeps the shaders of a stage in {ShaderFile}, and none was found for {_name}. " +
                           "The stage may not show correctly or not load.");

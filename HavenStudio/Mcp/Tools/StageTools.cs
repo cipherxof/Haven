@@ -42,7 +42,7 @@ public sealed class StageTools(MapSession session)
     [McpServerTool(Name = OpenTool, Title = "Open a stage", ReadOnly = true, OpenWorld = false)]
     [Description("Opens the folder of a stage, which has a .gcx script and usually a .geom file. Loose files and files in .dar and .qar archives both work. Nothing is written. While Haven is open on the user's screen the stage opens there, and the user sees every edit.")]
     public async Task<StageStatus> OpenStage(
-        [Description("The full path of the stage's folder. Leave it out to go on with the stage that is open in the Haven window.")] string? folder = null,
+        [Description("The full path of the stage's folder. Many stages of Metal Gear Online 2 have files in o/stage and in o/dl/p/stage: either folder opens both as one stage. Leave it out to go on with the stage that is open in the Haven window.")] string? folder = null,
         [Description("Which game the files are from: \"mgs4\", \"mgo2\" (Metal Gear Online 2) or \"arcade\". It decides how files are read and from which game folder models come. The default is the game that is chosen in Haven.")] string? game = null,
         [Description("Opens the stage although the open one has unsaved changes, which are lost. Not possible in the Haven window.")] bool discard_changes = false,
         [Description(WhereDescription)] string? where = null,

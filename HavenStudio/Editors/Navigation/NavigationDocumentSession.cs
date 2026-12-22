@@ -71,10 +71,7 @@ public abstract class NavigationDocumentSession<T> where T : class
 
     public IWorkspaceCatalog WorkspaceForDestination(WorkspacePath destination)
     {
-        if (destination.IsArchiveEntry) return Workspace;
-        string relative = System.IO.Path.GetRelativePath(Workspace.RootPath, destination.PhysicalPath);
-        if (!System.IO.Path.IsPathRooted(relative) && relative != ".." &&
-            !relative.StartsWith(".." + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal)) return Workspace;
+        if (destination.IsArchiveEntry || Workspace.Contains(destination.PhysicalPath)) return Workspace;
         return new WorkspaceCatalog(System.IO.Path.GetDirectoryName(destination.PhysicalPath)!, Workspace.Endianness);
     }
 

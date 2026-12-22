@@ -303,7 +303,8 @@ public sealed class ModelImporter
         }
         return place.Key.IsArchiveEntry
             ? WorkspacePath.ArchiveEntry(place.Key.Folder, source.FileName)
-            : WorkspacePath.Physical(Path.Combine(place.Key.Folder, source.FileName));
+            : WorkspacePath.Physical(_target.GetPhysicalPath(
+                _target.GetRelativePath(Path.Combine(place.Key.Folder, source.FileName))));
     }
 
     /// <summary>The game only loads loose files that the stage's manifest lists.</summary>

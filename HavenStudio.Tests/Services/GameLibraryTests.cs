@@ -19,13 +19,14 @@ public sealed class GameLibraryTests
         await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
 
         Assert.False(library.IsLoading);
-        Assert.Equal("4 stages, 3 models", library.StatusText);
+        // The files of an update and those of the release are one stage.
+        Assert.Equal("3 stages, 3 models", library.StatusText);
         Assert.Equal(
-            ["n001a @ o/dl/p/stage", "n001a @ o/stage", "n002a @ o/stage", "s01a @ ww/stage/stage01"],
+            ["n001a @ o/dl/p/stage", "n002a @ o/stage", "s01a @ ww/stage/stage01"],
             library.Stages.Select(stage => $"{stage.Name} @ {stage.Location}").Order(StringComparer.Ordinal));
         var crate = library.Prefabs.Single(prefab => prefab.Title == "crate");
         Assert.Equal(Hash("crate"), crate.Hash);
-        Assert.Equal(3, crate.Sources.Count);
+        Assert.Equal(2, crate.Sources.Count);
         Assert.Contains(library.Prefabs, prefab => prefab.Hash == 0x00abcdef && prefab.Title == "00abcdef");
         Assert.Equal("n002a", library.FindStage(temp.GetPath("game/o/stage/n002a/cache/x.mdn"))?.Name);
         Assert.Null(library.FindStage(temp.GetPath("game/o/stage")));

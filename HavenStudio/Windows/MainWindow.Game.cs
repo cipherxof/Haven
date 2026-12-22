@@ -168,15 +168,15 @@ public partial class MainWindow
                     File.WriteAllBytes(target, workspace.ReadAllBytes(node.Path));
                     return 1;
                 }
+                var folder = workspace.GetRelativePath(node.Path.PhysicalPath);
                 var files = workspace.Snapshot!.Files
-                    .Where(file => !file.IsArchiveEntry && file.Path.PhysicalPath.StartsWith(
-                        node.Path.PhysicalPath + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                    .Where(file => !file.IsArchiveEntry && StageFolders.IsInside(file.RelativePath, folder))
                     .ToArray();
                 foreach (var file in files)
                 {
                     token.ThrowIfCancellationRequested();
                     var destination = Path.Combine(
-                        target, Path.GetRelativePath(node.Path.PhysicalPath, file.Path.PhysicalPath));
+                        target, Path.GetRelativePath(folder, file.RelativePath));
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     File.WriteAllBytes(destination, workspace.ReadAllBytes(file.Path));
                 }
@@ -377,9 +377,10 @@ public partial class MainWindow
 
     private async void OnRestoreOriginals(object? sender, RoutedEventArgs e)
     {
-        var folder = _viewModel.RootFolderPath;
-        var files = folder == null ? [] : _viewModel.Library.Originals?.GetChangedFiles(folder) ?? [];
-        if (folder == null || files.Count == 0)
+        var stage = _viewModel.Workspace;
+        var originals = _viewModel.Library.Originals;
+        var files = stage?.Folders.SelectMany(folder => originals?.GetChangedFiles(folder) ?? []).ToArray() ?? [];
+        if (stage == null || originals == null || files.Length == 0)
         {
             MessageDialog.Info("Nothing to restore", "Originals are kept for stages that you change inside the game folder.");
             return;
@@ -387,7 +388,7 @@ public partial class MainWindow
         if (!await MessageDialog.ConfirmAsync(
                 this,
                 $"Restore the original files of {_viewModel.StageName}?",
-                $"All your changes to {string.Join(", ", files.Select(file => Path.GetRelativePath(folder, file)))} will be lost.",
+                $"All your changes to {string.Join(", ", files.Select(stage.GetRelativePath))} will be lost.",
                 "Restore",
                 MessageType.Warning))
         {
@@ -395,8 +396,14 @@ public partial class MainWindow
         }
         await RunWithGameAsync(async token =>
         {
-            await Task.Run(() => _viewModel.Library.Originals!.Restore(folder), token);
-            await _viewModel.LoadFromFolderAsync(folder);
+            await Task.Run(() =>
+            {
+                foreach (var folder in stage.Folders)
+                {
+                    originals.Restore(folder);
+                }
+            }, token);
+            await _viewModel.LoadFromFolderAsync(stage.RootPath);
             RefreshGame();
         });
     }
