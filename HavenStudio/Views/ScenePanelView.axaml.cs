@@ -20,7 +20,18 @@ public partial class ScenePanelView : UserControl
 
     public FileExplorerView FileExplorer => FilesView;
 
-    public void ShowFiles() => FilesTab.IsChecked = true;
+    public void ShowFiles() => Show(FilesTab);
+    public void ShowPrefabs() => Show(PrefabsTab);
+    public void ShowGame() => Show(GameTab);
+
+    private void Show(RadioButton tab)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            viewModel.IsScenePanelVisible = true;
+        }
+        tab.IsChecked = true;
+    }
 
     public void FocusFilter()
     {

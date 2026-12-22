@@ -8,7 +8,9 @@
     <Grid RowDefinitions="Auto,*">
         <StackPanel Orientation="Horizontal" Spacing="2" Margin="12,12,12,9">
             <RadioButton x:Name="SceneTab" Theme="{StaticResource SegmentTheme}" Content="Scene" IsChecked="True"/>
-            <RadioButton x:Name="FilesTab" Theme="{StaticResource SegmentTheme}" Content="Files"/>
+            <RadioButton x:Name="FilesTab" Theme="{StaticResource SegmentTheme}" Content="Files" ToolTip.Tip="Files of this stage"/>
+            <RadioButton x:Name="PrefabsTab" Theme="{StaticResource SegmentTheme}" Content="Prefabs" ToolTip.Tip="Models of the whole game"/>
+            <RadioButton x:Name="GameTab" Theme="{StaticResource SegmentTheme}" Content="Game" ToolTip.Tip="All stages and files of the game"/>
         </StackPanel>
 
         <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding #SceneTab.IsChecked}">
@@ -137,5 +139,7 @@
         </Grid>
 
         <views:FileExplorerView x:Name="FilesView" Grid.Row="1" IsVisible="{Binding #FilesTab.IsChecked}"/>
+        <views:PrefabListView x:Name="PrefabsView" Grid.Row="1" DataContext="{Binding Prefabs}" IsVisible="{Binding #PrefabsTab.IsChecked}"/>
+        <views:GameBrowserView x:Name="GameView" Grid.Row="1" DataContext="{Binding GameBrowser}" IsVisible="{Binding #GameTab.IsChecked}"/>
     </Grid>
 </UserControl>

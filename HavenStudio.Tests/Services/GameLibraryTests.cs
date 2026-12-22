@@ -1,3 +1,4 @@
+using HavenStudio.Editors;
 using HavenStudio.Extensions;
 using HavenStudio.Services.Game;
 using HavenStudio.Tests.TestSupport;
@@ -19,10 +20,8 @@ public sealed class GameLibraryTests
         Assert.False(library.IsLoading);
         Assert.Equal("4 stages, 3 models", library.StatusText);
         Assert.Equal(
-            ["n001a @ o/stage", "n001a @ o/dl/p/stage", "n002a @ o/stage", "s01a @ ww/stage/stage01"],
-            library.Stages.OrderBy(stage => stage.Name).ThenByDescending(stage => stage.Location, StringComparer.Ordinal)
-                .Select(stage => $"{stage.Name} @ {stage.Location}")
-                .OrderBy(text => text.StartsWith("s")).ThenBy(text => text.StartsWith("n002a")));
+            ["n001a @ o/dl/p/stage", "n001a @ o/stage", "n002a @ o/stage", "s01a @ ww/stage/stage01"],
+            library.Stages.Select(stage => $"{stage.Name} @ {stage.Location}").Order(StringComparer.Ordinal));
         var crate = library.Prefabs.Single(prefab => prefab.Title == "crate");
         Assert.Equal(Hash("crate"), crate.Hash);
         Assert.Equal(3, crate.Sources.Count);
@@ -49,6 +48,89 @@ public sealed class GameLibraryTests
         Assert.Equal([1.0], steps);
         Assert.Contains(GamePrefab.FindAll(second), prefab => prefab.Title == "barrel");
         await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Reading_the_same_game_again_keeps_the_lists_and_the_originals()
+    {
+        using var temp = new TempDirectory();
+        WriteGame(temp);
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+
+        var first = library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+        // A stage that is opened while the game is still being read must not lose its originals.
+        Assert.NotNull(library.Originals);
+        Assert.False(library.HasGame);
+        await first;
+
+        var second = library.LoadAsync(temp.GetPath("game") + "/", Endianness.Big);
+        Assert.True(library.IsLoading);
+        Assert.Equal(3, library.Prefabs.Count);
+        Assert.NotNull(library.Originals);
+        await second;
+        Assert.Equal(3, library.Prefabs.Count);
+    }
+
+    [Fact]
+    public async Task Prefabs_can_be_filtered_by_model_stage_and_what_the_open_stage_lacks()
+    {
+        using var temp = new TempDirectory();
+        WriteGame(temp);
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        using var prefabs = new PrefabListViewModel(library);
+        Assert.True(prefabs.NeedsGame);
+
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+        Assert.False(prefabs.NeedsGame);
+        Assert.Equal(3, prefabs.Rows.Count);
+
+        prefabs.Selected = prefabs.Rows.Single(row => row.Title == "crate");
+        prefabs.Filter = "s01a";
+        Assert.Equal("crate", Assert.Single(prefabs.Rows).Title);
+        Assert.Equal("s01a", prefabs.Rows[0].Source.Stage.Name);
+        prefabs.Filter = "cra";
+        Assert.Equal("crate", prefabs.Selected?.Title);
+
+        prefabs.Filter = string.Empty;
+        prefabs.SetStageModels([Hash("crate")]);
+        Assert.True(prefabs.Rows.Single(row => row.Title == "crate").IsInStage);
+        prefabs.ShowsOnlyNew = true;
+        Assert.DoesNotContain(prefabs.Rows, row => row.Title == "crate");
+    }
+
+    [Fact]
+    public async Task The_game_tree_opens_at_the_stages_and_can_be_searched()
+    {
+        using var temp = new TempDirectory();
+        WriteGame(temp);
+        File.WriteAllBytes(temp.GetPath("game/readme.txt"), [1]);
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        using var browser = new GameBrowserViewModel(library);
+
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+
+        Assert.Equal(["o", "ww", "readme.txt"], browser.Nodes.Select(node => node.Name));
+        var folder = browser.Nodes[0];
+        Assert.True(folder.IsExpanded);
+        var stages = folder.Children.Single(node => node.Name == "stage");
+        Assert.True(stages.IsExpanded);
+        var stage = stages.Children.Single(node => node.Name == "n002a");
+        Assert.True(stage.IsStage);
+        Assert.False(stage.IsExpanded);
+        var archive = stage.Children.Single(node => node.Name == "cache.dar");
+        Assert.Equal("tree.mdn", Assert.Single(archive.Children).Name);
+
+        browser.Filter = "crate";
+        Assert.Equal(
+            ["n001a/cache.dar", "n001a/cache.dar", "s01a/cache.dar"],
+            browser.Nodes.Select(node => node.Detail).Order(StringComparer.Ordinal));
+        browser.Filter = "readme";
+        Assert.Equal("readme.txt", Assert.Single(browser.Nodes).Name);
+        browser.Filter = "n002";
+        Assert.True(browser.Nodes[0].IsStage);
+        browser.Filter = "nothing like this";
+        Assert.Empty(browser.Nodes);
+        Assert.True(browser.HasMessage);
     }
 
     [Fact]

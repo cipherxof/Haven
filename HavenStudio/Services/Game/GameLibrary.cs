@@ -53,10 +53,16 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
         var loading = _loading = new CancellationTokenSource();
         var token = loading.Token;
         _openStages.Clear();
-        Index = null;
-        Prefabs = [];
-        Originals = null;
-        if (string.IsNullOrWhiteSpace(root))
+        root = string.IsNullOrWhiteSpace(root) ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        // The lists stay in use while the same game is read again.
+        if (root != Index?.Root || !Directory.Exists(root))
+        {
+            Index = null;
+            Prefabs = [];
+        }
+        // A stage can be changed before the game is read, so its originals must be kept from the start.
+        Originals = root == null ? null : new OriginalFileStore(root, _backupFolder);
+        if (root == null)
         {
             Publish(isLoading: false, string.Empty);
             return;
@@ -72,16 +78,17 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
         {
             var index = await Task.Run(() => GameIndex.Scan(root, token), token);
             token.ThrowIfCancellationRequested();
-            Index = index;
-            Originals = new OriginalFileStore(index.Root, _backupFolder);
             if (index.Stages.Count == 0)
             {
+                Index = index;
+                Prefabs = [];
                 Publish(isLoading: false, index.HasPackedStages
                     ? "The stages of this game are packed in stage .dat files. Unpack them first, then choose the folder with the unpacked stages."
                     : "No stages were found in this folder.");
                 return;
             }
 
+            Index ??= index;
             Publish(isLoading: true, "Listing models…");
             var progress = new Progress<double>(value =>
             {
@@ -134,7 +141,7 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
         {
             _openStages.Remove(catalog);
         }
-        catalog ??= new WorkspaceCatalog(stage.Folder, endianness, Originals);
+        catalog ??= new WorkspaceCatalog(stage.Folder, endianness, () => Originals);
         // Files may have changed since the stage was last used. Archives that did not are not read again.
         await catalog.ScanAsync(cancellationToken);
         _openStages.Insert(0, catalog);

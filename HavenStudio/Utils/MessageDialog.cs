@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -19,13 +20,61 @@ public enum MessageType
     Error
 }
 
+public enum SaveChoice
+{
+    Cancel,
+    Save,
+    Discard
+}
+
 public static class MessageDialog
 {
+    /// <summary>A button of a dialog. The accepting button is highlighted and reacts to Enter.</summary>
+    private sealed record Choice(string Text, object? Result, bool IsAccept = false, bool IsCancel = false);
+
+    public static void Info(string title, string message) => Show(title, message, MessageType.Info);
+    public static void Warning(string title, string message) => Show(title, message, MessageType.Warning);
+    public static void Error(string title, string message) => Show(title, message, MessageType.Error);
+
     public static void Show(string title, string message, MessageType type = MessageType.None)
     {
-        var lifetime = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
-        var owner = lifetime?.MainWindow;
+        var dialog = Build(title, message, type, [new Choice("OK", null, IsAccept: true, IsCancel: true)]);
+        if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow is { } owner)
+        {
+            _ = dialog.ShowDialog(owner);
+        }
+        else
+        {
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            dialog.Show();
+        }
+    }
 
+    /// <summary>Asks before something is done. Closing the dialog declines.</summary>
+    public static async Task<bool> ConfirmAsync(
+        Window owner, string title, string message, string accept, MessageType type = MessageType.Info) =>
+        await Build(title, message, type,
+        [
+            new Choice("Cancel", null, IsCancel: true),
+            new Choice(accept, true, IsAccept: true)
+        ]).ShowDialog<object?>(owner) is true;
+
+    /// <summary>Asks what to do with unsaved documents before they are closed.</summary>
+    public static async Task<SaveChoice> AskToSaveAsync(Window owner, IReadOnlyList<string> documents) =>
+        await Build(
+            "Save your changes?",
+            $"{string.Join(", ", documents)} {(documents.Count == 1 ? "has" : "have")} changes that are not saved yet.",
+            MessageType.Warning,
+            [
+                new Choice("Cancel", null, IsCancel: true),
+                new Choice("Don't save", SaveChoice.Discard),
+                new Choice("Save", SaveChoice.Save, IsAccept: true)
+            ]).ShowDialog<object?>(owner) is SaveChoice choice
+            ? choice
+            : SaveChoice.Cancel;
+
+    private static Window Build(string title, string message, MessageType type, IReadOnlyList<Choice> choices)
+    {
         var (icon, iconBrush, windowTitle) = type switch
         {
             MessageType.Info => (LucideIconKind.Info, "FocusBrush", "Info"),
@@ -43,17 +92,6 @@ public static class MessageDialog
         }
         text.Children.Add(new SelectableTextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
 
-        var okButton = new Button
-        {
-            Content = "OK",
-            HorizontalAlignment = HorizontalAlignment.Right,
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            MinWidth = 92,
-            IsDefault = true,
-            IsCancel = true
-        };
-        okButton.Classes.Add("primary");
-
         var body = new DockPanel { HorizontalSpacing = 12 };
         if (iconBrush != null)
         {
@@ -64,6 +102,13 @@ public static class MessageDialog
         }
         body.Children.Add(text);
 
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8
+        };
+        DockPanel.SetDock(buttons, Dock.Bottom);
         var dialog = new Window
         {
             Title = windowTitle,
@@ -76,25 +121,27 @@ public static class MessageDialog
             {
                 Margin = new Thickness(20),
                 VerticalSpacing = 18,
-                Children = { okButton, new ScrollViewer { Content = body } }
+                Children = { buttons, new ScrollViewer { Content = body } }
             }
         };
-        DockPanel.SetDock(okButton, Dock.Bottom);
-
-        okButton.Click += (_, _) => dialog.Close();
-        dialog.Opened += (_, _) => okButton.Focus();
-        if (owner != null)
+        foreach (var choice in choices)
         {
-            _ = dialog.ShowDialog(owner);
+            var button = new Button
+            {
+                Content = choice.Text,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                MinWidth = 92,
+                IsDefault = choice.IsAccept,
+                IsCancel = choice.IsCancel
+            };
+            button.Click += (_, _) => dialog.Close(choice.Result);
+            buttons.Children.Add(button);
+            if (choice.IsAccept)
+            {
+                button.Classes.Add("primary");
+                dialog.Opened += (_, _) => button.Focus();
+            }
         }
-        else
-        {
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            dialog.Show();
-        }
+        return dialog;
     }
-
-    public static void Info(string title, string message)  => Show(title, message, MessageType.Info);
-    public static void Warning(string title, string message) => Show(title, message, MessageType.Warning);
-    public static void Error(string title, string message)   => Show(title, message, MessageType.Error);
 }

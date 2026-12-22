@@ -4,6 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
@@ -22,6 +23,7 @@ using HavenStudio;
 using HavenStudio.Services;
 using HavenStudio.Services.FileExplorer;
 using HavenStudio.Services.FileOpening;
+using HavenStudio.Services.Scripting;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Views;
 using Serilog;
@@ -68,9 +70,9 @@ public partial class MainWindow : Window
         _viewModel.SceneHost.ViewportControl.Focusable = true;
         ConfigureHexEditor();
         UpdateViewportHotkeys();
-        DictionaryFile.Load("./dictionary.txt", "./dictionary-aliases.txt");
-        CommandFile.Load("./commands.txt");
+        NameLists.Load(GclLanguageStore.Current, "./dictionary.txt", "./dictionary-aliases.txt", "./commands.txt");
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.Library.PropertyChanged += OnLibraryChanged;
         HookViewportEvents();
         Closing += OnWindowClosing;
         Closed += OnWindowClosed;
@@ -143,7 +145,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        await _viewModel.LoadFromFolderAsync(path);
+        await OpenStageAsync(path);
     }
 
     private async void OnOpenFile(object? sender, RoutedEventArgs e) => await OpenFileAsync();
@@ -171,9 +173,27 @@ public partial class MainWindow : Window
         await OpenPathAsync(WorkspacePath.Physical(path));
     }
 
-    private void OnOpenPreferences(object? sender, RoutedEventArgs e)
+    private void OnOpenPreferences(object? sender, RoutedEventArgs e) =>
+        PreferencesWindow.ShowSingleton(this, _viewModel.Library);
+
+    private void OnLibraryChanged(object? sender, PropertyChangedEventArgs e)
     {
-        PreferencesWindow.ShowSingleton(this);
+        if (!_viewModel.Library.IsLoading)
+        {
+            _viewModel.Palette.SetStages(BuildPaletteStages());
+        }
+    }
+
+    protected override async void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        _ = _viewModel.LoadGameAsync();
+        // A stage folder given on the command line, as a file manager does.
+        if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Args is [var folder, ..] &&
+            Directory.Exists(folder))
+        {
+            await OpenStageAsync(folder);
+        }
     }
 
     private void OpenMinimapWindow()
@@ -602,13 +622,6 @@ public partial class MainWindow : Window
         FileOpenResultPresenter.Present(result);
     }
 
-    private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
-    {
-        if (!_viewModel.MapEditor.HasUnsavedNavigation) return;
-        e.Cancel = true;
-        MessageDialog.Error("Unsaved Navigation", "Save the map first, or use Files > Discard and close in Navigation mode.");
-    }
-
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         if (_isClosed)
@@ -621,6 +634,7 @@ public partial class MainWindow : Window
         Closing -= OnWindowClosing;
         Closed -= OnWindowClosed;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.Library.PropertyChanged -= OnLibraryChanged;
         UnhookViewportEvents();
         foreach (var timer in _transientTimers)
         {

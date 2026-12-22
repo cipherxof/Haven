@@ -1,35 +1,45 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:HavenStudio"
-        mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="220"
+        xmlns:windows="clr-namespace:HavenStudio.Windows"
         x:Class="HavenStudio.Windows.PreferencesWindow"
-        x:DataType="local:SettingsStore"
-        Width="418"
-        Height="325"
-        MinWidth="371"
-        MinHeight="302"
+        x:DataType="windows:PreferencesViewModel"
+        Width="560" SizeToContent="Height" CanResize="False"
         Title="Preferences"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource PanelBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
-    <Border Padding="19">
-        <StackPanel Spacing="14">
-            <TextBlock Classes="heading" Text="Scene"/>
-            <CheckBox Content="Load scene from GCX"
-                      IsChecked="{Binding LoadSceneFromGcx}"/>
+    <StackPanel Margin="24" Spacing="12">
+        <TextBlock Classes="heading" Text="Game"/>
+        <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding Settings.SelectedGame}">
+            <ComboBoxItem Content="Metal Gear Solid 4 and Metal Gear Online 2"/>
+            <ComboBoxItem Content="Metal Gear Arcade"/>
+            <ComboBoxItem Content="Metal Gear Solid 3 (GCX only)"/>
+        </ComboBox>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="Game folder"/>
+                <TextBlock Classes="muted" TextTrimming="PathSegmentEllipsis" Text="{Binding GameDirectory}" ToolTip.Tip="{Binding GameDirectory}"/>
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="Remove" IsVisible="{Binding HasGameDirectory}" Click="OnRemoveGameFolder"/>
+            <Button Grid.Column="2" VerticalAlignment="Center" Content="Choose…" Click="OnChooseGameFolder"/>
+        </Grid>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Library.StatusText}"
+                   IsVisible="{Binding Library.StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-            <TextBlock Classes="heading" Text="Collision" Margin="0,14,0,0"/>
-            <CheckBox Content="Auto-load geom when opening stage"
-                      IsChecked="{Binding AutoLoadGeomWhenOpeningStage}"/>
+        <TextBlock Classes="heading" Text="Opening a stage" Margin="0,16,0,0"/>
+        <CheckBox Content="Load scene from GCX" IsChecked="{Binding Settings.LoadSceneFromGcx}"/>
+        <CheckBox Content="Auto-load geom when opening stage" IsChecked="{Binding Settings.AutoLoadGeomWhenOpeningStage}"/>
 
-            <TextBlock Classes="heading" Text="Game" Margin="0,14,0,0"/>
-            <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding SelectedGame}">
-                <ComboBoxItem Content="Metal Gear Solid 4"/>
-                <ComboBoxItem Content="Metal Gear Arcade"/>
-                <ComboBoxItem Content="Metal Gear Solid 3 (GCX Only)"/>
-            </ComboBox>
-        </StackPanel>
-    </Border>
+        <TextBlock Classes="heading" Text="Script language" Margin="0,16,0,0"/>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="Metal Gear GCL"/>
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LanguageVersion}"
+                           ToolTip.Tip="Names, colours and snippets from the VS Code extension zoft123.metal-gear-gcl"/>
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Content="Use built-in" IsVisible="{Binding CanRevert}" Click="OnRevertLanguage"/>
+            <Button Grid.Column="2" VerticalAlignment="Center" Content="{Binding UpdateText}" IsEnabled="{Binding CanCheck}" Click="OnUpdateLanguage"/>
+        </Grid>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LanguageStatus}" IsVisible="{Binding HasLanguageStatus}"/>
+    </StackPanel>
 </Window>

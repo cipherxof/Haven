@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editors="clr-namespace:HavenStudio.Editors"
+             x:Class="HavenStudio.Views.GameBrowserView"
+             x:DataType="editors:GameBrowserViewModel">
+    <Panel>
+        <StackPanel Margin="19,14" Spacing="12" IsVisible="{Binding NeedsGame}">
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Choose the folder of your game to browse its stages and files."/>
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" Text="{Binding Message}"/>
+            <Button Content="Choose game folder" Click="OnChooseGame"/>
+        </StackPanel>
+
+        <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding !NeedsGame}">
+            <TextBox Margin="12,0,12,9" Watermark="Find a stage or file" Text="{Binding Filter}"/>
+            <TextBlock Grid.Row="1" Classes="muted" Margin="19,0,19,9" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" Text="{Binding Message}"/>
+            <TreeView x:Name="Tree" Grid.Row="2" Margin="7,0,7,9" ItemsSource="{Binding Nodes}"
+                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                      DoubleTapped="OnDoubleTapped" KeyDown="OnTreeKeyDown">
+                <TreeView.Styles>
+                    <Style Selector="TreeViewItem" x:DataType="editors:GameNode">
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                    </Style>
+                </TreeView.Styles>
+                <TreeView.ContextMenu>
+                    <ContextMenu Opening="OnMenuOpening">
+                        <MenuItem x:Name="OpenItem" Header="Open" Click="OnOpen"/>
+                        <MenuItem Header="Extract…" Click="OnExtract"/>
+                        <MenuItem Header="-"/>
+                        <MenuItem Header="Copy path" Click="OnCopyPath"/>
+                        <MenuItem Header="Show in file manager" Click="OnShowInFileManager"/>
+                    </ContextMenu>
+                </TreeView.ContextMenu>
+                <TreeView.ItemTemplate>
+                    <TreeDataTemplate DataType="editors:GameNode" ItemsSource="{Binding Children}">
+                        <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent" ToolTip.Tip="{Binding Path.PhysicalPath}">
+                            <Panel VerticalAlignment="Center">
+                                <LucideIcon Kind="Map" Size="15" Foreground="{DynamicResource PlacementsBrush}" IsVisible="{Binding IsStage}"/>
+                                <Path Width="14" Height="14" Stretch="Uniform" IsVisible="{Binding !IsStage}"
+                                      Data="{Binding Icon.IconData}" Stroke="{Binding Icon.IconBrush}" Fill="{Binding Icon.IconFill}"
+                                      StrokeThickness="{Binding Icon.IconStrokeThickness}"/>
+                            </Panel>
+                            <TextBlock VerticalAlignment="Center" Text="{Binding Name}"/>
+                            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Detail}"/>
+                        </StackPanel>
+                    </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+        </Grid>
+    </Panel>
+</UserControl>

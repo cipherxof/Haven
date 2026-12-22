@@ -57,6 +57,25 @@ public partial class MapEditorView : UserControl
         }
     }
 
+    private async void OnChooseGame(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is MainWindow window)
+        {
+            await window.ChooseGameFolderAsync();
+        }
+    }
+
+    private void OnChooseStage(object? sender, RoutedEventArgs e) =>
+        (TopLevel.GetTopLevel(this) as MainWindow)?.ScenePanelView.ShowGame();
+
+    private async void OnOpenRecent(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: RecentStage stage } && TopLevel.GetTopLevel(this) is MainWindow window)
+        {
+            await window.OpenStageAsync(stage.Folder);
+        }
+    }
+
     private void OnDismissNotice(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.DismissNotice();
     private void OnFrame(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.FocusSelected();
     private void OnAddLight(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightToSelectedGroup();

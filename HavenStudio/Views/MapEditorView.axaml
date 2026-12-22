@@ -91,8 +91,25 @@
         <!-- First run -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9" IsVisible="{Binding !HasStage}">
             <TextBlock Classes="heading" FontSize="17.5" HorizontalAlignment="Center" Text="No stage open"/>
-            <TextBlock Classes="muted" FontSize="14.5" HorizontalAlignment="Center" Text="Open an extracted stage folder to start editing."/>
-            <Button Classes="primary" Margin="0,9,0,0" Padding="16,9" HorizontalAlignment="Center" Content="Open stage folder" Click="OnOpenStage"/>
+            <TextBlock Classes="muted" FontSize="14.5" HorizontalAlignment="Center" IsVisible="{Binding !Library.HasGame}"
+                       Text="Choose the folder of your game to see all of its stages, or open a single stage folder."/>
+            <TextBlock Classes="muted" FontSize="14.5" HorizontalAlignment="Center" IsVisible="{Binding Library.HasGame}" Text="{Binding Library.StatusText}"/>
+            <StackPanel Orientation="Horizontal" Spacing="9" Margin="0,9,0,0" HorizontalAlignment="Center">
+                <Button Classes="primary" Padding="16,9" Content="Choose game folder" IsVisible="{Binding !Library.HasGame}" Click="OnChooseGame"/>
+                <Button Classes="primary" Padding="16,9" Content="Choose a stage" IsVisible="{Binding Library.HasGame}" Click="OnChooseStage"/>
+                <Button Padding="16,9" Content="Open stage folder" Click="OnOpenStage"/>
+            </StackPanel>
+            <StackPanel Spacing="5" Margin="0,19,0,0" HorizontalAlignment="Center" IsVisible="{Binding HasRecentStages}">
+                <TextBlock Classes="label" HorizontalAlignment="Center" Text="Recent"/>
+                <ItemsControl ItemsSource="{Binding RecentStages}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="local:RecentStage">
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,5" HorizontalAlignment="Center"
+                                    Content="{Binding Name}" ToolTip.Tip="{Binding Folder}" Click="OnOpenRecent"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
         </StackPanel>
 
         <!-- Bottom: messages, tools and minimap -->

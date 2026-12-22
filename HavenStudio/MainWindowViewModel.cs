@@ -15,10 +15,13 @@ using Avalonia.Threading;
 using HavenStudio.Editors;
 using HavenStudio.Rendering;
 using HavenStudio.Services;
+using HavenStudio.Services.Game;
 using HavenStudio.Services.Workspace;
 using Serilog;
 
 namespace HavenStudio;
+
+public sealed record RecentStage(string Name, string Folder);
 
 public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 {
@@ -33,6 +36,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public MinimapViewModel Minimap { get; } = new();
     public SceneTreeViewModel SceneTree { get; }
     public CommandPaletteViewModel Palette { get; }
+    public GameLibrary Library { get; } = new();
+    public PrefabListViewModel Prefabs { get; }
+    public GameBrowserViewModel GameBrowser { get; }
     public IWorkspaceCatalog? Workspace => _workspaceSession.Catalog;
     public WorkspaceSnapshot? WorkspaceSnapshot => Workspace?.Snapshot ?? _workspaceSession.Snapshot;
 
@@ -158,7 +164,44 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         MapEditor = new MapEditorViewModel(SceneHost, CollisionEditor, GcxEditor);
         SceneTree = new SceneTreeViewModel(MapEditor);
         Palette = new CommandPaletteViewModel(SceneTree, OpenMatch);
+        Prefabs = new PrefabListViewModel(Library);
+        GameBrowser = new GameBrowserViewModel(Library);
+        SettingsStore.Current.PropertyChanged += OnSettingsChanged;
         StartStatusTimer();
+    }
+
+    public IReadOnlyList<RecentStage> RecentStages => SettingsStore.Current.RecentStages
+        .Where(Directory.Exists)
+        .Select(folder => new RecentStage(Path.GetFileName(folder), folder))
+        .ToArray();
+    public bool HasRecentStages => RecentStages.Count > 0;
+
+    /// <summary>Lists the selected game in the background.</summary>
+    public Task LoadGameAsync() =>
+        Library.LoadAsync(SettingsStore.Current.GameDirectory, Extensions.EndianBinaryReader.DefaultEndianness);
+
+    private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsStore.GameDirectory))
+        {
+            _ = LoadGameAsync();
+        }
+        else if (e.PropertyName == nameof(SettingsStore.RecentStages))
+        {
+            OnPropertyChanged(nameof(RecentStages));
+            OnPropertyChanged(nameof(HasRecentStages));
+        }
+    }
+
+    /// <summary>Shows files that were added to the open stage.</summary>
+    public void RefreshWorkspaceFiles()
+    {
+        if (Workspace is { Snapshot: { } snapshot } workspace)
+        {
+            GcxEditor.SetWorkspace(workspace, snapshot);
+            RefreshWorkspaceTree();
+            Prefabs.SetStageModels(GcxEditor.GetProjectModelPaths().Keys);
+        }
     }
 
     /// <summary>Returns from Scripting to the map mode used last.</summary>
@@ -257,6 +300,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public async Task LoadFromFolderAsync(string folderPath)
     {
         MapEditor.BeginNavigationWorkspaceChange();
+        folderPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
         var rootDirectory = new DirectoryInfo(folderPath);
         var loadGeneration = Interlocked.Increment(ref _workspaceLoadGeneration);
         _isWorkspaceScanning = true;
@@ -266,7 +310,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
         var catalog = new WorkspaceCatalog(
             folderPath,
-            Extensions.EndianBinaryReader.DefaultEndianness);
+            Extensions.EndianBinaryReader.DefaultEndianness,
+            () => Library.Originals);
         var progress = new Progress<WorkspaceScanProgress>(value =>
         {
             if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration))
@@ -312,8 +357,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(StageName));
         OnPropertyChanged(nameof(HasStage));
 
+        SettingsStore.Current.AddRecentStage(folderPath);
+
         GcxEditor.SetWorkspace(catalog, snapshot);
         CollisionEditor.SetWorkspace(catalog);
+        Prefabs.SetStageModels(GcxEditor.GetProjectModelPaths().Keys);
         OnPropertyChanged(nameof(Workspace));
         OnPropertyChanged(nameof(WorkspaceSnapshot));
 
@@ -534,6 +582,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             _statusTimer = null;
         }
 
+        SettingsStore.Current.PropertyChanged -= OnSettingsChanged;
+        Prefabs.Dispose();
+        GameBrowser.Dispose();
+        Library.Dispose();
         SceneTree.Dispose();
         GcxEditor.Dispose();
         MapEditor.Dispose();

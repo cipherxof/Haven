@@ -18,10 +18,12 @@ public sealed record PaletteEntry(string Title, string Detail, Action Run, Outli
 public sealed class CommandPaletteViewModel : INotifyPropertyChanged
 {
     private const int MaximumResults = 60;
+    private const int MaximumStages = 8;
 
     private readonly SceneTreeViewModel _tree;
     private readonly Action<SceneTreeMatch> _openMatch;
     private IReadOnlyList<PaletteEntry> _commands = [];
+    private IReadOnlyList<PaletteEntry> _stages = [];
     private string _query = string.Empty;
     private bool _isOpen;
     private int _selectedIndex;
@@ -77,6 +79,9 @@ public sealed class CommandPaletteViewModel : INotifyPropertyChanged
 
     public void SetCommands(IReadOnlyList<PaletteEntry> commands) => _commands = commands;
 
+    /// <summary>Stages of the game. There are many, so they are only listed once something is typed.</summary>
+    public void SetStages(IReadOnlyList<PaletteEntry> stages) => _stages = stages;
+
     public void Open()
     {
         _query = string.Empty;
@@ -116,8 +121,8 @@ public sealed class CommandPaletteViewModel : INotifyPropertyChanged
     {
         var query = _query.Trim();
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var commands = _commands.Where(command => words.All(word =>
-            command.Title.Contains(word, StringComparison.OrdinalIgnoreCase)));
+        var commands = _commands.Where(IsMatch).Concat(
+            words.Length > 0 ? _stages.Where(IsMatch).Take(MaximumStages) : []);
         var objects = _tree.Search(query, MaximumResults).Select(match =>
             new PaletteEntry(match.Title, match.Detail, () => _openMatch(match), match.Layer));
         Results = commands.Concat(objects).Take(MaximumResults).ToArray();
@@ -125,6 +130,9 @@ public sealed class CommandPaletteViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasNoResults));
         _selectedIndex = Results.Count > 0 ? 0 : -1;
         OnPropertyChanged(nameof(SelectedIndex));
+
+        bool IsMatch(PaletteEntry entry) =>
+            words.All(word => entry.Title.Contains(word, StringComparison.OrdinalIgnoreCase));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

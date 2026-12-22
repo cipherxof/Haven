@@ -41,18 +41,18 @@
                                 <LucideIcon Grid.Column="1" Kind="ChevronDown" Size="15"/>
                             </Grid>
                             <Button.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                    <MenuItem Header="Open another stage…" Click="OnOpenFolder"/>
-                                    <MenuItem Header="Show stage files" Click="OnShowFiles"/>
-                                </MenuFlyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnStageMenuOpening"/>
                             </Button.Flyout>
                         </Button>
                         <Menu VerticalAlignment="Center">
                             <MenuItem Header="File">
-                                <MenuItem Header="Open folder…" InputGesture="Ctrl+O" Click="OnOpenFolder"/>
+                                <MenuItem Header="Open stage folder…" InputGesture="Ctrl+O" Click="OnOpenFolder"/>
                                 <MenuItem Header="Open file…" InputGesture="Ctrl+Shift+O" Click="OnOpenFile"/>
                                 <MenuItem Header="-"/>
                                 <MenuItem Header="Save map" InputGesture="Ctrl+S" Click="OnSaveMap"/>
+                                <MenuItem Header="Restore original files…" IsEnabled="{Binding HasStage}" Click="OnRestoreOriginals"/>
+                                <MenuItem Header="-"/>
+                                <MenuItem Header="Choose game folder…" Click="OnChooseGameFolder"/>
                                 <MenuItem Header="-"/>
                                 <MenuItem Header="Preferences" Click="OnOpenPreferences"/>
                                 <MenuItem Header="Quit" Click="OnQuit"/>

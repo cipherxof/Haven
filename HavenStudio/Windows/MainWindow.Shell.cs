@@ -219,6 +219,10 @@ public partial class MainWindow
         [
             new("Open stage folder", "Ctrl+O", () => _ = OpenFolderAsync()),
             new("Open file", "Ctrl+Shift+O", () => _ = OpenFileAsync()),
+            new("Browse the game", string.Empty, ScenePanelView.ShowGame),
+            new("Add a model from another stage", string.Empty, ScenePanelView.ShowPrefabs),
+            new("Choose the game folder", string.Empty, () => _ = ChooseGameFolderAsync()),
+            new("Restore original files", string.Empty, () => OnRestoreOriginals(this, new RoutedEventArgs())),
             new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),
             new("Frame selection", "F", map.FocusSelected),
             new("Toggle overhead view", "V", () => _viewModel.IsOverhead = !_viewModel.IsOverhead),

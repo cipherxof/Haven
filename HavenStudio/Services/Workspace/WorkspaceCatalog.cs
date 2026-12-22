@@ -29,10 +29,10 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
     private readonly Dictionary<string, CachedArchive> _archiveCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _snapshotLock = new();
     private WorkspaceSnapshot? _snapshot;
-    private readonly OriginalFileStore? _originals;
+    private readonly Func<OriginalFileStore?>? _originals;
 
-    /// <param name="originals">Keeps the files of a game before their first change.</param>
-    public WorkspaceCatalog(string rootPath, Endianness endianness, OriginalFileStore? originals = null)
+    /// <param name="originals">Keeps the files of a game before their first change. The game can be chosen while a stage is open.</param>
+    public WorkspaceCatalog(string rootPath, Endianness endianness, Func<OriginalFileStore?>? originals = null)
     {
         if (string.IsNullOrWhiteSpace(rootPath))
         {
@@ -396,7 +396,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
         {
             foreach (var (path, data) in outputs)
             {
-                _originals?.Keep(path);
+                _originals?.Invoke()?.Keep(path);
                 using var stream = new FileStream(Temporary(path, "tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 stream.Write(data);
                 stream.Flush(flushToDisk: true);

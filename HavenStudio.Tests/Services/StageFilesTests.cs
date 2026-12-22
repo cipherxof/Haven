@@ -118,7 +118,7 @@ public sealed class StageFilesTests
         var path = Path.Combine(stage, "s01a.geom");
         File.WriteAllBytes(path, Bytes(20));
         var originals = new OriginalFileStore(temp.GetPath("game"), temp.GetPath("backups"));
-        var catalog = new WorkspaceCatalog(stage, Endianness.Big, originals);
+        var catalog = new WorkspaceCatalog(stage, Endianness.Big, () => originals);
         await catalog.ScanAsync();
 
         catalog.Replace(WorkspacePath.Physical(path), Bytes(21));

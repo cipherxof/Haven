@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AvaloniaEdit;
@@ -102,6 +103,15 @@ public sealed class GclTextEditor : TextEditor
             if (!IsResourceList)
             {
                 _foldings = FoldingManager.Install(TextArea);
+                foreach (var margin in TextArea.LeftMargins.OfType<FoldingMargin>())
+                {
+                    margin[!FoldingMargin.FoldingMarkerBrushProperty] = Resource("MutedTextBrush");
+                    margin[!FoldingMargin.SelectedFoldingMarkerBrushProperty] = Resource("AppTextBrush");
+                    margin[!FoldingMargin.FoldingMarkerBackgroundBrushProperty] = Resource("PanelBackgroundBrush");
+                    margin[!FoldingMargin.SelectedFoldingMarkerBackgroundBrushProperty] = Resource("HoverBackgroundBrush");
+                }
+
+                static DynamicResourceExtension Resource(string key) => new(key);
             }
             value.AnalysisChanged += OnAnalysisChanged;
             value.PropertyChanged += OnEditorPropertyChanged;
