@@ -1,6 +1,7 @@
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Dld;
+using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Mdn;
@@ -52,6 +53,31 @@ public sealed class GcxEditingTests
 
         Assert.Equal([0x8E, 0x03, 0x00, 0xAA, 0xBB, 0xFF], node.Script!.Bytes);
         Assert.True(session.IsDirty);
+    }
+
+    [Fact]
+    public async Task Commands_can_be_inserted_into_a_procedure_with_the_smallest_header()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.GetPath("script.gcx");
+        await File.WriteAllBytesAsync(
+            path,
+            GclCompiler.Compile(new GclSource("gcx timestamp=0x49d307e4\nmain {\n    @proc1\n}\nproc 1 {}\n", "", []))
+                .Container.Build());
+        var session = new GcxDocumentSession();
+        await session.LoadAsync(WorkspacePath.Physical(path));
+        var editor = new GcxScriptEditor(session);
+        var main = session.Document!.MainScript;
+        Assert.Equal(0x85, main.Bytes[0]);
+        editor.Select(new GcxScriptNode("main", main));
+
+        // chara 1 2 3 4 5 with no options.
+        byte[] command = [0x6A, 0x0F, 0x4F, 0xA6, 0x05, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0x00];
+        Assert.True(editor.InsertCommandBytes(command));
+
+        Assert.Equal([0x8D, 16], main.Bytes[..2]);
+        Assert.Equal(command, main.Bytes[6..17]);
+        Assert.Empty(new GcxValidationService().GetProcedureSizeErrors(session.Document));
     }
 
     [Fact]

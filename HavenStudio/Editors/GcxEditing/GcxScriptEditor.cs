@@ -8,6 +8,9 @@ namespace HavenStudio.Editors.GcxEditing;
 
 public sealed class GcxScriptEditor
 {
+    private const int ProcedureTag = 0x80;
+    private const int LargestInlineSize = 0x0C;
+
     private readonly GcxDocumentSession _session;
 
     public GcxScriptEditor(GcxDocumentSession session)
@@ -63,8 +66,7 @@ public sealed class GcxScriptEditor
         }
 
         var newProcId = document.ScriptDefinitions.Count + 1;
-        var script = new GcxScript([0x8E, 0x00, 0x00, 0x00]);
-        UpdateProcSize(script.Bytes);
+        var script = new GcxScript([0x8E, 0x01, 0x00, 0x00]);
         document.ScriptDefinitions.Add(new GcxScriptDefinition(type: 0, offset: 0) { Script = script });
         UpdateMainProcSize();
         _session.MarkDirty();
@@ -87,11 +89,12 @@ public sealed class GcxScriptEditor
             bytes = SelectedScript!.Script.Bytes ?? Array.Empty<byte>();
         }
 
-        if (!UpdateProcSize(bytes))
+        if (UpdateProcSize(bytes) is not { } updated)
         {
             return false;
         }
 
+        bytes = updated;
         SelectedScript!.Script.Bytes = bytes;
         HexDocument = new DynamicBinaryDocument(bytes);
         _session.MarkDirty();
@@ -117,7 +120,7 @@ public sealed class GcxScriptEditor
         }
 
         var insertIndex = insertAtStart
-            ? GetScriptBodyStartIndex(currentBytes)
+            ? GetHeaderLength(currentBytes)
             : Math.Max(0, currentBytes.Length - 1);
         insertIndex = Math.Clamp(insertIndex, 0, currentBytes.Length);
 
@@ -125,7 +128,7 @@ public sealed class GcxScriptEditor
         currentBytes.AsSpan(0, insertIndex).CopyTo(finalBytes);
         commandBytes.CopyTo(finalBytes.AsSpan(insertIndex));
         currentBytes.AsSpan(insertIndex).CopyTo(finalBytes.AsSpan(insertIndex + commandBytes.Length));
-        UpdateProcSize(finalBytes);
+        finalBytes = UpdateProcSize(finalBytes) ?? finalBytes;
 
         SelectedScript!.Script.Bytes = finalBytes;
         HexDocument = new DynamicBinaryDocument(finalBytes);
@@ -154,62 +157,74 @@ public sealed class GcxScriptEditor
         };
     }
 
-    public static bool UpdateProcSize(byte[] bytes)
+    /// <summary>
+    /// Writes the size of a procedure into its header. The header grows when the size no longer fits, so the result can
+    /// be a new array. Returns null for bytes that do not start with a procedure header.
+    /// </summary>
+    public static byte[]? UpdateProcSize(byte[] bytes)
     {
-        if (bytes.Length < 2)
+        var headerLength = GetHeaderLength(bytes);
+        if (headerLength == 0)
         {
-            return false;
+            return null;
         }
 
-        if (bytes[0] == 0x8D)
-        {
-            var shortProcedureSize = bytes.Length - 2;
-            if (shortProcedureSize > byte.MaxValue)
-            {
-                throw new InvalidDataException(
-                    $"GCX 0x8D procedure body is {shortProcedureSize} bytes; the format limit is {byte.MaxValue} bytes.");
-            }
-            bytes[1] = (byte)shortProcedureSize;
-            return true;
-        }
-
-        if (bytes[0] != 0x8E || bytes.Length < 3)
-        {
-            return false;
-        }
-
-        var size = bytes.Length - 3;
+        var size = bytes.Length - headerLength;
         if (size > ushort.MaxValue)
         {
             throw new InvalidDataException(
-                $"GCX 0x8E procedure body is {size} bytes; the format limit is {ushort.MaxValue} bytes.");
+                $"GCX procedure body is {size} bytes; the format limit is {ushort.MaxValue} bytes.");
         }
-        bytes[1] = (byte)(size & 0xFF);
-        bytes[2] = (byte)((size >> 8) & 0xFF);
-        return true;
+
+        var neededLength = size <= LargestInlineSize ? 1 : size <= byte.MaxValue ? 2 : 3;
+        if (neededLength > headerLength)
+        {
+            var widened = new byte[neededLength + size];
+            bytes.AsSpan(headerLength).CopyTo(widened.AsSpan(neededLength));
+            bytes = widened;
+            headerLength = neededLength;
+        }
+
+        switch (headerLength)
+        {
+            case 1:
+                bytes[0] = (byte)(ProcedureTag | size);
+                break;
+            case 2:
+                bytes[0] = ProcedureTag | 0x0D;
+                bytes[1] = (byte)size;
+                break;
+            default:
+                bytes[0] = ProcedureTag | 0x0E;
+                bytes[1] = (byte)size;
+                bytes[2] = (byte)(size >> 8);
+                break;
+        }
+        return bytes;
+    }
+
+    /// <summary>Length of a procedure header: the size is part of the tag, or in one or two bytes after it.</summary>
+    internal static int GetHeaderLength(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty || (bytes[0] & 0xF0) != ProcedureTag)
+        {
+            return 0;
+        }
+        var length = (bytes[0] & 0x0F) switch
+        {
+            <= LargestInlineSize => 1,
+            0x0D => 2,
+            0x0E => 3,
+            _ => 0
+        };
+        return length <= bytes.Length ? length : 0;
     }
 
     private void UpdateMainProcSize()
     {
-        var mainBytes = _session.Document?.MainScript?.Bytes;
-        if (mainBytes != null)
+        if (_session.Document?.MainScript is { Bytes: { } bytes } main && UpdateProcSize(bytes) is { } updated)
         {
-            UpdateProcSize(mainBytes);
+            main.Bytes = updated;
         }
-    }
-
-    private static int GetScriptBodyStartIndex(byte[] bytes)
-    {
-        if (bytes.Length < 2)
-        {
-            return 0;
-        }
-
-        return bytes[0] switch
-        {
-            0x8D => 2,
-            0x8E => Math.Min(3, bytes.Length),
-            _ => 0
-        };
     }
 }

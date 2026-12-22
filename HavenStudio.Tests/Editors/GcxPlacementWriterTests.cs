@@ -554,12 +554,26 @@ public sealed class GcxPlacementWriterTests
     }
 
     [Fact]
+    public void Procedure_header_grows_with_its_size()
+    {
+        Assert.Equal([0x82, 0xAA, 0x00], GcxScriptEditor.UpdateProcSize([0x81, 0xAA, 0x00]));
+        Assert.Equal([0x8D, 0x02, 0xAA, 0x00], GcxScriptEditor.UpdateProcSize([0x8D, 0x01, 0xAA, 0x00]));
+
+        var medium = GcxScriptEditor.UpdateProcSize(CreateProcedureBytes(1 + 13, 0x85))!;
+        Assert.Equal([0x8D, 13], medium[..2]);
+        Assert.Equal(2 + 13, medium.Length);
+
+        var large = GcxScriptEditor.UpdateProcSize(CreateProcedureBytes(2 + 256, 0x8D))!;
+        Assert.Equal([0x8E, 0x00, 0x01], large[..3]);
+        Assert.Equal(3 + 256, large.Length);
+    }
+
+    [Fact]
     public void Procedure_size_update_rejects_silent_size_clamping()
     {
         Assert.Throws<InvalidDataException>(() =>
-            GcxScriptEditor.UpdateProcSize(CreateProcedureBytes(258, 0x8D)));
-        Assert.Throws<InvalidDataException>(() =>
             GcxScriptEditor.UpdateProcSize(CreateProcedureBytes(ushort.MaxValue + 4, 0x8E)));
+        Assert.Null(GcxScriptEditor.UpdateProcSize([0x61, 0x00]));
     }
 
     private static GcxPlacementSite RecordSingleSite(byte[] script)

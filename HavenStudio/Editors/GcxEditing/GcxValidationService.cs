@@ -25,7 +25,7 @@ public sealed class GcxValidationService
 
     private static void ValidateScript(string name, byte[]? bytes, ICollection<string> errors)
     {
-        if (bytes == null || bytes.Length == 0 || bytes[0] is not (0x8D or 0x8E))
+        if (bytes == null || bytes.Length == 0 || (bytes[0] & 0xF0) != 0x80)
         {
             return;
         }
@@ -45,27 +45,14 @@ public sealed class GcxValidationService
 
     internal static bool TryGetDeclaredProcedureSize(byte[] bytes, out int declaredSize, out int headerSize)
     {
-        declaredSize = 0;
-        headerSize = 0;
-        if (bytes.Length < 2)
+        headerSize = GcxScriptEditor.GetHeaderLength(bytes);
+        declaredSize = headerSize switch
         {
-            return false;
-        }
-
-        if (bytes[0] == 0x8D)
-        {
-            declaredSize = bytes[1];
-            headerSize = 2;
-            return true;
-        }
-
-        if (bytes[0] != 0x8E || bytes.Length < 3)
-        {
-            return false;
-        }
-
-        declaredSize = bytes[1] | (bytes[2] << 8);
-        headerSize = 3;
-        return true;
+            1 => bytes[0] & 0x0F,
+            2 => bytes[1],
+            3 => bytes[1] | (bytes[2] << 8),
+            _ => 0
+        };
+        return headerSize > 0;
     }
 }

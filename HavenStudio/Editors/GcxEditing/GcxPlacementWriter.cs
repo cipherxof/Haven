@@ -56,8 +56,7 @@ public static class GcxPlacementWriter
             site.CommandOffset + site.CommandLength,
             0,
             command);
-        UpdateProcedureSize(rewritten);
-        return new GcxPlacementWriteResult(rewritten, CommandResized: true);
+        return new GcxPlacementWriteResult(UpdateProcedureSize(rewritten), CommandResized: true);
     }
 
     public static GcxPlacementWriteResult WriteModelHash(
@@ -298,11 +297,7 @@ public static class GcxPlacementWriter
             site.CommandOffset,
             site.CommandLength,
             commandBytes);
-        if (!GcxScriptEditor.UpdateProcSize(rewritten))
-        {
-            throw new InvalidDataException("GCX placement belongs to a script without a procedure-size header.");
-        }
-        return new GcxPlacementWriteResult(rewritten, CommandResized: true);
+        return new GcxPlacementWriteResult(UpdateProcedureSize(rewritten), CommandResized: true);
     }
 
     public static GcxPlacementWriteResult WriteCollisionReference(
@@ -388,11 +383,7 @@ public static class GcxPlacementWriter
             site.CommandOffset,
             site.CommandLength,
             commandBytes);
-        if (!GcxScriptEditor.UpdateProcSize(rewritten))
-        {
-            throw new InvalidDataException("GCX placement belongs to a script without a procedure-size header.");
-        }
-        return rewritten;
+        return UpdateProcedureSize(rewritten);
     }
 
     private static GcxPlacementWriteResult DuplicateForeachRow(
@@ -448,8 +439,7 @@ public static class GcxPlacementWriter
             foreachSite.CommandOffset,
             foreachSite.CommandLength,
             commandBytes);
-        UpdateProcedureSize(rewritten);
-        return new GcxPlacementWriteResult(rewritten, CommandResized: true);
+        return new GcxPlacementWriteResult(UpdateProcedureSize(rewritten), CommandResized: true);
     }
 
     private static byte[] DuplicateDataRow(
@@ -540,13 +530,9 @@ public static class GcxPlacementWriter
             parameterPayload);
     }
 
-    private static void UpdateProcedureSize(byte[] bytes)
-    {
-        if (!GcxScriptEditor.UpdateProcSize(bytes))
-        {
-            throw new InvalidDataException("GCX placement belongs to a script without a procedure-size header.");
-        }
-    }
+    private static byte[] UpdateProcedureSize(byte[] bytes) =>
+        GcxScriptEditor.UpdateProcSize(bytes) ??
+        throw new InvalidDataException("GCX placement belongs to a script without a procedure-size header.");
 
     private static void PatchLiteral(byte[] bytes, GcxLiteralSite literal, int value)
     {
