@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Extensions;
+using HavenStudio.Formats;
 using HavenStudio.Formats.Dar;
 using HavenStudio.Formats.Qar;
 using HavenStudio.Services;
@@ -280,13 +281,14 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
     {
         using var stream = File.OpenRead(archivePath);
         var extension = Path.GetExtension(archivePath).ToLowerInvariant();
+        var endianness = ArchiveByteOrder.Detect(stream, extension, Endianness);
         IReadOnlyList<CachedArchiveEntry> entries = extension switch
         {
-            ".qar" => QarFile.Read(stream, Endianness).Entries
+            ".qar" => QarFile.Read(stream, endianness).Entries
                 .Where(entry => !string.IsNullOrWhiteSpace(entry.Filename))
                 .Select(entry => new CachedArchiveEntry(entry.Filename!, entry.Data ?? []))
                 .ToList(),
-            ".dar" => DarFile.Read(stream, Endianness).Entries
+            ".dar" => DarFile.Read(stream, endianness).Entries
                 .Where(entry => !string.IsNullOrWhiteSpace(entry.Filename))
                 .Select(entry => new CachedArchiveEntry(entry.Filename, entry.Bytes ?? []))
                 .ToList(),
@@ -298,10 +300,11 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
 
     private void ReplaceQarEntry(WorkspacePath path, byte[] replacement)
     {
+        var endianness = ArchiveByteOrder.Detect(path.PhysicalPath, Endianness);
         Qar archive;
         using (var input = File.OpenRead(path.PhysicalPath))
         {
-            archive = QarFile.Read(input, Endianness);
+            archive = QarFile.Read(input, endianness);
         }
 
         var entry = archive.Entries.FirstOrDefault(candidate =>
@@ -311,16 +314,17 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
         entry.Data = replacement;
 
         using var output = new MemoryStream();
-        QarFile.Write(output, archive, Endianness);
+        QarFile.Write(output, archive, endianness);
         WriteAtomically(path.PhysicalPath, output.ToArray());
     }
 
     private void ReplaceDarEntry(WorkspacePath path, byte[] replacement)
     {
+        var endianness = ArchiveByteOrder.Detect(path.PhysicalPath, Endianness);
         Dar archive;
         using (var input = File.OpenRead(path.PhysicalPath))
         {
-            archive = DarFile.Read(input, Endianness);
+            archive = DarFile.Read(input, endianness);
         }
 
         var entry = archive.Entries.FirstOrDefault(candidate =>
@@ -330,7 +334,7 @@ public sealed class WorkspaceCatalog : IWorkspaceCatalog
         entry.Bytes = replacement;
 
         using var output = new MemoryStream();
-        DarFile.Write(output, archive, Endianness);
+        DarFile.Write(output, archive, endianness);
         WriteAtomically(path.PhysicalPath, output.ToArray());
     }
 

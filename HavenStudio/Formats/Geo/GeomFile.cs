@@ -703,7 +703,8 @@ namespace HavenStudio.Formats.Geo;
         {
             Header.WriteTo(writer);
 
-            writer.Write(0x08000000);
+            // The end marker has the same bytes in both byte orders.
+            writer.Write(new byte[] { 0x08, 0, 0, 0 });
             writer.Write(0);
             writer.Write(UnkHash);
             writer.Write(new byte[0x18]);

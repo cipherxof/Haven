@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using HavenStudio.Extensions;
+using HavenStudio.Formats;
 using HavenStudio.Formats.Dar;
 using HavenStudio.Formats.Qar;
 
@@ -24,7 +25,7 @@ public static class ArchiveDumpService
         var extension = Path.GetExtension(archivePath).ToLowerInvariant();
         var archiveName = Path.GetFileName(archivePath);
 
-        var endianness = archiveEndianness ?? EndianBinaryReader.DefaultEndianness;
+        var endianness = ArchiveByteOrder.Detect(archivePath, archiveEndianness ?? EndianBinaryReader.DefaultEndianness);
         int extracted = extension switch
         {
             ".qar" => ExtractFromQar(archivePath, outputFolder, endianness),
@@ -48,7 +49,7 @@ public static class ArchiveDumpService
         var extension = Path.GetExtension(archivePath).ToLowerInvariant();
         var archiveName = Path.GetFileName(archivePath);
 
-        var endianness = archiveEndianness ?? EndianBinaryReader.DefaultEndianness;
+        var endianness = ArchiveByteOrder.Detect(archivePath, archiveEndianness ?? EndianBinaryReader.DefaultEndianness);
         ArchiveFileTable table = extension switch
         {
             ".qar" => BuildQarTable(archivePath, archiveName, endianness),

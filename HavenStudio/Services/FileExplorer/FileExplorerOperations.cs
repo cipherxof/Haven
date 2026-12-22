@@ -7,6 +7,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using HavenStudio.Formats;
 using HavenStudio.Formats.Dlz;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
@@ -709,7 +710,7 @@ public sealed class FileExplorerOperations
             var result = ArchiveRestoreService.BuildFromFolder(
                 fileNode.WorkspacePath.FileName,
                 inputFolder,
-                workspace.Endianness);
+                ArchiveByteOrder.Detect(fileNode.WorkspacePath.PhysicalPath, workspace.Endianness));
             _cancellationToken.ThrowIfCancellationRequested();
             workspace.Replace(fileNode.WorkspacePath, result.Bytes);
             _viewModel.RefreshWorkspaceTree();

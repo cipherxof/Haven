@@ -11,6 +11,25 @@ namespace HavenStudio.Tests.Formats;
 public sealed class GeomMeshExchangeTests
 {
     [Fact]
+    public void Little_endian_geometry_keeps_its_polygons_and_end_marker()
+    {
+        var original = new GeomFile(new MemoryStream(BuildGeomFixture(), writable: false), Endianness.Big);
+        using var output = new MemoryStream();
+        original.Save(output, Endianness.Little);
+        var saved = output.ToArray();
+
+        var restored = new GeomFile(new MemoryStream(saved, writable: false), Endianness.Little);
+
+        Assert.Equal([0x08, 0, 0, 0], saved[0x5C..0x60]);
+        Assert.Equal(
+            Assert.Single(Assert.Single(original.BlockFaceData).Value).Poly!.Select(polygon => polygon.Data),
+            Assert.Single(Assert.Single(restored.BlockFaceData).Value).Poly!.Select(polygon => polygon.Data));
+        using var second = new MemoryStream();
+        restored.Save(second, Endianness.Little);
+        Assert.Equal(saved, second.ToArray());
+    }
+
+    [Fact]
     public void Shared_decoder_and_gltf_export_work_after_the_source_stream_is_closed()
     {
         var source = new MemoryStream(BuildGeomFixture(), writable: false);
