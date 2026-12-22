@@ -84,6 +84,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     public WorkspacePath? GeomWorkspacePath => _documentSession.CurrentPath;
     public IWorkspaceCatalog? GeomWorkspace => _documentSession.Workspace;
     public bool IsDirty => _documentSession.IsDirty;
+    /// <summary>The hash of the file's contents when it was read or saved here last.</summary>
+    public byte[]? SavedHash => _documentSession.SavedHash;
     public bool HasSelectedBlock => _selectedBlock != null;
     public bool HasSelectedPrim => _selectedPrim != null;
     public bool HasSelectedGeoPrim => _selectedGeoPrim != null;

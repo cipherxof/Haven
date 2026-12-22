@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\HavenStudio\HavenStudio.csproj" />
+    <ProjectReference Include="..\HavenStudio.Mcp\HavenStudio.Mcp.csproj" />
   </ItemGroup>
 
   <ItemGroup>

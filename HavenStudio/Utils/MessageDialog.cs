@@ -32,12 +32,23 @@ public static class MessageDialog
     /// <summary>A button of a dialog. The accepting button is highlighted and reacts to Enter.</summary>
     private sealed record Choice(string Text, object? Result, bool IsAccept = false, bool IsCancel = false);
 
+    /// <summary>For programs without a window, where only <see cref="Shown"/> gets the messages.</summary>
+    public static bool IsHidden { get; set; }
+
+    /// <summary>Raised with every message.</summary>
+    public static event Action<string>? Shown;
+
     public static void Info(string title, string message) => Show(title, message, MessageType.Info);
     public static void Warning(string title, string message) => Show(title, message, MessageType.Warning);
     public static void Error(string title, string message) => Show(title, message, MessageType.Error);
 
     public static void Show(string title, string message, MessageType type = MessageType.None)
     {
+        Shown?.Invoke(message);
+        if (IsHidden)
+        {
+            return;
+        }
         var dialog = Build(title, message, type, [new Choice("OK", null, IsAccept: true, IsCancel: true)]);
         if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow is { } owner)
         {

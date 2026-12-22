@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia3DControl;
@@ -107,6 +108,17 @@ public static class SelectionRaycaster
         return true;
     }
 
+    /// <summary>Every surface that a ray passes, nearest first. The distances are in lengths of the direction.</summary>
+    public static IReadOnlyList<SelectionHit> FindSurfaces(Vector3 origin, Vector3 direction, IEnumerable<Model3D> models)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        return models
+            .SelectMany(model => IntersectTriangles(origin, direction, model)
+                .Select(hit => new SelectionHit(model, hit.Triangle, hit.Distance)))
+            .OrderBy(hit => hit.Distance)
+            .ToArray();
+    }
+
     public static bool TryGetPickRay(Point point, OpenGL3DControl control, out Vector3 origin, out Vector3 direction)
     {
         origin = Vector3.Zero;
@@ -169,12 +181,24 @@ public static class SelectionRaycaster
     {
         distance = float.MaxValue;
         triangleIndex = -1;
+        foreach (var hit in IntersectTriangles(origin, direction, model))
+        {
+            if (hit.Distance < distance)
+            {
+                (triangleIndex, distance) = hit;
+            }
+        }
+        return triangleIndex >= 0;
+    }
 
+    private static IEnumerable<(int Triangle, float Distance)> IntersectTriangles(
+        Vector3 origin, Vector3 direction, Model3D model)
+    {
         var indices = model.Indices;
         var positions = model.Positions;
         if (indices.Length == 0 || positions.Length == 0)
         {
-            return false;
+            yield break;
         }
 
         var modelMatrix = model.GetModelMatrix();
@@ -193,10 +217,8 @@ public static class SelectionRaycaster
 
         if (!RayIntersectsAabb(origin, direction, worldMin, worldMax, out _))
         {
-            return false;
+            yield break;
         }
-
-        bool hit = false;
 
         for (int i = 0; i + 2 < indices.Length; i += 3)
         {
@@ -213,18 +235,11 @@ public static class SelectionRaycaster
             var v1 = Vector3.TransformPosition(new Vector3(positions[i1], positions[i1 + 1], positions[i1 + 2]), modelMatrix);
             var v2 = Vector3.TransformPosition(new Vector3(positions[i2], positions[i2 + 1], positions[i2 + 2]), modelMatrix);
 
-            if (RayIntersectsTriangle(origin, direction, v0, v1, v2, out var t))
+            if (RayIntersectsTriangle(origin, direction, v0, v1, v2, out var distance))
             {
-                hit = true;
-                if (t < distance)
-                {
-                    distance = t;
-                    triangleIndex = i / 3;
-                }
+                yield return (i / 3, distance);
             }
         }
-
-        return hit;
     }
 
     internal static bool RayIntersectsAabb(Vector3 origin, Vector3 direction, Vector3 min, Vector3 max, out float tmin)

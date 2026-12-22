@@ -76,6 +76,8 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     public bool CanEditNode => _selected?.NodeIndex >= 0 && _selected.Entity is ZonNode;
     public string SelectedSlotText => _selected is { NodeIndex: >= 0 } item ? item.NodeIndex.ToString(CultureInfo.InvariantCulture) : string.Empty;
     public string Title => SceneTreeText.Describe(_selected ?? (object)string.Empty).Title;
+    public ZonDocumentSession? ZonDocument => _controller.Zon;
+    public Nv2DocumentSession? Nv2Document => _controller.Nv2;
     public string Subtitle => _selected is { ZoneIndex: >= 0 } item && _controller.Zon is { } zon
         ? item.NodeIndex >= 0 ? $"Zone {zon.Document.Zones[item.ZoneIndex].ZoneId} in {zon.Path.FileName}" : $"Movement zone in {zon.Path.FileName}"
         : _selected?.Entity is ZonDocumentSession ? "Movement graph"

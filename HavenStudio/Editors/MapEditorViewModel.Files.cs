@@ -36,6 +36,9 @@ public sealed partial class MapEditorViewModel
         _history.Execute(description, () => ApplyFiles(files, changes), () => ApplyFiles(files, before));
     }
 
+    /// <summary>Clears the undo history, because its steps belong to documents that were read again.</summary>
+    public void ForgetEdits() => _history.Clear();
+
     private void ApplyFiles(IWorkspaceCatalog files, IReadOnlyList<WorkspaceChange> changes)
     {
         files.Edit(changes);

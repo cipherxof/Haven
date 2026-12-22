@@ -601,6 +601,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     public bool HasManipulationStatus => !string.IsNullOrWhiteSpace(_manipulationStatus);
     public bool CanUndo => _history.CanUndo;
     public bool CanRedo => _history.CanRedo;
+    public string? UndoDescription => _history.UndoDescription;
+    public string? RedoDescription => _history.RedoDescription;
     public string UndoToolTip => _history.UndoDescription is { } description
         ? $"Undo {description} (Ctrl+Z)"
         : "Undo (Ctrl+Z)";
@@ -1391,9 +1393,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         RunHistoryOperation(_history.Redo);
     }
 
-    public void AddEffect()
+    /// <summary>Makes one undo step of all edits until the group is completed.</summary>
+    public EditHistory.Group GroupEdits(string description) => _history.BeginGroup(description);
+
+    public void AddEffect() => AddEffect(SpawnPosition);
+
+    /// <summary>Adds an effect and selects it. Nothing happens when the GEOM has no effects that can be changed.</summary>
+    public void AddEffect(Vector3 position)
     {
-        if (_collisionEditor.AddEffect(SpawnPosition) is not { } change)
+        if (_collisionEditor.AddEffect(position) is not { } change)
         {
             return;
         }
@@ -2146,6 +2154,29 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 entity.RefreshFromSource();
             }
         }
+    }
+
+    /// <summary>Moves and turns an effect, with the objects that stand on it, as one undoable edit.</summary>
+    /// <param name="rotation">In radians.</param>
+    /// <returns>Why it was not possible.</returns>
+    public string? TransformEffect(GeoEffect effect, Vector3? position, Vector3? rotation)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        if (!GeoEffectLayout.CanRotate(effect))
+        {
+            return "This effect has no position in the GEOM.";
+        }
+        return EditEffect("move effect", effect, viewModel =>
+        {
+            if (position is { } place)
+            {
+                viewModel.SetPosition(place.X, place.Y, place.Z);
+            }
+            if (rotation is { } angles)
+            {
+                viewModel.SetRotation(angles.X, angles.Y, angles.Z);
+            }
+        });
     }
 
     /// <summary>Changes the marker that objects stand on as one undoable edit. Returns why it was not possible.</summary>

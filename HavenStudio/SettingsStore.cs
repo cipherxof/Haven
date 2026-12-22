@@ -53,6 +53,9 @@ public sealed class SettingsStore : INotifyPropertyChanged
         Extensions.EndianBinaryWriter.DefaultEndianness = endianness;
     }
 
+    /// <summary>Keeps changes in memory only, for programs that must not change the user's settings.</summary>
+    public bool IsTemporary { get; set; }
+
     public bool LoadSceneFromGcx
     {
         get => _loadSceneFromGcx;
@@ -220,6 +223,10 @@ public sealed class SettingsStore : INotifyPropertyChanged
 
     private void Save()
     {
+        if (IsTemporary)
+        {
+            return;
+        }
         try
         {
             var path = AppPaths.Settings;

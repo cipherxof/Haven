@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Avalonia3DControl", "Avalon
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HavenStudio.Tests", "HavenStudio.Tests\HavenStudio.Tests.csproj", "{D8B99BD7-349F-4F02-B898-FD1AE8640284}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HavenStudio.Mcp", "HavenStudio.Mcp\HavenStudio.Mcp.csproj", "{1D8C91B1-6834-4EF7-BEFC-1552E7AA89ED}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +26,9 @@ Global
 		{D8B99BD7-349F-4F02-B898-FD1AE8640284}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D8B99BD7-349F-4F02-B898-FD1AE8640284}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D8B99BD7-349F-4F02-B898-FD1AE8640284}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1D8C91B1-6834-4EF7-BEFC-1552E7AA89ED}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1D8C91B1-6834-4EF7-BEFC-1552E7AA89ED}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1D8C91B1-6834-4EF7-BEFC-1552E7AA89ED}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1D8C91B1-6834-4EF7-BEFC-1552E7AA89ED}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

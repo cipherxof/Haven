@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Formats.Gcx;
@@ -15,6 +16,8 @@ public sealed class GcxDocumentSession
     public Gcx? Document { get; private set; }
     public WorkspacePath? CurrentPath { get; private set; }
     public bool IsDirty { get; private set; }
+    /// <summary>The hash of the file's contents when it was read or saved here last.</summary>
+    public byte[]? SavedHash { get; private set; }
     public bool HasDocument => Document != null && CurrentPath != null;
     /// <summary>Changes with every load and edit, so other views of the document know when to refresh.</summary>
     public int Revision { get; private set; }
@@ -37,13 +40,15 @@ public sealed class GcxDocumentSession
             return false;
         }
 
-        var document = await Task.Run(() =>
+        var (document, hash) = await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             using var stream = OpenRead(path);
+            var hash = SHA256.HashData(stream);
+            stream.Position = 0;
             var loaded = GcxFile.Read(stream);
             cancellationToken.ThrowIfCancellationRequested();
-            return loaded;
+            return (loaded, hash);
         }, cancellationToken);
 
         if (generation != Volatile.Read(ref _loadGeneration) || cancellationToken.IsCancellationRequested)
@@ -53,6 +58,7 @@ public sealed class GcxDocumentSession
 
         Document = document;
         CurrentPath = path;
+        SavedHash = hash;
         IsDirty = false;
         Revision++;
         return true;
@@ -67,16 +73,15 @@ public sealed class GcxDocumentSession
             return false;
         }
 
-        await Task.Run(() =>
+        var hash = await Task.Run(() =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            var data = ToBytes(document);
             cancellationToken.ThrowIfCancellationRequested();
             if (IsInWorkspace(path))
             {
-                using var stream = new MemoryStream();
-                GcxFile.Write(stream, document);
-                cancellationToken.ThrowIfCancellationRequested();
-                _workspace!.Replace(path, stream.GetBuffer().AsSpan(0, checked((int)stream.Length)));
-                return;
+                _workspace!.Replace(path, data);
+                return SHA256.HashData(data);
             }
 
             if (path.IsArchiveEntry)
@@ -84,11 +89,13 @@ public sealed class GcxDocumentSession
                 throw new InvalidOperationException("Archived GCX files require an open workspace.");
             }
 
-            File.WriteAllBytes(path.PhysicalPath, new StageFiles().Encode(path.PhysicalPath, ToBytes(document)));
+            File.WriteAllBytes(path.PhysicalPath, new StageFiles().Encode(path.PhysicalPath, data));
+            return SHA256.HashData(data);
         }, cancellationToken);
 
         if (ReferenceEquals(Document, document) && Equals(CurrentPath, path))
         {
+            SavedHash = hash;
             IsDirty = false;
         }
 

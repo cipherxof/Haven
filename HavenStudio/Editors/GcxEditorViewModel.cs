@@ -66,6 +66,9 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     public ObservableCollection<GcxScriptNode> ScriptItems { get; } = [];
 
     public string GcxFileName => _gcxFileName;
+    public WorkspacePath? GcxWorkspacePath => _documentSession.CurrentPath;
+    /// <summary>The hash of the file's contents when it was read or saved here last.</summary>
+    public byte[]? SavedHash => _documentSession.SavedHash;
     public string GcxScriptCount => _gcxScriptCount;
     public IBinaryDocument? HexDocument => _scriptEditor.HexDocument;
     public bool HasSelectedScript => _scriptEditor.HasSelectedScript;

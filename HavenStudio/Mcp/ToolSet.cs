@@ -1,0 +1,94 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+using HavenStudio.Mcp.Tools;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+using Serilog;
+
+namespace HavenStudio.Mcp;
+
+/// <summary>The tools that agents can use.</summary>
+public static class ToolSet
+{
+    public const string Instructions =
+        """
+        Edits maps ("stages") of Metal Gear Solid 4, Metal Gear Online 2 and Metal Gear Arcade with the editors of Haven Studio.
+
+        Work in this order: open_stage, look around with the list_ and find_ tools, edit, save_stage. All edits stay in memory until save_stage, and are lost when the server stops.
+
+        - Positions are [x, y, z] with y up, in units of a millimetre: 1000 is one metre. Rotations are [x, y, z] in degrees. Scripts store positions as whole units, and in the order x z y.
+        - An object is a model that the script of the stage places. A marker is a named position in the GEOM file, which scripts refer to. Moving a marker moves every object that stands on it.
+        - The ids of objects and markers are valid until the stage is opened again. edit_script gives all objects new ids.
+        - Before you place something, use find_ground to get the height of the floor there. Afterwards compare the bounds in the answer with those of objects nearby.
+        - Hashes are written as 0x and six digits. Every parameter that takes a name also takes a hash.
+        - save_stage overwrites the files of the stage. Unless open_stage answers that the originals are kept, ask the user to work on a copy, in a folder with the same name.
+        - There are no pictures of the scene. Compare bounds and heights, and ask the user to look when something has to look right.
+        """;
+
+    private static readonly Type[] Types =
+    [
+        typeof(StageTools), typeof(ObjectTools), typeof(MarkerTools), typeof(ModelTools), typeof(ScriptTools)
+    ];
+
+    private static readonly JsonSerializerOptions Json = new(McpJsonUtilities.DefaultOptions)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        // Names and scripts are easier to read without escapes, and the text is never part of a web page.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    public static McpServerOptions CreateOptions(MapSession session, EditorQueue queue) => new()
+    {
+        ServerInfo = new Implementation { Name = "haven", Title = "Haven Studio", Version = "1.0.0" },
+        ServerInstructions = Instructions,
+        ToolCollection = Create(session, queue)
+    };
+
+    public static McpServerPrimitiveCollection<McpServerTool> Create(MapSession session, EditorQueue queue)
+    {
+        var tools = new McpServerPrimitiveCollection<McpServerTool>();
+        foreach (var type in Types)
+        {
+            var target = Activator.CreateInstance(type, session);
+            foreach (var method in type.GetMethods().Where(method => method.IsDefined(typeof(McpServerToolAttribute))))
+            {
+                tools.Add(new EditorTool(
+                    McpServerTool.Create(method, target, new McpServerToolCreateOptions { SerializerOptions = Json }),
+                    queue));
+            }
+        }
+        return tools;
+    }
+
+    /// <summary>Runs a tool on the thread of the editors and tells the agent why something was not possible.</summary>
+    private sealed class EditorTool(McpServerTool tool, EditorQueue queue) : DelegatingMcpServerTool(tool)
+    {
+        public override async ValueTask<CallToolResult> InvokeAsync(
+            RequestContext<CallToolRequestParams> request,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return await queue.RunAsync(async () => await base.InvokeAsync(request, cancellationToken), cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                if (exception is not ToolException)
+                {
+                    Log.Error(exception, "{Tool} failed", ProtocolTool.Name);
+                }
+                return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = exception.Message }] };
+            }
+        }
+    }
+}
+
+/// <summary>Something that an agent asked for is not possible. The message tells why, and what to do instead.</summary>
+public sealed class ToolException(string message) : Exception(message);

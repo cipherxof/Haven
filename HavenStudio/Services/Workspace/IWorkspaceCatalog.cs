@@ -21,6 +21,10 @@ public interface IWorkspaceCatalog
 
     Stream OpenRead(WorkspacePath path);
     byte[] ReadAllBytes(WorkspacePath path);
+    /// <summary>Reads an archive from the disk again. Its time and length do not always tell that it was changed.</summary>
+    void InvalidateArchive(string archivePath)
+    {
+    }
     void Replace(WorkspacePath path, ReadOnlySpan<byte> data);
     void ReplaceChecked(WorkspacePath path, ReadOnlySpan<byte> data, ReadOnlySpan<byte> expected)
     {

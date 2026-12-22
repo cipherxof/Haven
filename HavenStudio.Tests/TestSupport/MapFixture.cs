@@ -20,12 +20,7 @@ internal static class MapFixture
         Func<MapEditorViewModel, GcxEditorViewModel, CollisionEditorViewModel, Task> test) => SingleThreadPump.Run(async () =>
     {
         using var temp = new TempDirectory();
-        File.WriteAllBytes(temp.GetPath("scenerio.gcx"), Compile(script));
-        using (var file = File.Create(temp.GetPath("crate.mdn")))
-        {
-            MdnFile.Write(file, GameFixtures.Square(0x77), EndianBinaryReader.DefaultEndianness);
-        }
-        File.WriteAllBytes(temp.GetPath("stage.geom"), geometry);
+        WriteStage(temp.Path, script, geometry);
         var workspace = new WorkspaceCatalog(temp.Path, EndianBinaryReader.DefaultEndianness);
         var snapshot = await workspace.ScanAsync();
 
@@ -41,6 +36,15 @@ internal static class MapFixture
         Assert.True(gcx.HasDocument);
         await test(map, gcx, collision);
     });
+
+    public static void WriteStage(string folder, string script, byte[] geometry)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "scenerio.gcx"), Compile(script));
+        File.WriteAllBytes(Path.Combine(folder, "stage.geom"), geometry);
+        using var file = File.Create(Path.Combine(folder, "crate.mdn"));
+        MdnFile.Write(file, GameFixtures.Square(0x77), EndianBinaryReader.DefaultEndianness);
+    }
 
     public static byte[] Compile(string script) =>
         GclCompiler.Compile(new GclSource(Header + script, string.Empty, [])).Container.Build();

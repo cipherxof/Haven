@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Formats.Geo;
@@ -16,6 +17,8 @@ public sealed class GeomDocumentSession
     public WorkspacePath? CurrentPath { get; private set; }
     public IWorkspaceCatalog? Workspace => _workspace;
     public bool IsDirty { get; private set; }
+    /// <summary>The hash of the file's contents when it was read or saved here last.</summary>
+    public byte[]? SavedHash { get; private set; }
     public bool HasDocument => Document != null && CurrentPath != null;
 
     public void SetWorkspace(IWorkspaceCatalog workspace)
@@ -33,15 +36,17 @@ public sealed class GeomDocumentSession
             return false;
         }
 
-        var document = await Task.Run(() =>
+        var (document, hash) = await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             var stream = OpenRead(path);
             try
             {
+                var hash = SHA256.HashData(stream);
+                stream.Position = 0;
                 var loaded = new GeomFile(stream, ResolveEndianness(path));
                 cancellationToken.ThrowIfCancellationRequested();
-                return loaded;
+                return (loaded, hash);
             }
             catch
             {
@@ -58,6 +63,7 @@ public sealed class GeomDocumentSession
 
         Document = document;
         CurrentPath = path;
+        SavedHash = hash;
         IsDirty = false;
         return true;
     }
@@ -71,7 +77,7 @@ public sealed class GeomDocumentSession
             return false;
         }
 
-        await Task.Run(() =>
+        var hash = await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             using var stream = new MemoryStream();
@@ -82,7 +88,7 @@ public sealed class GeomDocumentSession
             if (IsInWorkspace(path))
             {
                 _workspace!.Replace(path, data);
-                return;
+                return SHA256.HashData(data);
             }
 
             if (path.IsArchiveEntry)
@@ -91,10 +97,12 @@ public sealed class GeomDocumentSession
             }
 
             File.WriteAllBytes(path.PhysicalPath, new StageFiles().Encode(path.PhysicalPath, data));
+            return SHA256.HashData(data);
         }, cancellationToken);
 
         if (ReferenceEquals(Document, document) && Equals(CurrentPath, path))
         {
+            SavedHash = hash;
             IsDirty = false;
         }
 

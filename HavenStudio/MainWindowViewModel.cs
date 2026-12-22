@@ -36,7 +36,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public MinimapViewModel Minimap { get; } = new();
     public SceneTreeViewModel SceneTree { get; }
     public CommandPaletteViewModel Palette { get; }
-    public GameLibrary Library { get; } = new();
+    public GameLibrary Library { get; }
     public PrefabTrayViewModel Prefabs { get; }
     public GameBrowserViewModel GameBrowser { get; }
     public IWorkspaceCatalog? Workspace => _workspaceSession.Catalog;
@@ -60,6 +60,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private bool _isWorkspaceScanning;
     private WorkspaceScanProgress? _workspaceScanProgress;
     private DispatcherTimer? _statusTimer;
+    private readonly bool _ownsLibrary;
     private bool _disposed;
 
     public EditorMode Mode
@@ -180,10 +181,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public string? RootFolderPath => _rootFolderPath;
     public bool IsWorkspaceScanning => _isWorkspaceScanning;
     public WorkspaceScanProgress? WorkspaceScanProgress => _workspaceScanProgress;
-    public MainWindowViewModel()
+    /// <param name="library">A game that others use, too. The default is one of its own.</param>
+    public MainWindowViewModel(GameLibrary? library = null)
     {
         // Loads the saved game choice. Until it is read, files are parsed with the wrong byte order.
         _ = SettingsStore.Current;
+        _ownsLibrary = library == null;
+        Library = library ?? new GameLibrary();
         GcxEditor = new GcxEditorViewModel(SceneHost);
         CollisionEditor = new CollisionEditorViewModel(SceneHost);
         MapEditor = new MapEditorViewModel(SceneHost, CollisionEditor, GcxEditor);
@@ -195,6 +199,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);
         Library.PropertyChanged += OnLibraryChanged;
         MapEditor.FilesChanged += RefreshFileLists;
+        ShowLibrary();
         SettingsStore.Current.PropertyChanged += OnSettingsChanged;
         Minimap.PropertyChanged += OnMinimapChanged;
         ViewportControl.ViewChanged += ShowCameraOnMinimap;
@@ -226,7 +231,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public Task LoadGameAsync() =>
         Library.LoadAsync(SettingsStore.Current.GameDirectory, Extensions.EndianBinaryReader.DefaultEndianness);
 
-    private void OnLibraryChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnLibraryChanged(object? sender, PropertyChangedEventArgs e) => ShowLibrary();
+
+    private void ShowLibrary()
     {
         if (!Library.IsLoading)
         {
@@ -677,7 +684,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         MapEditor.FilesChanged -= RefreshFileLists;
         Prefabs.Dispose();
         GameBrowser.Dispose();
-        Library.Dispose();
+        if (_ownsLibrary)
+        {
+            Library.Dispose();
+        }
         SceneTree.Dispose();
         GcxEditor.Dispose();
         MapEditor.Dispose();
