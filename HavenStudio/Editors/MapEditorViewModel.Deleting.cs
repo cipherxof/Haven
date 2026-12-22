@@ -97,7 +97,7 @@ public sealed partial class MapEditorViewModel
         var standing = _gcxEditor.Placements
             .Where(placement => placement.SourceEffect is { } marker && markers.Contains(marker))
             .ToArray();
-        var gone = standing.Where(StandsOnPropertyChild).ToHashSet();
+        var gone = standing.Where(placement => placement.StandsOnPropertyChild).ToHashSet();
         if (_collisionEditor.DeleteEffect(effect) is not { } change)
         {
             return;
@@ -138,14 +138,10 @@ public sealed partial class MapEditorViewModel
     /// last one goes with the command, because a property without children is a place of its own.
     /// </summary>
     private CollisionEffectViewModel? FindOwnMarker(PlacedModelReference placement) =>
-        StandsOnPropertyChild(placement) &&
+        placement.StandsOnPropertyChild &&
         _collisionEditor.FindEffect(placement.SourceEffect!) is { Parent.Children.Count: > 1 } marker
             ? marker
             : null;
-
-    private static bool StandsOnPropertyChild(PlacedModelReference placement) =>
-        placement is { EffectHash: null, PropertyPositionHash: { } property, SourceEffect: { } marker } &&
-        unchecked((uint)marker.Name) != property;
 
     private void Select(PlacedModelReference? placement)
     {

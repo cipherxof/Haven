@@ -83,11 +83,14 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     public IReadOnlyList<Model3D> Models { get; }
     public IReadOnlyList<ProjectModelOption> ProjectModels { get; }
     public IReadOnlyList<GeoReferenceOption> GeoReferences { get; }
-    public bool CanDuplicate => Placement.Binding is { } binding &&
+    public bool CanDuplicate => Placement.StandsOnPropertyChild ||
+        Placement.Binding is { } binding &&
         (!binding.Site.IsNested ||
          binding.Site.Foreach != null && binding.ForeachRowIndex != null) &&
         (Placement.SourceEffect == null || binding.TransformSourceSite != null);
-    public string DuplicateToolTip => CanDuplicate
+    public string DuplicateToolTip => Placement.StandsOnPropertyChild
+        ? "Copy the marker of this object. The script places an object at every marker of its group."
+        : CanDuplicate
         ? "Insert an identical placement immediately after this one in the GCX."
         : Placement.SourceEffect != null && Placement.Binding?.TransformSourceSite == null
             ? "This effect-bound placement does not have a writable GCX effect or property hash."
@@ -1490,6 +1493,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 {
                     effectDuplicate = _collisionEditor.DuplicateEffectForPlacement(sourceEffect);
                 }
+                if (effectDuplicate != null && placement.Placement.StandsOnPropertyChild)
+                {
+                    await ShowCopyAtMarkerAsync(placement, effectDuplicate.Change, cancellationToken);
+                    return;
+                }
 
                 var duplicate = await _gcxEditor.DuplicatePlacementAsync(
                     placement.Placement,
@@ -1540,9 +1548,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             }
             _addObjectStatus = exception.Message;
         }
-        OnPropertyChanged(nameof(AddObjectStatus));
-        OnPropertyChanged(nameof(HasAddObjectStatus));
-        NotifyNoticeChanged();
+        finally
+        {
+            OnPropertyChanged(nameof(AddObjectStatus));
+            OnPropertyChanged(nameof(HasAddObjectStatus));
+            NotifyNoticeChanged();
+        }
     }
 
     public void ReportAddObjectStatus(string message)

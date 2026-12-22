@@ -151,6 +151,56 @@ public sealed class PlacingTests
         Assert.Same(collision.Effects[1].Effect, gcx.Placements[1].SourceEffect);
     });
 
+    [Theory]
+    [InlineData("chara [656b68] [111111] -model crate -prop_pos [aaaaaa]", "")]
+    // Two commands at the same markers, as for a locker and its door.
+    [InlineData("chara [656b68] [111111] -model crate -prop_pos [aaaaaa]\n    chara [656b68] [222222] -model crate -prop_pos [aaaaaa]",
+        "2 objects were added, because the map data places them together.")]
+    // A loop that uses one value for the model and for the markers.
+    [InlineData("[082bc9] [542b2d] -argc 1 -repeat 1 -data crate -exec {\n        chara [656b68] [111111] -model $arg1 -prop_pos $arg1\n    }", "")]
+    public void Copying_one_of_several_objects_of_a_command_copies_only_its_marker(string command, string notice) => MapFixture.Run(
+        $"main {{\n    {command}\n}}\n",
+        GeomFixtures.BuildWithMarkers(EndianBinaryReader.DefaultEndianness, GeomFixtures.Marker(
+            command.Contains("$arg1") ? GameFixtures.Hash("crate") : 0xAAAAAA, 0, Vector3.Zero,
+            GeomFixtures.Marker(0xBBBBB1, 2, new Vector3(1, 0, 0)),
+            GeomFixtures.Marker(0xBBBBB2, 2, new Vector3(2, 0, 0)))),
+        async (map, gcx, collision) =>
+    {
+        var script = gcx.CopyDocument();
+        var markers = collision.Effects.Single().Children;
+        var before = gcx.Placements.ToArray();
+        var perMarker = before.Length / 2;
+        var first = Objects(map).First(entity => entity.PositionX == 1);
+        Assert.True(first.CanDuplicate);
+
+        await Pump(map.DuplicatePlacementAsync(first));
+
+        Assert.Equal(notice, map.Notice);
+        Assert.Equal(script, gcx.CopyDocument());
+        Assert.Equal(3, markers.Count);
+        Assert.Equal(before.Length + perMarker, Objects(map).Count());
+        Assert.All(gcx.Placements, placement => Assert.Equal(GameFixtures.Hash("crate"), placement.ModelHash));
+        var copy = Assert.IsType<PlacementEntity>(map.SelectedEntity);
+        Assert.Same(markers[1].Effect, copy.Placement.SourceEffect);
+        copy.PositionX = 7;
+        Assert.Equal(7, markers[1].X);
+        Assert.Equal(1, first.PositionX);
+        map.Undo();
+
+        map.DismissNotice();
+        Assert.Equal("Undo duplicate crate (Ctrl+Z)", map.UndoToolTip);
+        map.Undo();
+        Assert.Equal(2, markers.Count);
+        Assert.Equal(before, gcx.Placements);
+        Assert.Equal(before.Length, Objects(map).Count());
+        Assert.Null(map.SelectedEntity);
+        map.Redo();
+        Assert.False(map.HasNotice, map.Notice);
+        Assert.Equal(3, markers.Count);
+        Assert.Equal(before.Length + perMarker, Objects(map).Count());
+        Assert.Same(copy.Placement, Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement);
+    });
+
     [Fact]
     public void Undo_does_not_overwrite_a_script_that_was_edited_since() => Run(async (map, gcx) =>
     {

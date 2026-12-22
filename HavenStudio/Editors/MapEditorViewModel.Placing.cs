@@ -141,11 +141,7 @@ public sealed partial class MapEditorViewModel
             () =>
             {
                 ReturnToScript(change.After, change.Before);
-                if (_selectedEntity is PlacementEntity { Placement: var selected } && change.Added.Contains(selected))
-                {
-                    SetSelectedEntity(null, null);
-                }
-                models = _sceneHost.RemovePlacements(change.Added);
+                models = TakeAway(change.Added);
                 undo();
             },
             () =>
@@ -155,6 +151,58 @@ public sealed partial class MapEditorViewModel
                 _sceneHost.RestorePlacements(models);
                 Select(added.Placement);
             });
+    }
+
+    /// <summary>
+    /// Shows the copy of an object whose command places one at every marker of a group. The script stays as it is,
+    /// because the copied marker is in the group, too.
+    /// </summary>
+    private async Task ShowCopyAtMarkerAsync(
+        PlacementEntity source,
+        CollisionEffectStructureChange marker,
+        CancellationToken cancellationToken)
+    {
+        var added = await _gcxEditor.ShowNewPlacementsAsync(cancellationToken);
+        var copy = _gcxEditor.Placements.FirstOrDefault(candidate =>
+            ReferenceEquals(candidate.SourceEffect, marker.Effect.Effect) &&
+            candidate.ModelHash == source.Placement.ModelHash);
+        Select(copy);
+        _addObjectStatus = copy == null
+            ? "The marker was duplicated, but the script does not place an object there."
+            : added?.Count > 1
+                ? $"{added.Count} objects were added, because the map data places them together."
+                : string.Empty;
+        if (added == null)
+        {
+            return;
+        }
+
+        IReadOnlyList<RemovedPlacementModel> models = [];
+        var references = GcxModelReferences.Empty;
+        _history.RecordApplied(
+            $"duplicate {source.ModelName}",
+            () =>
+            {
+                _collisionEditor.RemoveEffect(marker, null);
+                references = _gcxEditor.ForgetPlacements(added);
+                models = TakeAway(added);
+            },
+            () =>
+            {
+                _collisionEditor.RestoreEffect(marker, null);
+                _gcxEditor.RestorePlacements(references);
+                _sceneHost.RestorePlacements(models);
+                Select(copy);
+            });
+    }
+
+    private IReadOnlyList<RemovedPlacementModel> TakeAway(IReadOnlySet<PlacedModelReference> placements)
+    {
+        if (_selectedEntity is PlacementEntity { Placement: var selected } && placements.Contains(selected))
+        {
+            SetSelectedEntity(null, null);
+        }
+        return _sceneHost.RemovePlacements(placements);
     }
 
     /// <summary>Whether objects of this stage can use a collision mesh. Null when the stage has no collision at all.</summary>

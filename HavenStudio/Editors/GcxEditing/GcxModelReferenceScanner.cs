@@ -24,6 +24,11 @@ public sealed class PlacedModelReference
     public GcxPlacementBinding? Binding { get; set; }
     public List<uint> AdditionalModelHashes { get; } = [];
     internal int? ForeachGroupIndex { get; set; }
+
+    /// <summary>Whether the command places an object at every child of a property, and this is one of them.</summary>
+    public bool StandsOnPropertyChild =>
+        this is { EffectHash: null, PropertyPositionHash: { } property, SourceEffect: { } marker } &&
+        unchecked((uint)marker.Name) != property;
 }
 
 /// <summary>A script with the name that it is listed under.</summary>

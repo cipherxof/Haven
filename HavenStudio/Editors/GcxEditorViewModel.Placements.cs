@@ -201,35 +201,77 @@ public sealed partial class GcxEditorViewModel
             {
                 return null;
             }
-            // Until the new objects are known, everything has to be loaded again.
-            var wasCurrent = _isSceneCurrent;
-            _isSceneCurrent = false;
             _decompiledScripts[node.Name] = Decompile(source, node.Script.Bytes, []);
             NotifyScriptChanged();
-            var isMgs3 = SettingsStore.Current.IsMgs3;
-            var found = await Task.Run(
-                () => _modelReferenceScanner.Scan(document, _geometry, isMgs3, cancellationToken), cancellationToken);
-
-            if (!wasCurrent || KeepKnownPlacements(found) is not { } added)
+            if (await FindNewPlacementsAsync(document, cancellationToken) is not { } added)
             {
-                await LoadProjectModelsAsync(found, cancellationToken);
                 return (node.Script, null);
             }
-            _isSceneCurrent = true;
             var after = CaptureScript(source);
-            // A model that was just copied to the stage can be the one that other objects were waiting for.
-            var incomplete = Placements
-                .Where(placement => added.Contains(placement) || MissingModels.Contains(placement.ModelHash))
-                .ToArray();
-            if (incomplete.Length > 0)
-            {
-                await RefreshPlacementModelsSafelyAsync(incomplete);
-            }
+            await LoadNewPlacementsAsync(added);
             return (node.Script, new ScriptChange(before, after, added));
         }
         finally
         {
             EndProgress();
+        }
+    }
+
+    /// <summary>Shows the objects that the scripts place at new markers.</summary>
+    /// <returns>The new objects, or null when all objects had to be loaded again.</returns>
+    public async Task<IReadOnlySet<PlacedModelReference>?> ShowNewPlacementsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (_documentSession.Document is not { } document)
+        {
+            return null;
+        }
+        BeginProgress("Adding map object...", indeterminate: true);
+        try
+        {
+            var added = await FindNewPlacementsAsync(document, cancellationToken);
+            if (added != null)
+            {
+                await LoadNewPlacementsAsync(added);
+            }
+            return added;
+        }
+        finally
+        {
+            EndProgress();
+        }
+    }
+
+    /// <summary>Scans the scripts again.</summary>
+    /// <returns>The new objects, or null when all objects had to be loaded again.</returns>
+    private async Task<IReadOnlySet<PlacedModelReference>?> FindNewPlacementsAsync(
+        Gcx document,
+        CancellationToken cancellationToken)
+    {
+        // Until the new objects are known, everything has to be loaded again.
+        var wasCurrent = _isSceneCurrent;
+        _isSceneCurrent = false;
+        var isMgs3 = SettingsStore.Current.IsMgs3;
+        var found = await Task.Run(
+            () => _modelReferenceScanner.Scan(document, _geometry, isMgs3, cancellationToken), cancellationToken);
+        if (!wasCurrent || KeepKnownPlacements(found) is not { } added)
+        {
+            await LoadProjectModelsAsync(found, cancellationToken);
+            return null;
+        }
+        _isSceneCurrent = true;
+        return added;
+    }
+
+    private async Task LoadNewPlacementsAsync(IReadOnlySet<PlacedModelReference> added)
+    {
+        // A model that was just copied to the stage can be the one that other objects were waiting for.
+        var incomplete = Placements
+            .Where(placement => added.Contains(placement) || MissingModels.Contains(placement.ModelHash))
+            .ToArray();
+        if (incomplete.Length > 0)
+        {
+            await RefreshPlacementModelsSafelyAsync(incomplete);
         }
     }
 
