@@ -38,13 +38,25 @@
                 <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Wireframe" IsChecked="{Binding MapEditor.IsWireframe}"/>
                 <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Game lighting" IsChecked="{Binding MapEditor.IsGameLit}"
                              IsEnabled="{Binding MapEditor.HasLights}"
-                             ToolTip.Tip="Preview LT lighting on stage geometry and placed models"
+                             ToolTip.Tip="Show the stage with the lights, shadows and colors of the game"
                              ToolTip.ShowOnDisabled="True"/>
                 <Border Classes="divider"/>
                 <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.GridVisible}" ToolTip.Tip="Grid">
                     <LucideIcon Kind="Grid3x3"/>
                 </ToggleButton>
             </StackPanel>
+        </Border>
+
+        <!-- Below the view controls, which fill a narrow window already -->
+        <Border Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,64,14,14"
+                IsVisible="{Binding MapEditor.HasExposure}">
+            <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.LockExposure}"
+                          ToolTip.Tip="Keep the brightness as it is now when the camera moves">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <LucideIcon Kind="Aperture"/>
+                    <TextBlock Text="Lock exposure"/>
+                </StackPanel>
+            </ToggleButton>
         </Border>
 
         <!-- Controls that belong to the current mode -->

@@ -151,6 +151,12 @@ public sealed class LitFile
         }
     }
 
+    public LitFile Clone()
+    {
+        using var stream = new MemoryStream(ToArray(), writable: false);
+        return Read(stream);
+    }
+
     public byte[] ToArray()
     {
         using var stream = new MemoryStream();

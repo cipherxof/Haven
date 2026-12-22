@@ -77,6 +77,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     public double ProgressValue => _progressValue;
     public string ProgressText => _progressText;
     public bool HasDocument => _documentSession.HasDocument;
+    public IReadOnlyCollection<string> DecompiledScripts => _decompiledScripts.Values;
     public SceneLightSettings? SystemLighting => GcxSystemLightParser.Parse(_decompiledScripts.Values);
     public IReadOnlyList<string> ProcedureNames => ScriptItems
         .Select(node => node.Name)

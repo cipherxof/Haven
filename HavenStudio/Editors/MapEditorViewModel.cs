@@ -2537,9 +2537,14 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         var sceneLighting = _gcxEditor.SystemLighting;
         var samples = new Dictionary<PlacedModelReference, SampledLighting>(ReferenceEqualityComparer.Instance);
         var stageModels = new List<(Model3D Model, LightVertexBaker.SpatialBakeInput Input)>();
+        var usesStageLook = UsesStageLook;
+        if (!usesStageLook)
+        {
+            SetStageLook(null);
+        }
         foreach (var model in _sceneHost.GetLayerModels(SceneLayer.VisualModels))
         {
-            if (!_gameLightingEnabled || primary == null)
+            if (!_gameLightingEnabled || primary == null || (usesStageLook && model.StageMesh != null))
             {
                 LightVertexBaker.Restore(model);
                 continue;
@@ -2565,6 +2570,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             }
         }
 
+        var stageMeshes = usesStageLook
+            ? _sceneHost.GetLayerModels(SceneLayer.VisualModels).Where(model => model.StageMesh != null).ToArray()
+            : [];
+        if (stageMeshes.Length > 0)
+        {
+            StartStageLook(stageMeshes);
+            _sceneHost.ViewportControl.RequestNextFrameRendering();
+            return;
+        }
         if (!_gameLightingEnabled || primary == null || stageModels.Count == 0)
         {
             _lightingUpdateTask = Task.CompletedTask;
@@ -2572,8 +2586,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             return;
         }
 
-        using var stream = new MemoryStream(primary.Document.ToArray(), writable: false);
-        var lightingSnapshot = HavenStudio.Formats.Lit.LitFile.Read(stream);
+        var lightingSnapshot = primary.Document.Clone();
         var cancellation = new CancellationTokenSource();
         _lightingBakeCancellation = cancellation;
         var version = ++_lightingBakeVersion;
@@ -2667,9 +2680,13 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     }
 
     /// <summary>Draws models at their new place, in the light that they have there.</summary>
-    private void RedrawMoved(IEnumerable<Model3D> models)
+    private void RedrawMoved(IReadOnlyCollection<Model3D> models)
     {
-        if (_gameLightingEnabled && PrimaryLightDocument != null)
+        if (UsesStageLook && models.Any(model => model.StageMesh != null))
+        {
+            LightMovedModels(models);
+        }
+        else if (_gameLightingEnabled && PrimaryLightDocument != null)
         {
             foreach (var model in models)
             {

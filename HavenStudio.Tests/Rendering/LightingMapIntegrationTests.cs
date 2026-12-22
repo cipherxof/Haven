@@ -98,6 +98,51 @@ public sealed class LightingMapIntegrationTests
     }
 
     [Fact]
+    public async Task Game_lighting_of_an_lt3_file_lights_stage_meshes_and_follows_moved_objects()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.GetPath("n012a.lt3");
+        await File.WriteAllBytesAsync(path, File.ReadAllBytes(FixturePath("n012a.lt3")));
+        var workspace = new WorkspaceCatalog(temp.Path, Endianness.Big);
+        await workspace.ScanAsync();
+        var host = new SceneHost();
+        var collision = new CollisionEditorViewModel(host);
+        using var gcx = new GcxEditorViewModel(host);
+        using var map = new MapEditorViewModel(host, collision, gcx);
+        var mesh = new StageMesh
+        {
+            VertexCount = 1,
+            Positions = [0, 0, 0],
+            Normals = [0, 1, 0],
+            Tangents = [1, 0, 0],
+            TakesStageLights = true
+        };
+        host.ReplaceLayer(SceneLayer.VisualModels, [new Model3D { Positions = [0, 0, 0], VertexCount = 1, StageMesh = mesh }]);
+        await map.DiscoverLightsAsync(workspace, "n012a");
+        Assert.False(map.HasExposure);
+
+        map.GameLightingEnabled = true;
+        await map.LightingUpdateTask;
+
+        Assert.NotNull(mesh.Light);
+        Assert.NotNull(host.Scene.StageLook);
+        Assert.True(map.HasExposure);
+        map.LockExposure = true;
+        Assert.True(host.Scene.LockExposure);
+
+        // An edit of the lights bakes again, and the picture keeps its look meanwhile.
+        var version = mesh.LightVersion;
+        map.PrimaryLightDocument!.MarkDirty();
+        Assert.NotNull(host.Scene.StageLook);
+        await map.LightingUpdateTask;
+        Assert.True(mesh.LightVersion > version);
+
+        map.GameLightingEnabled = false;
+        Assert.Null(host.Scene.StageLook);
+        Assert.False(map.HasExposure);
+    }
+
+    [Fact]
     public async Task Selected_light_visual_includes_group_bounds_and_uses_local_marker_coordinates()
     {
         using var temp = new TempDirectory();

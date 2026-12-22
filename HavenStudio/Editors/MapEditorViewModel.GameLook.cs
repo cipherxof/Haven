@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia3DControl.Core.Models;
+using Avalonia3DControl.Rendering;
+using HavenStudio.Editors.Lighting;
+using HavenStudio.Formats.Lit;
+using HavenStudio.Rendering;
+using OpenTK.Mathematics;
+
+namespace HavenStudio.Editors;
+
+/// <summary>Draws a stage with the shaders of the game. Only stages with an lt3 file have what it needs.</summary>
+public sealed partial class MapEditorViewModel
+{
+    private StageModelLights? _stageModelLights;
+
+    /// <summary>The picture has a brightness that follows what the camera sees.</summary>
+    public bool HasExposure => _sceneHost.Scene.StageLook != null;
+
+    public bool LockExposure
+    {
+        get => _sceneHost.Scene.LockExposure;
+        set
+        {
+            if (LockExposure == value)
+            {
+                return;
+            }
+            _sceneHost.Scene.LockExposure = value;
+            _sceneHost.ViewportControl.RequestNextFrameRendering();
+            OnPropertyChanged();
+        }
+    }
+
+    private bool UsesStageLook => _gameLightingEnabled && PrimaryLightDocument is { HasStageLights: true };
+
+    private void SetStageLook(StageLook? look)
+    {
+        var hadExposure = HasExposure;
+        _sceneHost.Scene.StageLook = look;
+        if (hadExposure != HasExposure)
+        {
+            OnPropertyChanged(nameof(HasExposure));
+        }
+    }
+
+    private void StartStageLook(IReadOnlyList<Model3D> models)
+    {
+        var scripts = _gcxEditor.DecompiledScripts;
+        _stageModelLights = StageModelLights.Parse(scripts);
+        var look = StageLookParser.Parse(scripts, PrimaryLightDocument!.Document);
+        if (HasExposure)
+        {
+            // The light that the models have stays until the new one is ready.
+            SetStageLook(look);
+        }
+
+        var files = new Dictionary<LitDocumentSession, LitFile>();
+        var work = new List<(StageLightBaker.Input Input, LitFile File)>();
+        foreach (var (input, session) in FindStageMeshes(models))
+        {
+            if (!files.TryGetValue(session, out var file))
+            {
+                // The baker works in the background, and the user can change the lights meanwhile.
+                files[session] = file = session.Document.Clone();
+            }
+            work.Add((input, file));
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _lightingBakeCancellation = cancellation;
+        _lightingUpdateTask = BakeStageLookAsync(work, look, ++_lightingBakeVersion, cancellation);
+    }
+
+    private async Task BakeStageLookAsync(
+        IReadOnlyList<(StageLightBaker.Input Input, LitFile File)> work,
+        StageLook look,
+        int version,
+        CancellationTokenSource cancellation)
+    {
+        try
+        {
+            var lights = new byte[work.Count][];
+            await Task.Run(
+                () => Parallel.For(
+                    0,
+                    work.Count,
+                    new ParallelOptions
+                    {
+                        CancellationToken = cancellation.Token,
+                        MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2)
+                    },
+                    index => lights[index] = StageLightBaker.Bake(work[index].File, work[index].Input, cancellation.Token)!),
+                cancellation.Token);
+            if (cancellation.IsCancellationRequested || version != _lightingBakeVersion || _disposed)
+            {
+                return;
+            }
+
+            for (var index = 0; index < work.Count; index++)
+            {
+                work[index].Input.Mesh.SetLight(lights[index]);
+            }
+            SetStageLook(look);
+            _sceneHost.ViewportControl.RequestNextFrameRendering();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (!_disposed && version == _lightingBakeVersion)
+            {
+                SetManipulationStatus($"Lighting preview failed: {exception.Message}");
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_lightingBakeCancellation, cancellation))
+            {
+                _lightingBakeCancellation = null;
+            }
+            cancellation.Dispose();
+        }
+    }
+
+    private void LightMovedModels(IEnumerable<Model3D> models)
+    {
+        if (_lightingBakeCancellation != null || !HasExposure)
+        {
+            // The light on its way is that of the place from before.
+            ApplyGameLighting();
+            return;
+        }
+        foreach (var (input, session) in FindStageMeshes(models))
+        {
+            input.Mesh.SetLight(StageLightBaker.Bake(session.Document, input));
+        }
+    }
+
+    private IEnumerable<(StageLightBaker.Input Input, LitDocumentSession Session)> FindStageMeshes(IEnumerable<Model3D> models)
+    {
+        foreach (var model in models.Where(model => model.StageMesh != null).DistinctBy(model => model.StageMesh))
+        {
+            var session = PrimaryLightDocument!;
+            var light = _stageModelLights?.Find(model.NameHash);
+            if (light != null)
+            {
+                session = light.LightFile is { } name
+                    ? _lightDocuments.FirstOrDefault(document => document.HasStageLights && document.NameHash == name) ?? session
+                    : null;
+            }
+            if (session != null)
+            {
+                yield return (new(model.StageMesh!, model.GetModelMatrix(), light ?? new(Vector3.One, 0, null)), session);
+            }
+            else
+            {
+                model.StageMesh!.SetLight(null);
+            }
+        }
+    }
+}

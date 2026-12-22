@@ -25,6 +25,13 @@ public sealed class LitDocumentSession
     public byte[] OriginalBytes { get; private set; }
     public bool IsDirty { get; private set; }
     public string DisplayName => Path.FileName;
+
+    /// <summary>The file has the lights that the game puts into the vertices of a stage.</summary>
+    public bool HasStageLights => Path.FileName.EndsWith(".lt3", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The name that the scripts of a stage have for the file.</summary>
+    public uint NameHash => Utils.String.HashString(System.IO.Path.GetFileNameWithoutExtension(Path.FileName));
+
     public bool IsSkyPass => Path.FileName.Contains("sky", StringComparison.OrdinalIgnoreCase);
 
     public event Action? Changed;
