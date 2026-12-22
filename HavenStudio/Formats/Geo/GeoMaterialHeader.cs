@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using HavenStudio.Extensions;
@@ -66,6 +66,10 @@ public class GeoMaterialHeader
             }
         }
     }
+
+    /// <summary>False when the lists are not where a header has them, so this is probably something else.</summary>
+    public bool IsValid => MaterialOffset == 0 && ColorOffset == MaterialSize &&
+                           MaterialSize == Materials.Count && ColorSize == Colors.Count;
 
     public void WriteTo(EndianBinaryWriter writer)
     {

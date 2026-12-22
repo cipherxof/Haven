@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.IO;
 using HavenStudio.Extensions;
 using OpenTK.Mathematics;
 
@@ -32,6 +33,10 @@ public class GeoVertexHeader
         VertexStart = reader.ReadInt32();
         FaceStart = reader.ReadInt32();
         PositionStart = reader.ReadInt32();
+        if (Length < 0 || Length > (reader.BaseStream.Length - reader.BaseStream.Position) / 0x10)
+        {
+            throw new EndOfStreamException($"GEOM vertex list at 0x{reader.BaseStream.Position:X} ends after the file.");
+        }
         Data = new Vector4[Length];
 
         for (int i = 0; i < Length; i++)

@@ -89,9 +89,9 @@ public class String
                uint.TryParse(name, System.Globalization.NumberStyles.AllowHexSpecifier, null, out hash);
     }
 
-    public static uint HashString(string str)
+    /// <param name="id">The hash of a text in front of this one.</param>
+    public static uint HashString(string str, uint id = 0)
     {
-        uint id = 0;
         uint mask = 0x00FFFFFF;
 
         for (var i = 0; i < str.Length; i++)
