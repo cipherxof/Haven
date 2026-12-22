@@ -43,5 +43,7 @@
         <AvaloniaResource Include="Assets\icon.png" />
         <AvaloniaResource Include="Assets\savemgo.jpg" />
         <AvaloniaResource Include="Assets\Syntax\Tcl.xshd" />
+        <!-- Language data of the GCL extension for VS Code, release 0.1.9 (MIT, see Assets\Gcl\LICENSE.txt). -->
+        <EmbeddedResource Include="Assets\Gcl\*" />
     </ItemGroup>
 </Project>
