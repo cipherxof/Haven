@@ -14,6 +14,7 @@ using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
+using HavenStudio.Services.Scripting;
 using HavenStudio.Services.Workspace;
 using Serilog;
 
@@ -28,7 +29,6 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     private readonly GcxScriptEditor _scriptEditor;
     private readonly GcxModelReferenceScanner _modelReferenceScanner;
     private readonly ProjectModelLoader _projectModelLoader;
-    private readonly GcxSearchService _searchService;
     private readonly GcxValidationService _validationService;
     private readonly GcxDecompilationService _decompilationService;
 
@@ -37,12 +37,7 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     private GeomFile? _geometry;
     private CancellationTokenSource? _operationCancellation;
     private string _gcxFileName = "No GCX loaded";
-    private string _gcxTimestamp = "-";
-    private string _gcxCryptoSeed = "-";
     private string _gcxScriptCount = "-";
-    private string _gcxMainSize = "-";
-    private string _selectedScriptInfo = "Selected: None";
-    private string _decompilationText = "No script selected.";
     private bool _isBusy;
     private bool _isProgressIndeterminate;
     private double _progressValue;
@@ -58,23 +53,22 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         _scriptEditor = new GcxScriptEditor(_documentSession);
         _modelReferenceScanner = new GcxModelReferenceScanner();
         _projectModelLoader = new ProjectModelLoader();
-        _searchService = new GcxSearchService();
         _validationService = new GcxValidationService();
         _decompilationService = new GcxDecompilationService();
+        Text = new GclEditorViewModel(_documentSession, GclLanguageStore.Current, ApplyCompiled);
+        Text.PropertyChanged += OnTextPropertyChanged;
     }
+
+    /// <summary>The script as editable GCL text.</summary>
+    public GclEditorViewModel Text { get; }
 
     public ObservableCollection<GcxScriptNode> ScriptItems { get; } = [];
 
     public string GcxFileName => _gcxFileName;
-    public string GcxTimestamp => _gcxTimestamp;
-    public string GcxCryptoSeed => _gcxCryptoSeed;
     public string GcxScriptCount => _gcxScriptCount;
-    public string GcxMainSize => _gcxMainSize;
-    public string SelectedScriptInfo => _selectedScriptInfo;
-    public string DecompilationText => _decompilationText;
     public IBinaryDocument? HexDocument => _scriptEditor.HexDocument;
     public bool HasSelectedScript => _scriptEditor.HasSelectedScript;
-    public bool IsDirty => _documentSession.IsDirty;
+    public bool IsDirty => _documentSession.IsDirty || Text.HasPendingEdits;
     public bool IsBusy => _isBusy;
     public bool IsProgressIndeterminate => _isProgressIndeterminate;
     public double ProgressValue => _progressValue;
@@ -82,7 +76,6 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     public bool HasDocument => _documentSession.HasDocument;
     public SceneLightSettings? SystemLighting => GcxSystemLightParser.Parse(_decompiledScripts.Values);
     public IReadOnlyList<string> ProcedureNames => ScriptItems
-        .Where(node => !node.IsAggregate && node.Script != null)
         .Select(node => node.Name)
         .ToArray();
 
@@ -90,10 +83,10 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
-            foreach (var node in ScriptItems.Where(node => !node.IsAggregate && node.Script != null))
+            foreach (var node in ScriptItems)
             {
                 var sites = new List<GcxPlacementSite>();
-                GcxDecompiler.Decompile(node.Script!.Bytes, node.Name, SettingsStore.Current.IsMgs3, sites);
+                GcxDecompiler.Decompile(node.Script.Bytes, node.Name, SettingsStore.Current.IsMgs3, sites);
                 if (sites.Any(site => site.IsModelPlacement))
                 {
                     return node.Name;
@@ -143,25 +136,83 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         return LoadAsync(gcxPath);
     }
 
-    public void SelectScript(GcxScriptNode? scriptNode)
+    /// <summary>The script in the hex editor. Bytes that were typed there are kept when another one is chosen.</summary>
+    public GcxScriptNode? SelectedScript
+    {
+        get => _scriptEditor.SelectedScript;
+        set
+        {
+            // A list clears its selection while its items are replaced.
+            if (value != null && !ReferenceEquals(value, _scriptEditor.SelectedScript))
+            {
+                if (_scriptEditor.CommitHexDocument())
+                {
+                    _ = RefreshDecompilationAsync(_scriptEditor.SelectedScript, CancellationToken.None);
+                    OnPropertyChanged(nameof(IsDirty));
+                }
+                SelectScript(value);
+            }
+        }
+    }
+
+    private void SelectScript(GcxScriptNode? scriptNode)
     {
         _scriptEditor.Select(scriptNode);
         PublishSelection();
     }
 
-    public async Task SaveSelectedScriptAsync(CancellationToken cancellationToken = default)
+    /// <summary>Saves the script with everything that was changed as text, as bytes or on the map.</summary>
+    /// <exception cref="InvalidDataException">The script text has errors.</exception>
+    public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
-        if (!_scriptEditor.HasSelectedScript || !_documentSession.HasDocument)
+        if (!_documentSession.HasDocument)
         {
             return;
         }
 
-        _scriptEditor.CommitHexDocument();
-        await RefreshDecompilationAsync(_scriptEditor.SelectedScript, cancellationToken);
-        PublishSelection();
+        await CommitHexAsync(cancellationToken);
+        if (!await Text.ApplyAsync(cancellationToken))
+        {
+            throw new InvalidDataException(Text.ApplyError);
+        }
         await _documentSession.SaveAsync(cancellationToken);
         UpdateMetadata();
         OnPropertyChanged(nameof(IsDirty));
+    }
+
+    /// <summary>Takes over bytes that were typed into the hex editor.</summary>
+    public async Task CommitHexAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_scriptEditor.CommitHexDocument())
+        {
+            return;
+        }
+        await RefreshDecompilationAsync(_scriptEditor.SelectedScript, cancellationToken);
+        PublishSelection();
+        UpdateMetadata();
+        OnPropertyChanged(nameof(IsDirty));
+    }
+
+    /// <summary>Puts a compiled script in place of the open one and shows its objects on the map.</summary>
+    private void ApplyCompiled(byte[] bytes)
+    {
+        var selected = _scriptEditor.SelectedScript?.Name;
+        _documentSession.Replace(bytes);
+        _decompiledScripts.Clear();
+        PublishLoadedDocument();
+        if (ScriptItems.FirstOrDefault(node => node.Name == selected) is { } node)
+        {
+            SelectScript(node);
+        }
+        _ = RefreshProjectModelsSafelyAsync();
+    }
+
+    private void OnTextPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GclEditorViewModel.HasPendingEdits))
+        {
+            OnPropertyChanged(nameof(IsDirty));
+        }
     }
 
     public async Task AddProcAsync(CancellationToken cancellationToken = default)
@@ -449,10 +500,8 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
         var document = _documentSession.Document;
         var target = ScriptItems.FirstOrDefault(node =>
-            !node.IsAggregate &&
-            node.Script != null &&
             node.Name.Equals(targetProcedure, StringComparison.OrdinalIgnoreCase));
-        if (document == null || target?.Script == null)
+        if (document == null || target == null)
         {
             return null;
         }
@@ -507,8 +556,8 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
             "This placement has no writable GCX source site.");
         var document = _documentSession.Document;
         var target = ScriptItems.FirstOrDefault(node =>
-            !node.IsAggregate && ReferenceEquals(node.Script, binding.Script));
-        if (document == null || target?.Script == null)
+            ReferenceEquals(node.Script, binding.Script));
+        if (document == null || target == null)
         {
             return null;
         }
@@ -570,27 +619,6 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public bool TryFindNextInDecompilation(
-        string query,
-        out int matchIndex,
-        out int matchLength,
-        out GcxScriptNode? matchedNode)
-    {
-        var match = _searchService.FindNext(query, ScriptItems, GetSearchText);
-        if (match == null)
-        {
-            matchIndex = -1;
-            matchLength = 0;
-            matchedNode = null;
-            return false;
-        }
-
-        SelectScript(match.Node);
-        matchIndex = match.Index;
-        matchLength = match.Length;
-        matchedNode = match.Node;
-        return true;
-    }
 
     public IReadOnlyList<string> GetProcSizeErrors()
     {
@@ -611,6 +639,8 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _disposed = true;
+        Text.PropertyChanged -= OnTextPropertyChanged;
+        Text.Dispose();
         var activeOperation = _operationCancellation;
         _operationCancellation = null;
         activeOperation?.Cancel();
@@ -833,8 +863,8 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     private void ResetEditorState()
     {
         ScriptItems.Clear();
+        Text.Reset();
         _scriptEditor.Reset();
-        _searchService.Reset();
         _decompiledScripts.Clear();
         _projectReferences = GcxModelReferences.Empty;
         ResetMetadata();
@@ -876,7 +906,6 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
 
         ScriptItems.Clear();
-        ScriptItems.Add(GcxScriptNode.CreateAggregate("entire script"));
         ScriptItems.Add(new GcxScriptNode("main", document.MainScript));
         for (var index = 0; index < document.ScriptDefinitions.Count; index++)
         {
@@ -896,71 +925,16 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
 
     private void PublishSelection()
     {
-        var selected = _scriptEditor.SelectedScript;
-        if (selected == null)
-        {
-            _selectedScriptInfo = "Selected: None";
-            _decompilationText = "No script selected.";
-        }
-        else if (selected.IsAggregate)
-        {
-            _selectedScriptInfo = "Selected: Entire Script";
-            _decompilationText = BuildEntireScriptDecompilation();
-        }
-        else if (selected.Script == null)
-        {
-            _selectedScriptInfo = "Selected: None";
-            _decompilationText = "No script selected.";
-        }
-        else
-        {
-            var bytes = selected.Script.Bytes ?? Array.Empty<byte>();
-            _selectedScriptInfo = $"Selected: {selected.Name} ({bytes.Length} bytes)";
-            _decompilationText = _decompiledScripts.GetValueOrDefault(selected.Name, "// Decompilation unavailable.");
-        }
-
-        OnPropertyChanged(nameof(SelectedScriptInfo));
-        OnPropertyChanged(nameof(DecompilationText));
+        OnPropertyChanged(nameof(SelectedScript));
         OnPropertyChanged(nameof(HexDocument));
         OnPropertyChanged(nameof(HasSelectedScript));
-    }
-
-    private string BuildEntireScriptDecompilation()
-    {
-        if (_documentSession.Document == null)
-        {
-            return "No script selected.";
-        }
-
-        var builder = new StringBuilder();
-        AppendScript(builder, "main");
-        for (var index = 0; index < _documentSession.Document.ScriptDefinitions.Count; index++)
-        {
-            AppendScript(builder, $"proc{index + 1}");
-        }
-
-        return builder.ToString().TrimEnd();
-    }
-
-    private void AppendScript(StringBuilder builder, string name)
-    {
-        builder.AppendLine(_decompiledScripts.GetValueOrDefault(name, "// Decompilation unavailable."));
-        builder.AppendLine();
-    }
-
-    private string GetSearchText(GcxScriptNode node)
-    {
-        var text = _decompiledScripts.GetValueOrDefault(node.Name, string.Empty);
-        return text.StartsWith("// Decompilation error:", StringComparison.Ordinal)
-            ? string.Empty
-            : text;
     }
 
     private async Task RefreshDecompilationAsync(
         GcxScriptNode? node,
         CancellationToken cancellationToken)
     {
-        if (node?.Script == null || node.IsAggregate)
+        if (node == null)
         {
             return;
         }
@@ -989,34 +963,21 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _gcxFileName = _documentSession.CurrentPath?.FileName ?? "No GCX loaded";
-        _gcxTimestamp = document.Timestamp.ToString();
-        _gcxCryptoSeed = document.CryptoSeed.ToString();
         _gcxScriptCount = document.ScriptDefinitions.Count.ToString();
-        _gcxMainSize = (document.MainScript?.Bytes?.Length ?? 0).ToString();
         NotifyMetadataChanged();
     }
 
     private void ResetMetadata()
     {
         _gcxFileName = "No GCX loaded";
-        _gcxTimestamp = "-";
-        _gcxCryptoSeed = "-";
         _gcxScriptCount = "-";
-        _gcxMainSize = "-";
-        _selectedScriptInfo = "Selected: None";
-        _decompilationText = "No script selected.";
         NotifyMetadataChanged();
-        OnPropertyChanged(nameof(SelectedScriptInfo));
-        OnPropertyChanged(nameof(DecompilationText));
     }
 
     private void NotifyMetadataChanged()
     {
         OnPropertyChanged(nameof(GcxFileName));
-        OnPropertyChanged(nameof(GcxTimestamp));
-        OnPropertyChanged(nameof(GcxCryptoSeed));
         OnPropertyChanged(nameof(GcxScriptCount));
-        OnPropertyChanged(nameof(GcxMainSize));
     }
 
     private void BeginProgress(string text, bool indeterminate)

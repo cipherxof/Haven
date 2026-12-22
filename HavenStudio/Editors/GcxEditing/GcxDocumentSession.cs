@@ -16,6 +16,8 @@ public sealed class GcxDocumentSession
     public WorkspacePath? CurrentPath { get; private set; }
     public bool IsDirty { get; private set; }
     public bool HasDocument => Document != null && CurrentPath != null;
+    /// <summary>Changes with every load and edit, so other views of the document know when to refresh.</summary>
+    public int Revision { get; private set; }
 
     public void SetWorkspace(IWorkspaceCatalog workspace)
     {
@@ -28,6 +30,7 @@ public sealed class GcxDocumentSession
         Document = null;
         CurrentPath = null;
         IsDirty = false;
+        Revision++;
 
         if (path == null || (!path.IsArchiveEntry && !File.Exists(path.PhysicalPath)))
         {
@@ -51,6 +54,7 @@ public sealed class GcxDocumentSession
         Document = document;
         CurrentPath = path;
         IsDirty = false;
+        Revision++;
         return true;
     }
 
@@ -97,7 +101,36 @@ public sealed class GcxDocumentSession
         if (Document != null)
         {
             IsDirty = true;
+            Revision++;
         }
+    }
+
+    /// <summary>The document as a GCX file, or null when none is open.</summary>
+    public byte[]? ToBytes() => Document == null ? null : ToBytes(Document);
+
+    /// <summary>Replaces the whole document with a compiled GCX file.</summary>
+    /// <exception cref="InvalidDataException">The file does not survive the editor's own GCX model.</exception>
+    public void Replace(byte[] bytes)
+    {
+        if (Document == null)
+        {
+            throw new InvalidOperationException("No GCX file is open.");
+        }
+        using var stream = new MemoryStream(bytes);
+        var document = GcxFile.Read(stream);
+        if (!ToBytes(document).AsSpan().SequenceEqual(bytes))
+        {
+            throw new InvalidDataException("The compiled script cannot be stored without changes.");
+        }
+        Document = document;
+        MarkDirty();
+    }
+
+    private static byte[] ToBytes(Gcx document)
+    {
+        using var stream = new MemoryStream();
+        GcxFile.Write(stream, document);
+        return stream.ToArray();
     }
 
     public void Unload()
@@ -106,6 +139,7 @@ public sealed class GcxDocumentSession
         Document = null;
         CurrentPath = null;
         IsDirty = false;
+        Revision++;
     }
 
     private Stream OpenRead(WorkspacePath path)

@@ -1379,7 +1379,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         await NavigationEditor.SaveAsync(cancellationToken);
         if (_gcxEditor.HasDocument && _gcxEditor.IsDirty)
         {
-            await _gcxEditor.SaveSelectedScriptAsync(cancellationToken);
+            await _gcxEditor.SaveAsync(cancellationToken);
         }
         if (_collisionEditor.HasGeomLoaded && _collisionEditor.IsDirty)
         {

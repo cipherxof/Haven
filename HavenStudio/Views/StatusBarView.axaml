@@ -7,7 +7,7 @@
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.HintText}"/>
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                   IsVisible="{Binding IsScriptingSelected}" Text="{Binding GcxEditor.SelectedScriptInfo}"/>
+                   IsVisible="{Binding IsScriptingSelected}" Text="{Binding GcxEditor.Text.StatusText}"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="21">
             <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding GcxEditor.IsBusy}">
                 <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding GcxEditor.ProgressText}"/>

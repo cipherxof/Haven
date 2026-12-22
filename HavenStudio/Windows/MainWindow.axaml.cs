@@ -15,12 +15,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Threading;
 using AvaloniaHex.Editing;
-using AvaloniaEdit;
-using AvaloniaEdit.Document;
-using AvaloniaEdit.Rendering;
 using HavenStudio.Utils;
-using AvaloniaEdit.Highlighting;
-using AvaloniaEdit.Highlighting.Xshd;
 using HavenStudio.Editors;
 using HavenStudio.Rendering;
 using HavenStudio;
@@ -30,7 +25,6 @@ using HavenStudio.Services.FileOpening;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Views;
 using Serilog;
-using System.Xml;
 using Avalonia.Layout;
 using System.Threading;
 
@@ -46,11 +40,6 @@ public partial class MainWindow : Window
     private readonly FileExplorerView? _fileExplorerView;
     private readonly GcxEditorView? _gcxEditorView;
     private Point? _lastViewportPointerPosition;
-    private TextEditor? _decompilationEditor;
-    private TreeView? _gcxScriptTreeView;
-    private Window? _findWindow;
-    private TextBox? _findTextBox;
-    private (int index, int length)? _pendingFindSelection;
     private readonly HashSet<DispatcherTimer> _transientTimers = [];
     private bool _isClosed;
 
@@ -78,14 +67,11 @@ public partial class MainWindow : Window
         _viewModel.SceneHost.ViewportControl.IsHitTestVisible = true;
         _viewModel.SceneHost.ViewportControl.Focusable = true;
         ConfigureHexEditor();
-        ConfigureDecompilationEditor();
         UpdateViewportHotkeys();
         DictionaryFile.Load("./dictionary.txt", "./dictionary-aliases.txt");
         CommandFile.Load("./commands.txt");
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.GcxEditor.PropertyChanged += OnGcxEditorPropertyChanged;
         HookViewportEvents();
-        _gcxScriptTreeView = _gcxEditorView?.ScriptTreeView;
         Closing += OnWindowClosing;
         Closed += OnWindowClosed;
     }
@@ -107,91 +93,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ConfigureDecompilationEditor()
+    private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _decompilationEditor = _gcxEditorView?.DecompilationEditor;
-        if (_decompilationEditor == null)
+        if (e.PropertyName != nameof(MainWindowViewModel.Mode))
         {
             return;
         }
-
-        var highlighting = LoadTclHighlighting();
-        if (highlighting != null)
+        UpdateViewportHotkeys();
+        if (_viewModel.IsMapSelected)
         {
-            HighlightingManager.Instance.RegisterHighlighting(
-                "TCL",
-                new[] { ".gcl", ".tcl" },
-                highlighting);
-            _decompilationEditor.SyntaxHighlighting = highlighting;
-        }
-#if DEBUG
-        else
-        {
-            _log.Warning("TCL highlighting failed to load from Assets/Syntax/Tcl.xshd.");
-        }
-#endif
-
-        UpdateDecompilationText();
-
-        _decompilationEditor.TextArea.TextView.PointerPressed += OnDecompilationTextViewPointerPressed;
-    }
-
-    private void OnGcxEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(GcxEditorViewModel.DecompilationText))
-        {
-            UpdateDecompilationText();
-        }
-    }
-
-    private void UpdateDecompilationText()
-    {
-        if (_decompilationEditor == null)
-        {
-            return;
-        }
-
-        var text = _viewModel.GcxEditor.DecompilationText ?? string.Empty;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (_decompilationEditor != null)
+            // The map shows script edits as soon as they compile. Otherwise the script stays marked as unsaved.
+            await RunGcxOperationAsync(async token =>
             {
-                _decompilationEditor.Text = text;
-                if (_pendingFindSelection is { } match)
-                {
-                    _pendingFindSelection = null;
-                    HighlightDecompilationMatch(match.index, match.length);
-                }
-            }
-        });
-    }
-
-    private static IHighlightingDefinition? LoadTclHighlighting()
-    {
-        try
-        {
-            var uri = new Uri("avares://HavenStudio/Assets/Syntax/Tcl.xshd");
-            if (!AssetLoader.Exists(uri))
-            {
-                return null;
-            }
-
-            using var stream = AssetLoader.Open(uri);
-            using var reader = new XmlTextReader(stream);
-            return HighlightingLoader.Load(reader, HighlightingManager.Instance);
-        }
-        catch (Exception e)
-        {
-            _log.Error(e, "Failed to load TCL highlighting");
-            return null;
-        }
-    }
-
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(MainWindowViewModel.Mode))
-        {
-            UpdateViewportHotkeys();
+                await _viewModel.GcxEditor.CommitHexAsync(token);
+                await _viewModel.GcxEditor.Text.ApplyAsync(token);
+            });
         }
     }
 
@@ -352,7 +268,11 @@ public partial class MainWindow : Window
             await dialog.ShowDialog(this);
             token.ThrowIfCancellationRequested();
 
-            if (dialog.ResultBytes != null && dialog.ResultBytes.Length > 0)
+            if (dialog.ResultBytes is { Length: > 0 } bytes && GcxEditorView.IsTextShown)
+            {
+                GcxEditorView.InsertCommand(bytes);
+            }
+            else if (dialog.ResultBytes is { Length: > 0 })
             {
                 await _viewModel.GcxEditor.InsertCommandBytesAsync(
                     dialog.ResultBytes,
@@ -525,25 +445,12 @@ public partial class MainWindow : Window
         _viewModel.CollisionEditor.ClearHover();
     }
 
-    internal void OpenSelectedGcxScript(object? sender)
-    {
-        if (sender is not TreeView treeView)
-        {
-            return;
-        }
-
-        if (treeView.SelectedItem is GcxScriptNode scriptNode)
-        {
-            _viewModel.GcxEditor.SelectScript(scriptNode);
-        }
-    }
-
     internal Task SaveGcxScriptAsync()
     {
-        return RunGcxOperationAsync(token => _viewModel.GcxEditor.SaveSelectedScriptAsync(token));
+        return RunGcxOperationAsync(token => _viewModel.GcxEditor.SaveAsync(token));
     }
 
-    private async Task RunGcxOperationAsync(Func<CancellationToken, Task> operation)
+    internal async Task RunGcxOperationAsync(Func<CancellationToken, Task> operation)
     {
         try
         {
@@ -624,319 +531,6 @@ public partial class MainWindow : Window
             hexEditor.Backspace();
             e.Handled = true;
         }
-    }
-
-    internal void HandleDecompilationEditorKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.F && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            ShowFindWindow();
-            e.Handled = true;
-        }
-    }
-
-    private void OnDecompilationTextViewPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (sender is not TextView textView || _decompilationEditor == null)
-        {
-            return;
-        }
-
-        if (!e.GetCurrentPoint(textView).Properties.IsLeftButtonPressed)
-        {
-            return;
-        }
-
-        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            return;
-        }
-
-        var point = e.GetPosition(textView);
-        if (TrySetCaretFromPoint(textView, point))
-        {
-            e.Handled = true;
-            Dispatcher.UIThread.Post(NavigateToProcFromCaret, DispatcherPriority.Background);
-            return;
-        }
-
-        Dispatcher.UIThread.Post(NavigateToProcFromCaret, DispatcherPriority.Background);
-    }
-
-    private void ShowFindWindow()
-    {
-        if (_findWindow == null)
-        {
-            CreateFindWindow();
-        }
-
-        if (_findWindow == null)
-        {
-            return;
-        }
-
-        _findWindow.Show(this);
-        _findWindow.Activate();
-        if (_findTextBox != null)
-        {
-            _findTextBox.Focus();
-            _findTextBox.SelectAll();
-        }
-    }
-
-    private void CreateFindWindow()
-    {
-        var input = new TextBox
-        {
-            Width = 300,
-            Watermark = "Find text..."
-        };
-
-        var findNextButton = new Button
-        {
-            Content = "Find Next",
-            MinWidth = 90
-        };
-
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Margin = new Thickness(12)
-        };
-        panel.Children.Add(input);
-        panel.Children.Add(findNextButton);
-
-        var window = new Window
-        {
-            Title = "Find",
-            Width = 470,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            CanResize = false,
-            Content = panel
-        };
-
-        findNextButton.Click += (_, _) => ExecuteFindNext();
-        input.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                ExecuteFindNext();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                window.Close();
-                e.Handled = true;
-            }
-        };
-        window.Closed += (_, _) =>
-        {
-            _findWindow = null;
-            _findTextBox = null;
-        };
-
-        _findWindow = window;
-        _findTextBox = input;
-    }
-
-    private void ExecuteFindNext()
-    {
-        if (_findTextBox == null)
-        {
-            return;
-        }
-
-        var query = _findTextBox.Text ?? string.Empty;
-        if (_viewModel.GcxEditor.TryFindNextInDecompilation(query, out int index, out int length, out var matchedNode))
-        {
-            _pendingFindSelection = (index, length);
-            var currentText = _viewModel.GcxEditor.DecompilationText ?? string.Empty;
-            if (_decompilationEditor != null && _decompilationEditor.Text == currentText)
-            {
-                _pendingFindSelection = null;
-                HighlightDecompilationMatch(index, length);
-            }
-
-            if (matchedNode != null && _gcxScriptTreeView != null)
-            {
-                _gcxScriptTreeView.SelectedItem = matchedNode;
-                _gcxScriptTreeView.ScrollIntoView(matchedNode);
-            }
-        }
-        else
-        {
-            MessageDialog.Info("Find", "No matches found.");
-        }
-    }
-
-    private void HighlightDecompilationMatch(int index, int length)
-    {
-        if (_decompilationEditor?.Document == null)
-        {
-            return;
-        }
-
-        if (index < 0 || length <= 0 || index + length > _decompilationEditor.Document.TextLength)
-        {
-            return;
-        }
-
-        _decompilationEditor.Select(index, length);
-        var line = _decompilationEditor.Document.GetLineByOffset(index);
-        _decompilationEditor.ScrollTo(line.LineNumber, 0);
-        _decompilationEditor.TextArea.Caret.Offset = index;
-    }
-
-    private void NavigateToProcFromCaret()
-    {
-        if (_decompilationEditor?.Document == null)
-        {
-            return;
-        }
-
-        int length = _decompilationEditor.Document.TextLength;
-        if (length == 0)
-        {
-            return;
-        }
-
-        int offset = Math.Clamp(_decompilationEditor.CaretOffset, 0, length);
-        if (offset == length && length > 0)
-        {
-            offset = length - 1;
-        }
-
-        var text = _decompilationEditor.Document.Text;
-        if (offset < 0 || offset >= text.Length)
-        {
-            return;
-        }
-
-        int start = offset;
-        while (start > 0 && IsProcTokenChar(text[start - 1]))
-        {
-            start--;
-        }
-
-        int end = offset;
-        while (end < text.Length && IsProcTokenChar(text[end]))
-        {
-            end++;
-        }
-
-        if (end <= start)
-        {
-            return;
-        }
-
-        var token = text.Substring(start, end - start);
-        if (!TryParseProcToken(token, out string? targetName) || targetName == null)
-        {
-            return;
-        }
-
-        var node = _viewModel.GcxEditor.ScriptItems.FirstOrDefault(item =>
-            item.Script != null && !item.IsAggregate &&
-            string.Equals(item.Name, targetName, StringComparison.OrdinalIgnoreCase));
-        if (node == null)
-        {
-            return;
-        }
-
-        _viewModel.GcxEditor.SelectScript(node);
-        if (_gcxScriptTreeView != null)
-        {
-            _gcxScriptTreeView.SelectedItem = node;
-            _gcxScriptTreeView.ScrollIntoView(node);
-        }
-    }
-
-    private bool TrySetCaretFromPoint(TextView textView, Point point)
-    {
-        if (_decompilationEditor?.Document == null)
-        {
-            return false;
-        }
-
-        var position = GetTextViewPositionFromPoint(textView, point);
-        if (position == null)
-        {
-            return false;
-        }
-
-        var location = position.Value.Location;
-        if (location.Line < 1 || location.Column < 1)
-        {
-            return false;
-        }
-
-        int offset = _decompilationEditor.Document.GetOffset(location);
-        _decompilationEditor.TextArea.Caret.Offset = offset;
-        return true;
-    }
-
-    private static TextViewPosition? GetTextViewPositionFromPoint(TextView textView, Point point)
-    {
-        var type = textView.GetType();
-        var withSnap = type.GetMethod("GetPositionFromPoint", new[] { typeof(Point), typeof(bool) });
-        if (withSnap != null)
-        {
-            var result = withSnap.Invoke(textView, new object[] { point, true });
-            return result as TextViewPosition?;
-        }
-
-        var withoutSnap = type.GetMethod("GetPositionFromPoint", new[] { typeof(Point) });
-        if (withoutSnap != null)
-        {
-            var result = withoutSnap.Invoke(textView, new object[] { point });
-            return result as TextViewPosition?;
-        }
-
-        return null;
-    }
-
-    private static bool IsProcTokenChar(char value)
-    {
-        return char.IsLetterOrDigit(value) || value == '_' || value == '@';
-    }
-
-    private static bool TryParseProcToken(string token, out string? procName)
-    {
-        procName = null;
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            return false;
-        }
-
-        var trimmed = token.Trim();
-        if (trimmed.StartsWith("@", StringComparison.Ordinal))
-        {
-            trimmed = trimmed.Substring(1);
-        }
-
-        if (!trimmed.StartsWith("proc", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var numberPart = trimmed.Substring(4);
-        if (!int.TryParse(numberPart, out int procId))
-        {
-            return false;
-        }
-
-        if (procId <= 0)
-        {
-            procName = "main";
-        }
-        else
-        {
-            procName = $"proc{procId}";
-        }
-
-        return true;
     }
 
     internal void CopyHexSelection()
@@ -1027,21 +621,12 @@ public partial class MainWindow : Window
         Closing -= OnWindowClosing;
         Closed -= OnWindowClosed;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _viewModel.GcxEditor.PropertyChanged -= OnGcxEditorPropertyChanged;
         UnhookViewportEvents();
-        if (_decompilationEditor != null)
-        {
-            _decompilationEditor.TextArea.TextView.PointerPressed -= OnDecompilationTextViewPointerPressed;
-        }
-
         foreach (var timer in _transientTimers)
         {
             timer.Stop();
         }
         _transientTimers.Clear();
-        _findWindow?.Close();
-        _findWindow = null;
-        _findTextBox = null;
         _fileExplorerView?.ClearOperations();
         MapEditorView.ClearOperations();
         _lifetimeCancellation.Dispose();

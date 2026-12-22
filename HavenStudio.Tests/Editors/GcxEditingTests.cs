@@ -74,27 +74,6 @@ public sealed class GcxEditingTests
     }
 
     [Fact]
-    public void Search_service_moves_across_scripts_and_wraps()
-    {
-        var first = new GcxScriptNode("first", new GcxScript([0x01]));
-        var second = new GcxScriptNode("second", new GcxScript([0x02]));
-        var texts = new Dictionary<string, string>
-        {
-            ["first"] = "alpha one",
-            ["second"] = "alpha two"
-        };
-        var search = new GcxSearchService();
-
-        var firstMatch = search.FindNext("alpha", [first, second], node => texts[node.Name]);
-        var secondMatch = search.FindNext("alpha", [first, second], node => texts[node.Name]);
-        var wrappedMatch = search.FindNext("alpha", [first, second], node => texts[node.Name]);
-
-        Assert.Same(first, firstMatch!.Node);
-        Assert.Same(second, secondMatch!.Node);
-        Assert.Same(first, wrappedMatch!.Node);
-    }
-
-    [Fact]
     public void Validation_service_reports_only_mismatched_procedure_sizes()
     {
         var document = new Gcx { MainScript = new GcxScript([0x8E, 0x01, 0x00, 0xFF]) };

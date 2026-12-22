@@ -17,8 +17,8 @@ public sealed class GcxScriptEditor
 
     public GcxScriptNode? SelectedScript { get; private set; }
     public IBinaryDocument? HexDocument { get; private set; }
-    public bool HasSelectedScript => SelectedScript?.Script != null && !SelectedScript.IsAggregate;
-    public byte[] SelectedBytes => SelectedScript?.Script?.Bytes ?? Array.Empty<byte>();
+    public bool HasSelectedScript => SelectedScript != null;
+    public byte[] SelectedBytes => SelectedScript?.Script.Bytes ?? Array.Empty<byte>();
 
     public void Reset()
     {
@@ -29,27 +29,29 @@ public sealed class GcxScriptEditor
     public void Select(GcxScriptNode? scriptNode)
     {
         SelectedScript = scriptNode;
-        HexDocument = scriptNode?.Script == null || scriptNode.IsAggregate
+        HexDocument = scriptNode == null
             ? null
             : new DynamicBinaryDocument(scriptNode.Script.Bytes ?? Array.Empty<byte>());
     }
 
-    public void CommitHexDocument()
+    /// <summary>Stores the bytes of the hex editor. Returns false when they are the same as before.</summary>
+    public bool CommitHexDocument()
     {
-        if (!HasSelectedScript)
+        if (!HasSelectedScript || HexDocument == null)
         {
-            return;
+            return false;
         }
 
         var bytes = ExtractDocumentBytes(HexDocument);
-        if (bytes.Length == 0 && HexDocument == null)
+        if (bytes.AsSpan().SequenceEqual(SelectedBytes))
         {
-            return;
+            return false;
         }
 
-        SelectedScript!.Script!.Bytes = bytes;
+        SelectedScript!.Script.Bytes = bytes;
         UpdateMainProcSize();
         _session.MarkDirty();
+        return true;
     }
 
     public GcxScriptNode? AddProcedure()
@@ -82,7 +84,7 @@ public sealed class GcxScriptEditor
         var bytes = ExtractDocumentBytes(HexDocument);
         if (bytes.Length == 0)
         {
-            bytes = SelectedScript!.Script!.Bytes ?? Array.Empty<byte>();
+            bytes = SelectedScript!.Script.Bytes ?? Array.Empty<byte>();
         }
 
         if (!UpdateProcSize(bytes))
@@ -90,7 +92,7 @@ public sealed class GcxScriptEditor
             return false;
         }
 
-        SelectedScript!.Script!.Bytes = bytes;
+        SelectedScript!.Script.Bytes = bytes;
         HexDocument = new DynamicBinaryDocument(bytes);
         _session.MarkDirty();
         return true;
@@ -106,7 +108,7 @@ public sealed class GcxScriptEditor
         var currentBytes = ExtractDocumentBytes(HexDocument);
         if (currentBytes.Length == 0)
         {
-            currentBytes = SelectedScript!.Script!.Bytes ?? Array.Empty<byte>();
+            currentBytes = SelectedScript!.Script.Bytes ?? Array.Empty<byte>();
         }
 
         if (currentBytes.Length == 0)
@@ -125,7 +127,7 @@ public sealed class GcxScriptEditor
         currentBytes.AsSpan(insertIndex).CopyTo(finalBytes.AsSpan(insertIndex + commandBytes.Length));
         UpdateProcSize(finalBytes);
 
-        SelectedScript!.Script!.Bytes = finalBytes;
+        SelectedScript!.Script.Bytes = finalBytes;
         HexDocument = new DynamicBinaryDocument(finalBytes);
         _session.MarkDirty();
         return true;

@@ -174,7 +174,7 @@ public partial class MainWindow
             (Key.O, true) => OpenFileAsync,
             (Key.B, false) => () => Run(() => _viewModel.IsScenePanelVisible = !_viewModel.IsScenePanelVisible),
             (>= Key.D1 and <= Key.D5, false) => () => Run(() => _viewModel.SelectedModeIndex = e.Key - Key.D1),
-            (Key.S, false) when _viewModel.IsScriptingSelected && _viewModel.GcxEditor.HasSelectedScript => SaveGcxScriptAsync,
+            (Key.S, false) when _viewModel.IsScriptingSelected && _viewModel.GcxEditor.HasDocument => SaveGcxScriptAsync,
             (Key.S, false) => SaveMapAsync,
             (Key.I, false) when _viewModel.IsMapSelected => () => Run(() => _viewModel.IsInspectorVisible = !_viewModel.IsInspectorVisible),
             (Key.F, false) when _viewModel.IsMapSelected => () => Run(FilterScene),

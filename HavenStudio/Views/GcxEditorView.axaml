@@ -1,46 +1,134 @@
 <UserControl xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HavenStudio"
+        xmlns:editors="clr-namespace:HavenStudio.Editors"
+        xmlns:scripting="clr-namespace:HavenStudio.Services.Scripting"
+        xmlns:views="clr-namespace:HavenStudio.Views"
         xmlns:avaloniaHex="clr-namespace:AvaloniaHex;assembly=AvaloniaHex"
         xmlns:rendering="clr-namespace:AvaloniaHex.Rendering;assembly=AvaloniaHex"
-        xmlns:avaloniaEdit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
         x:Class="HavenStudio.Views.GcxEditorView"
         x:DataType="local:MainWindowViewModel">
     <Grid RowDefinitions="Auto,*" Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsScriptingSelected}">
-        <Border Padding="19,14" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="19">
-                <StackPanel Spacing="5" VerticalAlignment="Center">
+        <Border Padding="19,12" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="19">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
                     <TextBlock Classes="heading" FontSize="16" TextTrimming="CharacterEllipsis" Text="{Binding GcxEditor.GcxFileName}"/>
-                    <WrapPanel ItemSpacing="14" LineSpacing="2">
-                        <TextBlock Classes="muted" Text="{Binding GcxEditor.GcxScriptCount, StringFormat='{}{0} scripts'}"/>
-                        <TextBlock Classes="muted" Text="{Binding GcxEditor.GcxMainSize, StringFormat='Main {0} bytes'}"/>
-                        <TextBlock Classes="muted" Text="{Binding GcxEditor.GcxTimestamp, StringFormat='Timestamp {0}'}"/>
-                        <TextBlock Classes="muted" Text="{Binding GcxEditor.GcxCryptoSeed, StringFormat='Seed {0}'}"/>
-                    </WrapPanel>
+                    <TextBlock Classes="muted" Text="{Binding GcxEditor.GcxScriptCount, StringFormat='{}{0} procs'}"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                    <Button Content="Add proc" Click="OnAddProc"/>
-                    <Button Content="Insert command" IsEnabled="{Binding GcxEditor.HasSelectedScript}" Click="OnInsertCommand"/>
-                    <Button Content="Check errors" Click="OnCheckGcxErrors"/>
-                    <Button Content="Save script" Classes="primary" IsEnabled="{Binding GcxEditor.HasSelectedScript}"
+                <Border Grid.Column="1" Classes="segments" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton x:Name="ScriptTab" Theme="{StaticResource SegmentTheme}" GroupName="ScriptView" Padding="13,6" Content="Script" IsChecked="True"/>
+                        <RadioButton x:Name="ResourcesTab" Theme="{StaticResource SegmentTheme}" GroupName="ScriptView" Padding="13,6" Content="Resources"
+                                     ToolTip.Tip="Strings and value lists that the script uses as $res:N"/>
+                        <RadioButton x:Name="HexTab" Theme="{StaticResource SegmentTheme}" GroupName="ScriptView" Padding="13,6" Content="Hex"/>
+                    </StackPanel>
+                </Border>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                    <Button Content="Check errors" IsVisible="{Binding #HexTab.IsChecked}" Click="OnCheckGcxErrors"/>
+                    <Button Content="Add proc" IsEnabled="{Binding GcxEditor.HasDocument}" IsVisible="{Binding !#ResourcesTab.IsChecked}" Click="OnAddProc"/>
+                    <Button Content="Insert command…" IsEnabled="{Binding GcxEditor.HasDocument}" IsVisible="{Binding !#ResourcesTab.IsChecked}" Click="OnInsertCommand"/>
+                    <Button Content="Save script" Classes="primary" IsEnabled="{Binding GcxEditor.HasDocument}"
                             ToolTip.Tip="Save this script (Ctrl+S)" Click="OnSaveScript"/>
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" ColumnDefinitions="316,*">
-            <Border BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0" Padding="7,9">
-                <TreeView x:Name="GcxScriptTreeView"
-                          ItemsSource="{Binding GcxEditor.ScriptItems}"
-                          DoubleTapped="OnScriptTreeDoubleTapped">
-                    <TreeView.ItemTemplate>
-                        <TreeDataTemplate DataType="local:GcxScriptNode">
-                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
-                        </TreeDataTemplate>
-                    </TreeView.ItemTemplate>
-                </TreeView>
+
+        <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" IsVisible="{Binding !#HexTab.IsChecked}">
+            <Border Classes="warning" Margin="14,12,14,0" IsVisible="{Binding GcxEditor.Text.HasNotice}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding GcxEditor.Text.StateText}"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" IsVisible="{Binding GcxEditor.Text.IsConflict}">
+                        <Button Content="Load the changes" ToolTip.Tip="Discards the edits made to this text" Click="OnLoadChanges"/>
+                        <Button Content="Keep this text" ToolTip.Tip="Replaces the changes made on the map or as bytes" Click="OnKeepText"/>
+                    </StackPanel>
+                </Grid>
             </Border>
-            <TabControl Grid.Column="1" SelectedIndex="1" Padding="0" Margin="14,9,0,0">
-                <TabItem Header="Hex">
+            <Grid Grid.Row="1" ColumnDefinitions="300,*">
+                <Border BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0" IsVisible="{Binding #ScriptTab.IsChecked}">
+                    <Grid RowDefinitions="Auto,*">
+                        <TextBox Margin="12,12,12,9" Watermark="Filter procs" Text="{Binding GcxEditor.Text.Filter}"/>
+                        <ListBox x:Name="OutlineList" Grid.Row="1" Padding="7,0,7,9"
+                                 ItemsSource="{Binding GcxEditor.Text.Outline}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 Tapped="OnOutlineTapped" KeyDown="OnOutlineKeyDown">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="scripting:GclOutlineItem">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" Background="Transparent" ToolTip.Tip="{Binding Summary}">
+                                        <TextBlock Text="{Binding Title}" MaxWidth="130" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="1" Classes="muted" TextTrimming="CharacterEllipsis" Text="{Binding Summary}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+                <views:GclTextEditor x:Name="ScriptEditor" Grid.Column="1" Padding="0,9,0,0"
+                                     IsVisible="{Binding #ScriptTab.IsChecked}"
+                                     Editor="{Binding GcxEditor.Text}"
+                                     FontFamily="{DynamicResource MonoFont}" FontSize="15">
+                    <views:GclTextEditor.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Go to definition" InputGesture="F12" Click="OnGoToDefinition"/>
+                            <MenuItem Header="Find uses of this proc" InputGesture="Shift+F12" Click="OnFindUses"/>
+                            <MenuItem Header="Go back" InputGesture="Alt+Left" Click="OnGoBack"/>
+                            <MenuItem Header="-"/>
+                            <MenuItem Header="Cut" InputGesture="Ctrl+X" Click="OnCut"/>
+                            <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnCopy"/>
+                            <MenuItem Header="Paste" InputGesture="Ctrl+V" Click="OnPaste"/>
+                            <MenuItem Header="-"/>
+                            <MenuItem Header="Comment or uncomment" InputGesture="Ctrl+OemQuestion" Click="OnToggleComment"/>
+                            <MenuItem Header="Find" InputGesture="Ctrl+F" Click="OnFind"/>
+                        </ContextMenu>
+                    </views:GclTextEditor.ContextMenu>
+                </views:GclTextEditor>
+                <views:GclTextEditor x:Name="ResourceEditor" Grid.ColumnSpan="2" Padding="0,9,0,0"
+                                     IsResourceList="True"
+                                     IsVisible="{Binding #ResourcesTab.IsChecked}"
+                                     Editor="{Binding GcxEditor.Text}"
+                                     FontFamily="{DynamicResource MonoFont}" FontSize="15"/>
+            </Grid>
+            <Border Grid.Row="2" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,1,0,0" IsVisible="{Binding GcxEditor.Text.HasResults}">
+                <Grid RowDefinitions="Auto,Auto">
+                    <Grid ColumnDefinitions="*,Auto" Margin="19,8,9,4">
+                        <TextBlock Classes="label" VerticalAlignment="Center" Text="{Binding GcxEditor.Text.ResultsTitle}"/>
+                        <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="5" IsVisible="{Binding GcxEditor.Text.IsShowingUses}"
+                                ToolTip.Tip="Show problems again" Click="OnCloseUses"><LucideIcon Kind="X" Size="15"/></Button>
+                    </Grid>
+                    <ListBox x:Name="ResultList" Grid.Row="1" MaxHeight="168" Padding="9,0,9,9"
+                             ItemsSource="{Binding GcxEditor.Text.Results}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             Tapped="OnResultTapped" KeyDown="OnResultKeyDown">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="editors:GclResultItem">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Background="Transparent">
+                                    <Panel VerticalAlignment="Center">
+                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource AxisXBrush}" IsVisible="{Binding IsError}"/>
+                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource LightsBrush}" IsVisible="{Binding IsWarning}"/>
+                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource MutedTextBrush}" IsVisible="{Binding IsHint}"/>
+                                    </Panel>
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Message}" ToolTip.Tip="{Binding Message}"/>
+                                    <Button Grid.Column="2" Padding="9,2" Content="{Binding FixText}" IsVisible="{Binding FixText, Converter={x:Static ObjectConverters.IsNotNull}}" Click="OnApplyFix"/>
+                                    <TextBlock Grid.Column="3" Classes="muted" VerticalAlignment="Center" Text="{Binding Position}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="300,*" IsVisible="{Binding #HexTab.IsChecked}">
+            <Border BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0">
+                <ListBox x:Name="ScriptList" Padding="7,9" ItemsSource="{Binding GcxEditor.ScriptItems}"
+                         SelectedItem="{Binding GcxEditor.SelectedScript, Mode=TwoWay}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="local:GcxScriptNode">
+                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+            <Panel Grid.Column="1" Margin="14,9,0,0">
                     <avaloniaHex:HexEditor x:Name="ScriptHexEditor"
                                            Document="{Binding GcxEditor.HexDocument}"
                                            FontFamily="{DynamicResource MonoFont}"
@@ -77,20 +165,7 @@
                             <rendering:AsciiColumn />
                         </avaloniaHex:HexEditor.Columns>
                     </avaloniaHex:HexEditor>
-                </TabItem>
-                <TabItem Header="Decompiled">
-                    <avaloniaEdit:TextEditor x:Name="GcxDecompilationEditor"
-                                             FontFamily="{DynamicResource MonoFont}"
-                                             FontSize="15"
-                                             IsReadOnly="True"
-                                             ShowLineNumbers="True"
-                                             KeyDown="OnDecompilationEditorKeyDown"
-                                             HorizontalAlignment="Stretch"
-                                             VerticalAlignment="Stretch"
-                                             Background="{DynamicResource PanelBackgroundBrush}"
-                                             Foreground="{DynamicResource AppTextBrush}"/>
-                </TabItem>
-            </TabControl>
+            </Panel>
         </Grid>
     </Grid>
 </UserControl>
