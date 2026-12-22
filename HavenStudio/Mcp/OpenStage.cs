@@ -44,8 +44,7 @@ public sealed class OpenStage : IDisposable
 
     /// <summary>Whether Haven copies the files of the stage before their first change.</summary>
     public bool AreOriginalsKept =>
-        Editors.Library is { Originals: not null, Index: { Root: var root } } &&
-        Files.RootPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        Editors.Library.Originals?.Covers(Files.RootPath) == true;
 
     /// <summary>The files that are open in an editor and have edits there.</summary>
     public IReadOnlyList<WorkspacePath> GetEditedDocuments()

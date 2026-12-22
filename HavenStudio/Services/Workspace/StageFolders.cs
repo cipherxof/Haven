@@ -88,6 +88,24 @@ public sealed class StageFolders
             : path;
     }
 
+    /// <summary>
+    /// Where the other halves of the stages are, for a folder that only has the released or only the updated ones. Null
+    /// when it can have both.
+    /// </summary>
+    public static string? FindOtherHalf(string folder)
+    {
+        var stages = FindStages(folder);
+        if (stages >= 0)
+        {
+            var released = ToReleased(folder);
+            return released != folder ? released : folder.Insert(stages, UpdatesFolder);
+        }
+        return new[] { UpdatesFolder, Path.GetDirectoryName(UpdatesFolder)! }
+            .Where(end => folder.EndsWith(end, StringComparison.OrdinalIgnoreCase))
+            .Select(end => $"{folder[..^end.Length]}{Separator}{StagesName}")
+            .FirstOrDefault();
+    }
+
     public static bool IsInside(string path, string folder)
     {
         var relative = Path.GetRelativePath(folder, path);

@@ -162,6 +162,42 @@ public sealed class StageFoldersTests
             "my script"u8.ToArray(), new CryptoService().TryDecrypt(File.ReadAllBytes(script.PhysicalPath), $"stage/{Name}"));
     }
 
+    [Theory]
+    [InlineData("game")]
+    [InlineData("game/o")]
+    [InlineData("game/o/stage")]
+    [InlineData("game/o/dl")]
+    [InlineData("game/o/dl/p")]
+    [InlineData("game/o/dl/p/stage")]
+    [InlineData($"game/o/stage/{Name}")]
+    public async Task The_originals_of_both_folders_are_kept_for_any_game_folder(string root)
+    {
+        using var temp = new TempDirectory();
+        WriteStages(temp);
+        var before = Snapshot(temp);
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        await library.LoadAsync(temp.GetPath(root), Endianness.Big);
+        var stage = await library.OpenAsync(library.Stages.Single(), Endianness.Big);
+
+        foreach (var name in new[] { "scenerio.gcx", "n002a.geom" })
+        {
+            stage.Edit([new(PathOf(stage, name), "mine"u8.ToArray())]);
+        }
+        stage.SaveEdits();
+
+        Assert.True(stage.Folders.All(library.Originals!.Covers));
+        Assert.Equal(
+            [temp.GetPath($"{Updated}/scenerio.gcx"), temp.GetPath($"{Released}/n002a.geom")],
+            stage.Folders.SelectMany(library.Originals.GetChangedFiles));
+        Assert.Equal("released collision"u8.ToArray(), stage.ReadOriginal(temp.GetPath($"{Released}/n002a.geom")));
+        foreach (var folder in stage.Folders)
+        {
+            library.Originals.Restore(folder);
+        }
+        Assert.Equal(before, Snapshot(temp));
+        Assert.False(library.Originals.Covers(temp.GetPath("elsewhere/a.txt")));
+    }
+
     [Fact]
     public async Task The_released_file_is_back_when_the_updated_one_is_deleted()
     {
@@ -305,7 +341,7 @@ public sealed class StageFoldersTests
         return files.Select(file => (file.Name, crypto.Encrypt(file.Data, $"stage/{Name}"))).ToArray();
     }
 
-    private static WorkspacePath PathOf(WorkspaceCatalog stage, string name) =>
+    private static WorkspacePath PathOf(IWorkspaceCatalog stage, string name) =>
         WorkspacePath.Physical(stage.GetPhysicalPath(name));
 
     private static string Read(WorkspaceCatalog stage, string name) =>

@@ -10,17 +10,26 @@ namespace HavenStudio.Services.Workspace;
 /// <summary>Keeps a copy of every game file before its first change, so a stage can be put back as it was.</summary>
 public sealed class OriginalFileStore
 {
-    private readonly string _root;
-    private readonly string _folder;
+    /// <summary>The folders with game files, and where the copies of each go.</summary>
+    private readonly IReadOnlyList<(string Root, string Copies)> _places;
 
-    /// <param name="root">The game folder. Files outside it are not kept.</param>
+    /// <param name="root">
+    /// The game folder. Files outside it are not kept, except for the other halves of the stages in it.
+    /// </param>
     /// <param name="backupFolder">Where the copies of all games go.</param>
     public OriginalFileStore(string root, string backupFolder)
     {
-        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-        var id = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(_root)))[..8];
-        _folder = Path.Combine(backupFolder, $"{Path.GetFileName(_root)}-{id}");
+        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        _places = new[] { root, StageFolders.FindOtherHalf(root) }
+            .OfType<string>()
+            .Select(place => (place, Path.Combine(
+                backupFolder,
+                $"{Path.GetFileName(place)}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(place)))[..8]}")))
+            .ToArray();
     }
+
+    /// <summary>Whether the originals of files at this path are kept when they change.</summary>
+    public bool Covers(string path) => GetCopyPath(path) != null;
 
     public void Keep(string path)
     {
@@ -52,7 +61,7 @@ public sealed class OriginalFileStore
         return GetCopyPath(folder) is { } copies && Directory.Exists(copies)
             ? Directory.EnumerateFiles(copies, "*", SearchOption.AllDirectories)
                 .Where(copy => !copy.EndsWith(".tmp", StringComparison.Ordinal))
-                .Select(copy => Path.Combine(_root, Path.GetRelativePath(_folder, copy)))
+                .Select(copy => Path.GetFullPath(Path.GetRelativePath(copies, copy), Path.GetFullPath(folder)))
                 .Order(StringComparer.OrdinalIgnoreCase)
                 .ToArray()
             : [];
@@ -70,10 +79,10 @@ public sealed class OriginalFileStore
 
     private string? GetCopyPath(string path)
     {
-        var relative = Path.GetRelativePath(_root, Path.GetFullPath(path));
-        return Path.IsPathRooted(relative) || relative == ".." ||
-               relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-            ? null
-            : Path.Combine(_folder, relative);
+        path = Path.GetFullPath(path);
+        return _places
+            .Where(place => StageFolders.IsInside(path, place.Root))
+            .Select(place => Path.GetFullPath(Path.GetRelativePath(place.Root, path), place.Copies))
+            .FirstOrDefault();
     }
 }
