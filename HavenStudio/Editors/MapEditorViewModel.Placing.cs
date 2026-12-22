@@ -240,7 +240,7 @@ public sealed partial class MapEditorViewModel
         }
         // Numbers can be followed by their type.
         var positions = Regex.Matches(
-            script, $@"-pos {position.X:0}(:\w+)? {position.Z:0}(:\w+)? {position.Y:0}\b", RegexOptions.CultureInvariant);
+            script, $@"-pos {position.X:0}(:\w+)? {position.Y:0}(:\w+)? {position.Z:0}\b", RegexOptions.CultureInvariant);
         foreach (var match in positions.Reverse())
         {
             var start = FindCommandStart(script, match.Index);

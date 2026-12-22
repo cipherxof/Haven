@@ -303,7 +303,7 @@ public sealed class ObjectEditTests
         var crate = Object(map, 1);
         crate.SelectedGeoReference = crate.GeoReferences.Single(option => option.Hash == 0x111111);
         Object(map, 4).PositionX = 9;
-        Assert.Contains("-pos 9 6 5", Text(crate.Placement.Binding!.Script.Bytes));
+        Assert.Contains("-pos 9 5 6", Text(crate.Placement.Binding!.Script.Bytes));
 
         map.Undo();
         map.Undo();
@@ -439,8 +439,8 @@ public sealed class ObjectEditTests
         });
 
     private const string TwoCrates =
-        "main {\n    chara [07a516] [111111] -model crate -pos 1 3 2\n" +
-        "    chara [07a516] [111111] -model crate -pos 4 6 5\n}\n";
+        "main {\n    chara [07a516] [111111] -model crate -pos 1 2 3\n" +
+        "    chara [07a516] [111111] -model crate -pos 4 5 6\n}\n";
 
     private static byte[] NoMarkers() => GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111);
 

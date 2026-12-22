@@ -30,7 +30,7 @@ public sealed class GcxPlacementWriterTests
         Assert.Equal(0x123456u, site.Model!.Value);
         Assert.True(site.Editable);
         Assert.True(site.ModelHashEditable);
-        Assert.Equal([10, 30, 20], site.Position!.Components.Select(component => component.Value));
+        Assert.Equal([10, 20, 30], site.Position!.Components.Select(component => component.Value));
         Assert.All(site.Position.Components, component =>
         {
             Assert.Equal(5, component.Width);
@@ -230,7 +230,7 @@ public sealed class GcxPlacementWriterTests
         Assert.False(result.CommandResized);
         Assert.Equal(script.Length, result.Bytes.Length);
         var rewritten = RecordSingleSite(result.Bytes);
-        Assert.Equal([10, 30, 20], rewritten.Position!.Components.Select(component => component.Value));
+        Assert.Equal([10, 20, 30], rewritten.Position!.Components.Select(component => component.Value));
         Assert.All(rewritten.Position.Components, component =>
             Assert.Equal(GcxLiteralEncoding.PackedNumber, component.Encoding));
     }
@@ -247,7 +247,7 @@ public sealed class GcxPlacementWriterTests
         Assert.True(result.Bytes.Length > script.Length);
         Assert.Equal(result.Bytes.Length - 3, result.Bytes[1] | result.Bytes[2] << 8);
         var rewritten = RecordSingleSite(result.Bytes);
-        Assert.Equal([100, 300, 200], rewritten.Position!.Components.Select(component => component.Value));
+        Assert.Equal([100, 200, 300], rewritten.Position!.Components.Select(component => component.Value));
         Assert.All(rewritten.Position.Components, component =>
             Assert.Equal(GcxLiteralEncoding.Int32, component.Encoding));
     }
@@ -391,7 +391,7 @@ public sealed class GcxPlacementWriterTests
         Assert.Equal(new Vector3(10, 20, 30), placement.Position);
         Assert.NotNull(placement.Binding);
         Assert.Equal(
-            [10, 30, 20],
+            [10, 20, 30],
             placement.Binding!.Site.Position!.Components.Select(component => component.Value));
     }
 
@@ -484,7 +484,7 @@ public sealed class GcxPlacementWriterTests
         const string decompiled = """
             chara NewSky sky_instance \
                 -model sky_model \
-                -pos 10 30 20
+                -pos 10 20 30
             chara NewPutStageModelSet stage_instance \
                 -model prop_model \
                 -eft prop_anchor
@@ -515,6 +515,8 @@ public sealed class GcxPlacementWriterTests
         Assert.Equal(0x123456u, placement.ModelHash);
         Assert.Equal(new Vector3(10, 20, 30), placement.Position);
         Assert.True(placement.Binding!.Site.Editable);
+        // The game reads -pos as X, Y, Z.
+        Assert.Equal([10, 20, 30], placement.Binding.Site.Position!.Components.Select(component => component.Value));
     }
 
     [Fact]
@@ -679,7 +681,7 @@ public sealed class GcxPlacementWriterTests
         bytes.Add((byte)(hash >> 16));
     }
 
-    private static byte[] BuildPackedPositionCommand(int x, int z, int y)
+    private static byte[] BuildPackedPositionCommand(int x, int y, int z)
     {
         return
         [
@@ -689,7 +691,7 @@ public sealed class GcxPlacementWriterTests
             0x06, 0x54, 0xB9, 0xAF,
             0x58, 0x6D, 0x13, 0x1D, 0x09, 0x06, 0x56, 0x34, 0x12,
             0x57, 0x70, 0x53, 0xCE, 0x01,
-            EncodePacked(x), EncodePacked(z), EncodePacked(y),
+            EncodePacked(x), EncodePacked(y), EncodePacked(z),
             0x00
         ];
     }

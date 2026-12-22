@@ -102,7 +102,7 @@ public sealed class GcxEditingTests
         const string decompiled = """
             NewPutObject \
                 -model placed_model
-                -pos 10 30 20
+                -pos 10 20 30
                 -dir 16384 0 -32768
                 -model_glass glass_model
             command foreach \
@@ -186,6 +186,7 @@ public sealed class GcxEditingTests
         var placed = new GcxModelReferenceScanner().Scan(GcxFile.Read(stream), null, false).PlacedModels;
 
         Assert.Equal([0x982F38u, 0x982F38u], placed.Select(model => model.CollisionReferenceHash ?? 0));
+        Assert.All(placed, model => Assert.Equal(new Vector3(1, 2, 3), model.Position));
     }
 
     [Fact]

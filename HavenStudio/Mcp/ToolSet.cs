@@ -24,7 +24,7 @@ public static class ToolSet
         Work in this order: open_stage or get_stage, look around with the list_ and find_ tools, edit, save_stage. All edits stay in memory until save_stage.
 
         - When Haven is open on the user's screen, you work in that window, on the stage that the user has open, and the user sees every edit at once. get_stage tells you what is open and whether there are unsaved changes of the user. undo can take back edits of the user, and save_stage saves them too, so ask before you do either when the last changes are not yours. Pass where = "background" to open_stage to work on a stage without showing it. Without a window everything happens in the background, and edits that are not saved are lost when the server stops.
-        - Positions are [x, y, z] with y up, in units of a millimetre: 1000 is one metre. Rotations are [x, y, z] in degrees. Scripts store positions as whole units, and in the order x z y.
+        - Positions are [x, y, z] with y up, in units of a millimetre: 1000 is one metre. Rotations are [x, y, z] in degrees. Scripts store positions as whole units, in the same order.
         - An object is a model that the script of the stage places. A marker is a named position in the GEOM file, which scripts refer to. Moving a marker moves every object that stands on it.
         - The ids of objects and markers are valid until the stage is opened again. edit_script gives all objects new ids.
         - Before you place something, use find_ground to get the height of the floor there. Afterwards compare the bounds in the answer with those of objects nearby.

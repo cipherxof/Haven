@@ -324,8 +324,8 @@ public sealed class GcxModelReferenceScanner
                 var positionMatch = PositionParameter.Match(block);
                 if (positionMatch.Success &&
                     int.TryParse(positionMatch.Groups[1].Value, out var x) &&
-                    int.TryParse(positionMatch.Groups[2].Value, out var z) &&
-                    int.TryParse(positionMatch.Groups[3].Value, out var y))
+                    int.TryParse(positionMatch.Groups[2].Value, out var y) &&
+                    int.TryParse(positionMatch.Groups[3].Value, out var z))
                 {
                     placed.Position = new Vector3(x, y, z);
                 }
@@ -451,8 +451,8 @@ public sealed class GcxModelReferenceScanner
                 var positionMatch = PositionParameter.Match(execBody);
                 if (positionMatch.Success &&
                     TryResolveArgumentInt(positionMatch.Groups[1].Value, foreachBlock, dataIndex, out var x) &&
-                    TryResolveArgumentInt(positionMatch.Groups[2].Value, foreachBlock, dataIndex, out var z) &&
-                    TryResolveArgumentInt(positionMatch.Groups[3].Value, foreachBlock, dataIndex, out var y))
+                    TryResolveArgumentInt(positionMatch.Groups[2].Value, foreachBlock, dataIndex, out var y) &&
+                    TryResolveArgumentInt(positionMatch.Groups[3].Value, foreachBlock, dataIndex, out var z))
                 {
                     placed.Position = new Vector3(x, y, z);
                 }
@@ -720,7 +720,7 @@ public sealed class GcxModelReferenceScanner
         }
 
         var values = position.Components;
-        return new Vector3(values[0].Value, values[2].Value, values[1].Value);
+        return new Vector3(values[0].Value, values[1].Value, values[2].Value);
     }
 
     private static EffectLookup BuildEffectLookup(GeomFile? geometry)

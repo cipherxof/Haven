@@ -13,7 +13,7 @@ public enum GcxCommandType
 
 public static class GcxCommandBuilder
 {
-    /// <summary>Places a model. Scripts store whole units, in the order X, Z, Y.</summary>
+    /// <summary>Places a model. Scripts store whole units, in the order X, Y, Z.</summary>
     /// <param name="meshHash">The collision mesh in the stage's GEOM that moves with the model.</param>
     public static byte[] BuildPlacement(uint modelHash, OpenTK.Mathematics.Vector3 position, uint? meshHash = null)
     {
@@ -21,8 +21,8 @@ public static class GcxCommandBuilder
         {
             ["model"] = modelHash,
             ["x"] = (int)MathF.Round(position.X),
-            ["z"] = (int)MathF.Round(position.Z),
-            ["y"] = (int)MathF.Round(position.Y)
+            ["y"] = (int)MathF.Round(position.Y),
+            ["z"] = (int)MathF.Round(position.Z)
         };
         if (meshHash is { } hash)
         {
@@ -80,9 +80,9 @@ public static class GcxCommandBuilder
             charaBytes.Add(0x09);
             charaBytes.AddRange(NumberBytes(x));
             charaBytes.Add(0x09);
-            charaBytes.AddRange(NumberBytes(z));
-            charaBytes.Add(0x09);
             charaBytes.AddRange(NumberBytes(y));
+            charaBytes.Add(0x09);
+            charaBytes.AddRange(NumberBytes(z));
         }
 
         // -ref (collision)

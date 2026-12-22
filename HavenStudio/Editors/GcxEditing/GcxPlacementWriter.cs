@@ -199,12 +199,11 @@ public static class GcxPlacementWriter
         var requestedVectors = new List<(GcxVectorSite Site, IReadOnlyList<int> Values)>();
         if (worldPosition is { } position)
         {
-            // GCX stores position vectors as X, Z, Y.
             requestedVectors.Add((site.Position!,
             [
                 ToInt32(position.X, "X"),
-                ToInt32(position.Z, "Z"),
-                ToInt32(position.Y, "Y")
+                ToInt32(position.Y, "Y"),
+                ToInt32(position.Z, "Z")
             ]));
         }
         if (rotationRadians is { } rotation)
