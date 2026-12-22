@@ -81,8 +81,8 @@ public partial class TextEditorWindow : Window
             return;
         }
 
-        var text = File.ReadAllText(_filePath);
-        SetEditorText(File.ReadAllText(_filePath));
+        using var fileReader = new StreamReader(new StageFiles().OpenRead(_filePath), detectEncodingFromByteOrderMarks: true);
+        SetEditorText(fileReader.ReadToEnd());
     }
 
     private void SetEditorText(string text)
@@ -113,7 +113,8 @@ public partial class TextEditorWindow : Window
             }
             else
             {
-                File.WriteAllText(_filePath, textBox.Text ?? string.Empty);
+                File.WriteAllBytes(_filePath, new StageFiles().Encode(
+                    _filePath, System.Text.Encoding.UTF8.GetBytes(textBox.Text ?? string.Empty)));
             }
         }
         catch (Exception ex)
