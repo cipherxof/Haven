@@ -59,6 +59,22 @@ public sealed class StageFilesTests
     }
 
     [Fact]
+    public async Task The_collision_gives_the_key_of_a_folder_that_was_renamed()
+    {
+        using var temp = new TempDirectory();
+        var stage = Directory.CreateDirectory(temp.GetPath("o/stage/n004a - Copy")).FullName;
+        var crypto = new CryptoService();
+        File.WriteAllBytes(Path.Combine(stage, "n004a.geom"), crypto.Encrypt(Bytes(90), Key));
+        var catalog = new WorkspaceCatalog(stage, Endianness.Big);
+        await catalog.ScanAsync();
+        var geometry = WorkspacePath.Physical(Path.Combine(stage, "n004a.geom"));
+
+        Assert.Equal(Bytes(90), catalog.ReadAllBytes(geometry));
+        catalog.Replace(geometry, Bytes(20));
+        Assert.Equal(Bytes(20), crypto.TryDecrypt(File.ReadAllBytes(geometry.PhysicalPath), Key));
+    }
+
+    [Fact]
     public async Task Entries_are_added_to_several_archives_at_once()
     {
         using var temp = new TempDirectory();

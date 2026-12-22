@@ -14,6 +14,7 @@ public sealed class StageFiles
 {
     private const int SampleCount = 3;
     private const string StageFolderName = "stage";
+    private const string GeometryExtension = ".geom";
 
     private readonly CryptoService _crypto = new();
     private readonly ConcurrentDictionary<string, string?> _keys = new(StringComparer.Ordinal);
@@ -52,17 +53,18 @@ public sealed class StageFiles
         {
             return null;
         }
-        var samples = new DirectoryInfo(directory).EnumerateFiles()
+        var files = new DirectoryInfo(directory).GetFiles();
+        var samples = files
             .Where(file => file.Length > 0)
             .OrderBy(file => file.Length)
             .Take(SampleCount)
             .Select(file => File.ReadAllBytes(file.FullName))
             .ToArray();
-        return KeyCandidates(directory).FirstOrDefault(key =>
+        return KeyCandidates(directory, files).FirstOrDefault(key =>
             samples.Any(sample => _crypto.TryDecrypt(sample, key) != null));
     }
 
-    private static IEnumerable<string> KeyCandidates(string directory)
+    private static IEnumerable<string> KeyCandidates(string directory, IEnumerable<FileInfo> files)
     {
         var parts = directory.Split(
             [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
@@ -74,6 +76,10 @@ public sealed class StageFiles
         }
         // A stage copied out of the game keeps the key of its own name.
         names.AddRange(parts.Reverse().Take(2));
+        // The folder may have been renamed. The collision is named after the stage too.
+        names.AddRange(files
+            .Where(file => file.Extension.Equals(GeometryExtension, StringComparison.OrdinalIgnoreCase))
+            .Select(file => Path.GetFileNameWithoutExtension(file.Name)));
         return names.Distinct().Select(name => $"{StageFolderName}/{name}");
     }
 }

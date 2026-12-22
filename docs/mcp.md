@@ -60,8 +60,9 @@ There are no pictures of the scene. An agent has to compare numbers, or ask you 
 
 - **Nothing is written before `save_stage`** or **Save map**.
 - Haven keeps the originals of stages inside the game folder before their first change. **Restore original files…** in
-  Haven or `restore_files` brings them back. Work on a copy of any other stage. The copy needs a folder with the same
-  name, because the key of encrypted stages is made of it.
+  Haven or `restore_files` brings them back. Work on a copy of any other stage.
+- **Encrypted stages** of Metal Gear Online 2 open like any other and are saved encrypted. The key is made of the name of
+  the stage. Keep that name for the folder of a copy, or keep the `.geom` file that is named after the stage.
 - `save_stage` refuses to overwrite a file that another program changed since the stage was opened. **Save map** checks
   that only for textures, models and other files that an agent replaced as a whole.
 - A script edit clears the undo history and gives all objects new ids. So does replacing the open script, GEOM, lights or
