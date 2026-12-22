@@ -1141,17 +1141,19 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         return true;
     }
 
-    public void AddLightGroup()
+    public void AddLightGroup() => AddLightGroup(1, SpawnPosition);
+
+    /// <param name="type">The kind of the group and its first light, see <see cref="HavenStudio.Formats.Lit.LitGroup"/>.</param>
+    public void AddLightGroup(uint type, Vector3 center)
     {
         var session = PrimaryLightDocument;
         if (session == null)
         {
             return;
         }
-        var center = SpawnPosition;
         var group = new HavenStudio.Formats.Lit.LitGroup
         {
-            Type = 1,
+            Type = type,
             BoundsMin = new Vector4(center - new Vector3(500), 0),
             BoundsMax = new Vector4(center + new Vector3(500), 0)
         };
@@ -1209,7 +1211,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public void GrowSelectedLightBounds()
     {
-        if (_selectedEntity is not LightEntity { Group: { } group } entity || entity.GetPosition() is not { } position)
+        if (_selectedEntity is not LightEntity { Group: not null } entity || entity.GetPosition() is not { } position)
         {
             return;
         }
@@ -1220,10 +1222,20 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             HavenStudio.Formats.Lit.LitBlackPoint blackPoint => blackPoint.Range,
             _ => 100f
         });
+        GrowLightGroup(entity, position - new Vector3(margin), position + new Vector3(margin));
+    }
+
+    /// <summary>Makes the bounds of a light's group large enough for a box.</summary>
+    public void GrowLightGroup(LightEntity entity, Vector3 min, Vector3 max)
+    {
+        if (entity.Group is not { } group || group.Contains(min) && group.Contains(max))
+        {
+            return;
+        }
         var beforeMin = group.BoundsMin;
         var beforeMax = group.BoundsMax;
-        var afterMin = new Vector4(Vector3.ComponentMin(group.BoundsMin.Xyz, position - new Vector3(margin)), group.BoundsMin.W);
-        var afterMax = new Vector4(Vector3.ComponentMax(group.BoundsMax.Xyz, position + new Vector3(margin)), group.BoundsMax.W);
+        var afterMin = new Vector4(Vector3.ComponentMin(group.BoundsMin.Xyz, min), group.BoundsMin.W);
+        var afterMax = new Vector4(Vector3.ComponentMax(group.BoundsMax.Xyz, max), group.BoundsMax.W);
         _history.Execute(
             "grow light group bounds",
             () => ApplyLightBounds(entity, afterMin, afterMax),

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Geo;
+using HavenStudio.Formats.Lit;
 
 namespace HavenStudio.Mcp;
 
@@ -11,12 +12,17 @@ public sealed class StageIds
     public IdMap<PlacedModelReference> Objects { get; } = new();
     public IdMap<GeoEffect> Markers { get; } = new();
     public IdMap<GeoBlock> Blocks { get; } = new();
+    /// <summary>Lights, and the files for their global lights.</summary>
+    public IdMap<object> Lights { get; } = new();
+    public IdMap<LitGroup> LightGroups { get; } = new();
 
     public void Clear()
     {
         Objects.Clear();
         Markers.Clear();
         Blocks.Clear();
+        Lights.Clear();
+        LightGroups.Clear();
     }
 }
 

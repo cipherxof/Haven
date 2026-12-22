@@ -8,7 +8,7 @@ using static HavenStudio.Tests.TestSupport.AgentTools;
 
 namespace HavenStudio.Tests.Mcp;
 
-/// <summary>Collision, in the byte order of both games.</summary>
+/// <summary>Collision and lights. Files with a byte order of their own are tried in both.</summary>
 public sealed class WorldToolsTests
 {
     private const uint Mesh = 0x222222;
@@ -98,11 +98,58 @@ public sealed class WorldToolsTests
             Assert.Equal(["0x000222", "0x000333"], tools.Markers.ListMarkers().Markers.Select(marker => marker.Hash).Order());
         });
 
-    private static void Run(string game, byte[] geometry, Func<AgentTools, TempDirectory, Task> test)
+    [Theory]
+    [InlineData("n012a.lt3", true)]
+    [InlineData("mo_st01_d.lt2", false)]
+    public void Lights_are_added_changed_and_deleted(string fixture, bool hasRange) =>
+        Run("mgs4", GeomFixtures.Build(Endianness.Big, Mesh), async (tools, _) =>
+        {
+            var path = Path.Combine(tools.Folder, "stage" + Path.GetExtension(fixture));
+            var before = File.ReadAllBytes(path);
+            var count = tools.Lights.ListLights().Total;
+            var sun = tools.Lights.ListLights("global").Lights[0];
+            Assert.Equal([10, 20, 30], (await tools.Lights.EditLight(sun.Id, color: [10, 20, 30])).Light.Color!.Take(3));
+
+            var spot = (await tools.Lights.AddLight([100, 200, 300], "spot", direction: [0, -5, 0], color: [1, 2, 3], range: hasRange ? 4000 : null,
+                box_min: [-3900, -3800, -3700], box_max: [4100, 4200, 4300])).Light;
+            Assert.Equal([100, 200, 300], spot.Position!);
+            Assert.Equal([0, -1, 0], spot.Direction!);
+            Assert.Equal(hasRange ? 4000f : null, spot.Range);
+            Assert.Equal([-3900, -3800, -3700], spot.Box!.Min);
+            var second = (await tools.Lights.AddLight([100, 200, 300], group: spot.Group!.Id)).Light;
+            Assert.Equal((spot.Group.Id, 2), (second.Group!.Id, second.Group.Lights));
+
+            // The box of the light goes with it, and stays inside the box of the group.
+            var moved = (await tools.Lights.EditLight(spot.Id, position: [10100, 200, 300])).Light;
+            Assert.Equal((6100, 14100), (moved.Box!.Min[0], moved.Box.Max[0]));
+            Assert.True(moved.Group!.Box.Max[0] >= 14100 && moved.Group.Box.Min[0] <= -3900);
+            await Fails(() => tools.Lights.EditLight(spot.Id, length: 5), "has no length");
+            await Fails(() => tools.Lights.EditLight(spot.Id, color: [1, 2, 300]), "from 0 to 255");
+            await Fails(() => tools.Lights.DeleteLight(sun.Id), "always has a global light");
+
+            await tools.Lights.DeleteLight(second.Id);
+            Assert.Equal(1, tools.Lights.ListLights("spot", near: [10100, 200, 300]).Lights[0].Group!.Lights);
+            await tools.Lights.DeleteLight(spot.Id);
+            Assert.Equal(count, tools.Lights.ListLights().Total);
+            await Fails(() => tools.Lights.EditLight(spot.Id, range: 5), $"no light {spot.Id}");
+
+            await tools.Stage.Undo(6);
+            Assert.Equal(count, tools.Lights.ListLights().Total);
+            await tools.Stage.SaveStage();
+            Assert.Equal(before, File.ReadAllBytes(path));
+        }, fixture);
+
+    private static void Run(string game, byte[] geometry, Func<AgentTools, TempDirectory, Task> test, string? lights = null)
     {
         using var temp = new TempDirectory();
         var folder = temp.GetPath("n001a");
         MapFixture.WriteStage(folder, "main {\n    chara 1\n}\n", geometry);
+        if (lights != null)
+        {
+            File.Copy(
+                Path.Combine(AppContext.BaseDirectory, "Fixtures", "Lit", lights),
+                Path.Combine(folder, "stage" + Path.GetExtension(lights)));
+        }
         AgentTools.Run(folder, tools => test(tools, temp), game: game);
     }
 

@@ -209,6 +209,47 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         }
     }
 
+    /// <summary>The light only shines in here. Point lights and the global light have no box of their own.</summary>
+    public (Vector3 Min, Vector3 Max)? Box
+    {
+        get => Light switch
+        {
+            LitSpotLight spot => (spot.BoundsMin.Xyz, spot.BoundsMax.Xyz),
+            LitLineLight line => (line.BoundsMin.Xyz, line.BoundsMax.Xyz),
+            LitBlackPoint blackPoint => (blackPoint.BoundsMin.Xyz, blackPoint.BoundsMax.Xyz),
+            LitParallelLight parallel => (parallel.BoundsMin.Xyz, parallel.BoundsMax.Xyz),
+            _ => null
+        };
+        set
+        {
+            if (Box is { } before && value is { } after)
+            {
+                Edit("edit light bounds", before, after, SetBox);
+            }
+        }
+    }
+
+    private void SetBox((Vector3 Min, Vector3 Max) box)
+    {
+        switch (Light)
+        {
+            case LitSpotLight spot:
+                (spot.BoundsMin, spot.BoundsMax) = (new(box.Min, spot.BoundsMin.W), new(box.Max, spot.BoundsMax.W));
+                break;
+            case LitLineLight line:
+                (line.BoundsMin, line.BoundsMax) = (new(box.Min, line.BoundsMin.W), new(box.Max, line.BoundsMax.W));
+                break;
+            case LitBlackPoint blackPoint:
+                (blackPoint.BoundsMin, blackPoint.BoundsMax) =
+                    (new(box.Min, blackPoint.BoundsMin.W), new(box.Max, blackPoint.BoundsMax.W));
+                break;
+            case LitParallelLight parallel:
+                (parallel.BoundsMin, parallel.BoundsMax) =
+                    (new(box.Min, parallel.BoundsMin.W), new(box.Max, parallel.BoundsMax.W));
+                break;
+        }
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public Vector3? GetPosition() => Light switch

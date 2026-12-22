@@ -29,7 +29,7 @@ public static class ToolSet
         - Before you place something, use find_ground to get the height of the floor there. Afterwards compare the bounds in the answer with those of objects nearby.
         - Hashes are written as 0x and six digits. Every parameter that takes a name also takes a hash.
         - save_stage overwrites the files of the stage. Unless open_stage answers that the originals are kept, ask the user to work on a copy, in a folder with the same name.
-        - There are special tools for objects, markers, the script, models, textures and collision. For everything else use export_files, change the files with your own programs, and put them back with write_files. That works for whole .dar, .qar and .dlz archives and for single files in them.
+        - There are special tools for objects, markers, the script, models, textures, collision and lights. For everything else use export_files, change the files with your own programs, and put them back with write_files. That works for whole .dar, .qar and .dlz archives and for single files in them.
         - Replacing the open script, GEOM, lights or navigation as a whole clears the undo history and gives everything new ids. The answer says so.
         - There are no pictures of the scene. Compare bounds and heights, and ask the user to look when something has to look right.
         """;
@@ -37,7 +37,7 @@ public static class ToolSet
     private static readonly Type[] Types =
     [
         typeof(StageTools), typeof(ObjectTools), typeof(MarkerTools), typeof(ModelTools), typeof(ScriptTools),
-        typeof(TextureTools), typeof(CollisionTools), typeof(FileTools)
+        typeof(TextureTools), typeof(CollisionTools), typeof(LightTools), typeof(FileTools)
     ];
 
     private static readonly JsonSerializerOptions Json = new(McpJsonUtilities.DefaultOptions)
