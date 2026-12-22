@@ -118,6 +118,7 @@ public sealed class MapEditorShellTests
         using var stage = await Stage.OpenAsync();
         var map = stage.Map;
         var camera = stage.Host.Scene.Camera.Position;
+        Assert.False(map.EffectsVisible);
 
         map.Mode = EditorMode.Navigation;
         Assert.True(map.NavigationVisible);
@@ -137,6 +138,7 @@ public sealed class MapEditorShellTests
         map.Shading = ViewportShading.Wireframe;
 
         map.Mode = EditorMode.Scene;
+        Assert.False(map.EffectsVisible);
         Assert.False(map.LightsVisible);
         Assert.False(map.GameLightingEnabled);
         Assert.Equal(ViewportShading.Shaded, map.Shading);

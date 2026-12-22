@@ -363,7 +363,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private EditorMode _mode = EditorMode.Scene;
     private readonly Dictionary<EditorMode, ModeView> _modeViews = new()
     {
-        [EditorMode.Scene] = new(Models: true, Placements: true, Effects: true),
+        [EditorMode.Scene] = new(Models: true, Placements: true),
         [EditorMode.Collision] = new(Models: true, Collision: true),
         [EditorMode.Lighting] = new(
             Models: true,
@@ -1391,6 +1391,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             return;
         }
 
+        EffectsVisible = true;
         _history.RecordApplied(
             "add effect",
             () => _collisionEditor.RemoveEffect(change, change.PreviousSelection),

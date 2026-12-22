@@ -11,14 +11,14 @@ namespace HavenStudio.Tests.Rendering;
 public sealed class SceneHostTests
 {
     [Fact]
-    public void Collision_and_lights_are_hidden_by_default()
+    public void Collision_effects_and_lights_are_hidden_by_default()
     {
         var host = new SceneHost();
 
         Assert.False(host.IsLayerVisible(SceneLayer.Collision));
         Assert.False(host.IsLayerVisible(SceneLayer.Lights));
         Assert.True(host.IsLayerVisible(SceneLayer.VisualModels));
-        Assert.True(host.IsLayerVisible(SceneLayer.Effects));
+        Assert.False(host.IsLayerVisible(SceneLayer.Effects));
     }
 
     [Fact]

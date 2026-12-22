@@ -42,6 +42,7 @@ public sealed class SceneHost
         Enum.GetValues<SceneLayer>().ToDictionary(
             layer => layer,
             layer => layer is not SceneLayer.Collision
+                and not SceneLayer.Effects
                 and not SceneLayer.Lights
                 and not SceneLayer.Navigation
                 and not SceneLayer.NavigationSelection);

@@ -200,6 +200,7 @@ public sealed class ObjectEditTests
             Assert.All(crate.Models, model => Assert.Equal(MathF.PI / 2, model.Rotation.Y, 0.0001f));
 
             collision.SelectedEffect = marker;
+            map.EffectsVisible = true;
             var control = CreateViewport(new Vector3(500, 20, 30));
             var ring = map.GetGizmo(control)!.Rings.Single(ring => ring.Axis == MapDragAxis.TurnY);
             var end = ring.GetArc(ring.GetAngle(ring.Front[10]), -Math.PI / 6)[^1];

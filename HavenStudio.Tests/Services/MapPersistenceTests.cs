@@ -139,7 +139,9 @@ public sealed class MapPersistenceTests : IDisposable
             var originalChunk = collisionEditor.GeomFile!.GeomChunk6.ToArray();
             collisionEditor.SelectedEffect = original;
 
+            Assert.False(mapEditor.EffectsVisible);
             mapEditor.AddEffect();
+            Assert.True(mapEditor.EffectsVisible);
             var firstAdded = collisionEditor.Effects[1];
             Assert.Same(firstAdded, collisionEditor.SelectedEffect);
             mapEditor.AddEffect();
