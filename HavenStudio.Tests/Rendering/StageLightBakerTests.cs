@@ -104,6 +104,40 @@ public sealed class StageLightBakerTests
     }
 
     [Fact]
+    public void Painted_colors_count_as_light_in_the_first_direction_and_get_darker_too()
+    {
+        var dark = new LitBlackPoint { BoundsMin = BoxMin, BoundsMax = BoxMax, Point = new Vector4(0, 0, 4, 0), Range = 8 };
+        var input = new StageLightBaker.Input(
+            Mesh(colors: [200, 100, 50, 255]), Matrix4.Identity, new(Vector3.One, 0.5f, null));
+
+        var light = StageLightBaker.Bake(File(dark), input)!;
+
+        Assert.Equal(new byte[] { 50, 25, 12, 255 }, light[4..8]);
+        Assert.Equal(new byte[] { 0, 0, 0, 255 }, light[8..12]);
+    }
+
+    [Fact]
+    public void Box_of_a_line_light_limits_height_and_depth_but_not_the_width()
+    {
+        // The box has to reach the mesh, but not the vertex.
+        var mesh = Mesh(size: 60);
+
+        Assert.Equal(57, StageLightBaker.Bake(File(Line(new Vector4(50, -100, -100, 0))), At(Vector3.Zero, mesh))![4]);
+        Assert.Equal(0, StageLightBaker.Bake(File(Line(new Vector4(-100, 1, -100, 0))), At(Vector3.Zero, mesh))![4]);
+
+        static LitLineLight Line(Vector4 min) => new()
+        {
+            BoundsMin = min,
+            BoundsMax = BoxMax,
+            Point = new Vector4(-20, 5, 0, 0),
+            Direction = new Vector4(1, 0, 0, 0),
+            Length = 40,
+            Range = 10,
+            Color = new LitColor(200, 200, 200, 1)
+        };
+    }
+
+    [Fact]
     public void Last_area_around_a_vertex_gives_its_ambient_color()
     {
         var light = Bake(
@@ -120,7 +154,7 @@ public sealed class StageLightBakerTests
         var file = File(Area(new LitColor(100, 100, 100, 0), BoxMin, BoxMax));
         var mesh = Mesh(colors: [255, 128, 0, 77]);
 
-        var light = StageLightBaker.Bake(file, new StageLightBaker.Input(mesh, Matrix4.Identity, new Vector3(0.5f, 1, 1)))!;
+        var light = StageLightBaker.Bake(file, new StageLightBaker.Input(mesh, Matrix4.Identity, new(new Vector3(0.5f, 1, 1), 0, null)))!;
 
         Assert.Equal(new byte[] { 50, 50, 0, 77 }, light[..4]);
     }
@@ -166,16 +200,19 @@ public sealed class StageLightBakerTests
     private static byte[] Bake(params LitLight[] lights) => StageLightBaker.Bake(File(lights), At(Vector3.Zero, Mesh()))!;
 
     private static StageLightBaker.Input At(Vector3 position, StageMesh mesh) =>
-        new(mesh, Matrix4.CreateTranslation(position), Vector3.One);
+        new(mesh, Matrix4.CreateTranslation(position), new(Vector3.One, 0, null));
 
-    private static StageMesh Mesh(float[]? tangents = null, byte[]? colors = null, bool takesLights = true) => new()
+    private static StageMesh Mesh(
+        float[]? tangents = null, byte[]? colors = null, bool takesLights = true, float size = 0) => new()
     {
         VertexCount = 1,
         Positions = [0, 0, 0],
         Normals = [0, 1, 0],
         Tangents = tangents ?? [1, 0, 0],
         Colors = colors ?? [],
-        TakesStageLights = takesLights
+        TakesStageLights = takesLights,
+        BoundsMin = new Vector3(-size),
+        BoundsMax = new Vector3(size)
     };
 
     private static LitFile File(params LitLight[] lights)

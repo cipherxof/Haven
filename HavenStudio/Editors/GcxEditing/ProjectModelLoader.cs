@@ -178,7 +178,7 @@ public sealed class ProjectModelLoader : IDisposable
 
             batches.Add(new MdnSceneBatch(
                 asset.Document,
-                BuildModels(asset),
+                BuildModels(asset, hash),
                 asset.Textures,
                 Placement: null));
         }
@@ -212,7 +212,7 @@ public sealed class ProjectModelLoader : IDisposable
 
                 batches.Add(new MdnSceneBatch(
                     asset.Document,
-                    BuildModels(asset, suffix, placed.Position, placed.Rotation),
+                    BuildModels(asset, hash, suffix, placed.Position, placed.Rotation),
                     asset.Textures,
                     placed));
             }
@@ -350,12 +350,17 @@ public sealed class ProjectModelLoader : IDisposable
 
     private static List<Model3D> BuildModels(
         ModelAsset asset,
+        uint hash,
         string? nameSuffix = null,
         Vector3? position = null,
         Vector3? rotation = null)
     {
         var models = MdnSceneRenderer.BuildModels(asset.Document, nameSuffix, position, rotation);
         StageMaterialBuilder.Apply(asset.Materials, models);
+        foreach (var model in models)
+        {
+            model.NameHash = hash;
+        }
         return models;
     }
 

@@ -68,6 +68,9 @@ namespace Avalonia3DControl.Core.Models
         /// <summary>The game draws the back of these faces too. Of all others it draws only the front.</summary>
         public bool HasTwoSides { get; set; }
 
+        /// <summary>The name that the scripts of a stage have for the file of the model, or 0.</summary>
+        public uint NameHash { get; set; }
+
         // 几何数据
         public float[] Vertices { get; set; } = Array.Empty<float>();
         public float[] Positions { get; set; } = Array.Empty<float>();

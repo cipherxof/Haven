@@ -17,7 +17,7 @@ public static class StageLightBaker
 {
     private static readonly LitColor DefaultAmbient = new(128, 128, 128, 0);
 
-    public sealed record Input(StageMesh Mesh, Matrix4 Transform, Vector3 ModelAmbient);
+    public sealed record Input(StageMesh Mesh, Matrix4 Transform, StageModelLight Light);
 
     /// <returns>The value of <see cref="StageMesh.Light"/>, or null if the game does not light the mesh.</returns>
     public static byte[]? Bake(LitFile file, Input input, CancellationToken cancellationToken = default)
@@ -48,15 +48,16 @@ public static class StageLightBaker
                 -0.7071f * tangent - 0.4082f * bitangent + 0.5774f * normal,
                 0.8165f * bitangent + 0.5774f * normal);
 
-            var sum = lights.Shine(position, directions);
-            var ambient = lights.GetAmbient(position);
-            var target = result.AsSpan(index * StageMesh.LightBytesPerVertex, StageMesh.LightBytesPerVertex);
             var color = mesh.Colors.Length >= (index + 1) * 4
                 ? mesh.Colors.AsSpan(index * 4, 4)
                 : [255, 255, 255, 255];
-            target[0] = ToByte(color[0] * ambient.R / 255f * input.ModelAmbient.X);
-            target[1] = ToByte(color[1] * ambient.G / 255f * input.ModelAmbient.Y);
-            target[2] = ToByte(color[2] * ambient.B / 255f * input.ModelAmbient.Z);
+            var painted = new Vector3(color[0], color[1], color[2]) * input.Light.ColorToLight;
+            var sum = lights.Shine(position, directions, painted);
+            var ambient = lights.GetAmbient(position);
+            var target = result.AsSpan(index * StageMesh.LightBytesPerVertex, StageMesh.LightBytesPerVertex);
+            target[0] = ToByte(color[0] * ambient.R / 255f * input.Light.Ambient.X);
+            target[1] = ToByte(color[1] * ambient.G / 255f * input.Light.Ambient.Y);
+            target[2] = ToByte(color[2] * ambient.B / 255f * input.Light.Ambient.Z);
             target[3] = color[3];
             Pack(sum.First, target[4..]);
             Pack(sum.Second, target[8..]);
@@ -185,6 +186,7 @@ public static class StageLightBaker
                     var box = GetBox(area.BoundsMin, area.BoundsMax);
                     if (Overlaps(bounds, box.Min, box.Max))
                     {
+                        // Metal Gear Arcade swaps red and blue here. The PS3 does not.
                         _ambients.Add((box, area.Ambient));
                     }
                     break;
@@ -199,19 +201,20 @@ public static class StageLightBaker
             }
         }
 
-        public LightSum Shine(Vector3 position, in Directions directions)
+        /// <param name="first">The light that the first direction has before any lamp shines. Dark lamps dim it too.</param>
+        public LightSum Shine(Vector3 position, in Directions directions, Vector3 first)
         {
-            var sum = new LightSum();
+            var sum = new LightSum { First = first };
             foreach (var lamp in _points)
             {
-                if (lamp.Reaches(position))
+                if (Contains(lamp.Box, position))
                 {
                     AddFrom(lamp, lamp.Position, 1f, ref sum, directions);
                 }
             }
             foreach (var lamp in _lines)
             {
-                if (lamp.Reaches(position))
+                if (lamp.ReachesInHeightAndDepth(position))
                 {
                     var along = Math.Clamp(Vector3.Dot(position - lamp.Position, lamp.Direction), 0f, MathF.Max(0f, lamp.Length));
                     AddFrom(lamp, lamp.Position + lamp.Direction * along, 1f, ref sum, directions);
@@ -219,7 +222,7 @@ public static class StageLightBaker
             }
             foreach (var lamp in _spots)
             {
-                if (!lamp.Reaches(position))
+                if (!lamp.ReachesInHeightAndDepth(position))
                 {
                     continue;
                 }
@@ -233,7 +236,7 @@ public static class StageLightBaker
             foreach (var lamp in _darkPoints)
             {
                 var distance = (position - lamp.Position).Length;
-                if (distance < lamp.Range && lamp.Reaches(position))
+                if (distance < lamp.Range && lamp.ReachesInHeightAndDepth(position))
                 {
                     sum.Darken(distance / lamp.Range);
                 }
@@ -288,7 +291,10 @@ public static class StageLightBaker
             public float InnerCosine { get; init; }
             public float OuterCosine { get; init; }
 
-            public bool Reaches(Vector3 position) => Contains(Box, position);
+            /// <summary>The game leaves x out here, except for point lights and areas.</summary>
+            public bool ReachesInHeightAndDepth(Vector3 position) =>
+                position.Y >= Box.Min.Y && position.Y <= Box.Max.Y &&
+                position.Z >= Box.Min.Z && position.Z <= Box.Max.Z;
         }
     }
 }
