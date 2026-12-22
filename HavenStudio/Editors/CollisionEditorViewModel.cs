@@ -283,6 +283,16 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     public event Action? HighlightChanged;
 
     public CollisionHover? Hover { get; private set; }
+
+    /// <summary>The lines around the selected primitive.</summary>
+    public IReadOnlyList<(Vector3 Start, Vector3 End)> SelectedPrimOutline =>
+        _selectedPrim == null ? [] : _sceneController.FindOutline(_selectedPrim);
+
+    /// <summary>The lines around the selected polygon.</summary>
+    public IReadOnlyList<(Vector3 Start, Vector3 End)> SelectedFaceOutline =>
+        _selectedPrim == null || _selectedGeoPrim == null
+            ? []
+            : _sceneController.FindOutline(_selectedPrim, _selectedGeoPrim);
     /// <summary>Raised when a marker was moved, turned, shown or hidden.</summary>
     public event Action<GeoEffect>? EffectChanged;
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -958,6 +968,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ShowGeoPrimEditor));
         OnPropertyChanged(nameof(ShowEffectEditor));
         SelectionChanged?.Invoke();
+        HighlightChanged?.Invoke();
     }
 
     private void ClearSelectionFields()
@@ -1065,6 +1076,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     {
         ClearHover();
         _sceneController.SetBlockVisible(block);
+        HighlightChanged?.Invoke();
         if (ReferenceEquals(_selectedBlock, block) &&
             (!block.IsVisible || _selectedPrim is { IsVisible: false } || _selectedGeoPrim is { IsVisible: false }))
         {

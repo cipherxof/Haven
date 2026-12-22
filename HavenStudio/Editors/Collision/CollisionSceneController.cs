@@ -31,8 +31,8 @@ public sealed class CollisionSceneController
     private const float EffectFocusRadius = 1500.0f;
 
     private static readonly Vector3 DefaultBlockColor = new(0.65f, 0.65f, 0.65f);
-    private static readonly Vector3 SelectedBlockColor = new(0.05f, 0.85f, 0.20f);
-    private static readonly Vector3 PrimHighlightColor = new(0.05f, 0.95f, 0.20f);
+    // No kind of collision is white, so lightening a surface cannot be mistaken for another kind.
+    private static readonly Vector3 SelectedBlockColor = new(0.92f, 0.94f, 1.00f);
 
     private readonly SceneHost _sceneHost;
     private readonly Dictionary<Model3D, CollisionBlockViewModel> _blockModelLookup = new();
@@ -652,11 +652,9 @@ public sealed class CollisionSceneController
             return;
         }
 
-        if (_selectedGeoPrim != null && _geoPrimTriangleLookup.TryGetValue(_selectedGeoPrim, out var geoTriangles))
-        {
-            triangles = geoTriangles;
-        }
-
+        var face = _selectedGeoPrim != null
+            ? _geoPrimTriangleLookup.GetValueOrDefault(_selectedGeoPrim)?.ToHashSet()
+            : null;
         var model = _selectedBlockModel;
         if (model.Positions.Length == 0 || model.Indices.Length == 0)
         {
@@ -665,6 +663,7 @@ public sealed class CollisionSceneController
 
         UpdateBlockColor(model);
         var colors = model.Colors.ToArray();
+        var lightened = new HashSet<int>();
         foreach (var triangle in triangles)
         {
             var start = triangle * 3;
@@ -673,9 +672,16 @@ public sealed class CollisionSceneController
                 continue;
             }
 
-            ApplyVertexHighlight(colors, (int)model.Indices[start], PrimHighlightColor);
-            ApplyVertexHighlight(colors, (int)model.Indices[start + 1], PrimHighlightColor);
-            ApplyVertexHighlight(colors, (int)model.Indices[start + 2], PrimHighlightColor);
+            // The flags belong to the primitive, so all of it is marked, and the clicked polygon more.
+            var amount = face == null ? 0.6f : face.Contains(triangle) ? 0.75f : 0.35f;
+            for (var corner = start; corner < start + 3; corner++)
+            {
+                var vertex = (int)model.Indices[corner];
+                if (lightened.Add(vertex))
+                {
+                    Lighten(colors, vertex, amount);
+                }
+            }
         }
 
         model.Colors = colors;
@@ -733,7 +739,8 @@ public sealed class CollisionSceneController
         }
     }
 
-    private static void ApplyVertexHighlight(float[] colors, int vertexIndex, Vector3 color)
+    /// <summary>Mixes a vertex colour with white.</summary>
+    private static void Lighten(float[] colors, int vertexIndex, float amount)
     {
         var destination = vertexIndex * 4;
         if (destination + 3 >= colors.Length)
@@ -741,10 +748,10 @@ public sealed class CollisionSceneController
             return;
         }
 
-        colors[destination] = color.X;
-        colors[destination + 1] = color.Y;
-        colors[destination + 2] = color.Z;
-        colors[destination + 3] = 1.0f;
+        for (var channel = destination; channel < destination + 3; channel++)
+        {
+            colors[channel] += (1.0f - colors[channel]) * amount;
+        }
     }
 
     private Model3D CreateEffectMarker(CollisionEffectViewModel effect) => new EffectMarker(_sceneHost.Scene.Camera)

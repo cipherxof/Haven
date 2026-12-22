@@ -13,7 +13,10 @@ using OpenTK.Mathematics;
 
 namespace HavenStudio.Views;
 
-/// <summary>Outlines the collision face under the pointer and says what it is.</summary>
+/// <summary>
+/// Outlines the selected collision and the face under the pointer, and says what that face is. The lines are drawn over
+/// everything, so that a selection can be found behind walls.
+/// </summary>
 public sealed class CollisionOverlay : Control
 {
     private const double LabelOffset = 18;
@@ -21,6 +24,8 @@ public sealed class CollisionOverlay : Control
     private const double LineHeight = 17;
 
     private static readonly IPen Shadow = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(190, 0, 0, 0)), 4.5);
+    private static readonly IPen PrimPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(170, 255, 255, 255)), 1.5);
+    private static readonly IPen FacePen = new ImmutablePen(Brushes.White.ToImmutable(), 2.5);
     private static readonly IPen HoverPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(255, 214, 10)), 2.5);
     private static readonly IBrush LabelBackground = new ImmutableSolidColorBrush(Color.FromArgb(235, 22, 24, 28));
     private static readonly IBrush LabelText = new ImmutableSolidColorBrush(Color.FromRgb(236, 238, 242));
@@ -85,6 +90,9 @@ public sealed class CollisionOverlay : Control
         }
 
         using var clip = context.PushClip(new Rect(Bounds.Size));
+        var prim = editor.SelectedPrimOutline;
+        Draw(context, PrimPen, prim);
+        Draw(context, FacePen, editor.SelectedFaceOutline);
         if (editor.Hover is { } hover)
         {
             Draw(context, HoverPen, hover.Outline);
