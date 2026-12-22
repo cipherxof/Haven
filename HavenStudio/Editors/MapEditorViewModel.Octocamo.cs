@@ -367,7 +367,8 @@ public sealed partial class MapEditorViewModel
             {
                 var key = OctocamoStage.GetStorageKey(face);
                 var faces = SelectedFaces().ToList();
-                if (faces.RemoveAll(other => OctocamoStage.GetStorageKey(other) == key) == 0)
+                // Equals, because == compares the objects in the keys by reference.
+                if (faces.RemoveAll(other => OctocamoStage.GetStorageKey(other).Equals(key)) == 0)
                 {
                     faces.Add(face);
                 }

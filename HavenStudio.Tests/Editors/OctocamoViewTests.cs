@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia3DControl;
+using Avalonia3DControl.Core.Cameras;
 using Avalonia3DControl.Core.Models;
 using HavenStudio.Editors;
 using HavenStudio.Extensions;
@@ -139,6 +141,23 @@ public sealed class OctocamoViewTests
     });
 
     [Fact]
+    public void Shift_and_a_click_adds_a_face_and_takes_it_out_again() => Run(async (map, collision, files) =>
+    {
+        await MapFixture.Pump(map.SetCamoViewAsync(true));
+        var control = ViewOfFaces(collision);
+        void ShiftClick()
+        {
+            map.PointerPressed(new(600, 400), control, isShiftHeld: true);
+            map.PointerReleased(new(600, 400), control, isShiftHeld: false);
+        }
+
+        ShiftClick();
+        Assert.IsType<PrimEntity>(map.SelectedEntity);
+        ShiftClick();
+        Assert.Null(map.SelectedEntity);
+    });
+
+    [Fact]
     public void Box_selection_finds_triangles_behind_each_other_and_around_the_box()
     {
         Model3D Triangle(float depth, float size) => new()
@@ -186,6 +205,24 @@ public sealed class OctocamoViewTests
             }
         }
         return GeomFixtures.Save(geometry, Endianness.Big);
+    }
+
+    /// <summary>A viewport of 1200 by 800 with the first block of faces in its middle.</summary>
+    private static OpenGL3DControl ViewOfFaces(CollisionEditorViewModel collision)
+    {
+        var bounds = collision.FindBlockModel(Faces(collision)[0].ParentPrim.ParentBlock!)!.GetBoundingBox();
+        var center = (bounds.Min + bounds.Max) / 2;
+        var control = new OpenGL3DControl();
+        control.Measure(new Size(1200, 800));
+        control.Arrange(new Rect(0, 0, 1200, 800));
+        control.Scene.Camera.Target = center;
+        control.Scene.Camera.Position = center + new Vector3((bounds.Max - bounds.Min).Length * 3 + 10);
+        // A viewport that is never drawn keeps a camera that sees next to nothing.
+        control.Scene.Camera.Mode = ProjectionMode.Perspective;
+        control.Scene.Camera.AspectRatio = 1.5f;
+        control.Scene.Camera.NearPlane = 1;
+        control.Scene.Camera.FarPlane = 10000000;
+        return control;
     }
 
     private static void Run(
