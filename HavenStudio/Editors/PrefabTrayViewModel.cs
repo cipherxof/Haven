@@ -20,9 +20,44 @@ public enum PrefabScope
     New
 }
 
+public enum PrefabOrder
+{
+    Name,
+    /// <summary>Models with a collision mesh, then the others.</summary>
+    Collision
+}
+
+/// <summary>A category of models with the number of those that match the filter.</summary>
+/// <param name="name">Null stands for the models of all categories.</param>
+public sealed class PrefabCategory(string? name) : INotifyPropertyChanged
+{
+    private int _count;
+
+    public string? Name { get; } = name;
+    public string Title => Name ?? "All models";
+    public bool IsEmpty => _count == 0;
+
+    public int Count
+    {
+        get => _count;
+        set
+        {
+            if (_count != value)
+            {
+                _count = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Count)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEmpty)));
+            }
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
 /// <summary>A model in the tray.</summary>
 /// <param name="Source">The stage it is shown and copied from.</param>
-public sealed record PrefabCard(GamePrefab Prefab, GamePrefabSource Source, bool IsInStage, ModelThumbnails Thumbnails)
+public sealed record PrefabCard(
+    GamePrefab Prefab, GamePrefabSource Source, bool IsInStage, string Category, ModelThumbnails Thumbnails)
 {
     private const int ListedStages = 12;
 
@@ -39,7 +74,7 @@ public sealed record PrefabCard(GamePrefab Prefab, GamePrefabSource Source, bool
         _ => $"{Source.Stage.Name} +{Prefab.Sources.Count - 1}"
     };
     public string ToolTip =>
-        $"{Prefab.Title} (0x{Prefab.Hash:X6}), {FileSize.Format(Source.Length)}\n" +
+        $"{Prefab.Title} (0x{Prefab.Hash:X6}), {FileSize.Format(Source.Length)}\n{Category}\n" +
         $"In {string.Join(", ", Prefab.Sources.Select(source => source.Stage.Name).Distinct().Take(ListedStages))}" +
         (Prefab.Sources.Count > ListedStages ? "…" : string.Empty) +
         (Prefab.Mesh is { } mesh ? $"\nCollision mesh 0x{mesh.Hash:X6}" : string.Empty);
@@ -52,27 +87,37 @@ public sealed record PlacementTarget(string? Procedure, string Title);
 public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly GameLibrary _library;
+    private readonly ModelCatalog _catalog;
     private IReadOnlyDictionary<uint, GamePrefabSource> _stageModels = new Dictionary<uint, GamePrefabSource>();
     private IReadOnlyList<GamePrefab> _gamePrefabs = [];
-    private IReadOnlyList<GamePrefab> _prefabs = [];
+    private IReadOnlyList<(GamePrefab Prefab, string Category)> _prefabs = [];
     private string? _automaticProcedure;
     private string _filter = string.Empty;
     private string _status = string.Empty;
     private bool _withCollision = true;
     private PrefabScope _scope;
+    private PrefabCategory _category;
+    private PrefabOrder _order;
     private PrefabCard? _selected;
     private PlacementTarget _target = new(null, "Auto");
 
-    public PrefabTrayViewModel(GameLibrary library, ModelThumbnails thumbnails)
+    /// <param name="catalog">The categories. Without it, the built-in ones.</param>
+    public PrefabTrayViewModel(GameLibrary library, ModelThumbnails thumbnails, ModelCatalog? catalog = null)
     {
         _library = library;
+        _catalog = catalog ?? ModelCatalog.BuiltIn;
         Thumbnails = thumbnails;
+        Categories = [new(null), .. _catalog.Categories.Select(name => new PrefabCategory(name))];
+        _category = Categories[0];
         Targets = [_target];
         _library.PropertyChanged += OnLibraryChanged;
     }
 
     public ModelThumbnails Thumbnails { get; }
     public IReadOnlyList<PrefabCard> Cards { get; private set; } = [];
+
+    /// <summary>The first entry stands for all models.</summary>
+    public IReadOnlyList<PrefabCategory> Categories { get; }
 
     /// <summary>The scripts of the stage. The first entry leaves the choice to the editor.</summary>
     public IReadOnlyList<PlacementTarget> Targets { get; private set; }
@@ -106,6 +151,35 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public PrefabCategory Category
+    {
+        get => _category;
+        set
+        {
+            // A list without its items has no selection for a moment.
+            if (value != null && _category != value)
+            {
+                _category = value;
+                OnPropertyChanged();
+                Refresh();
+            }
+        }
+    }
+
+    public PrefabOrder Order
+    {
+        get => _order;
+        set
+        {
+            if (_order != value)
+            {
+                _order = value;
+                OnPropertyChanged();
+                Refresh();
+            }
+        }
+    }
+
     public PrefabCard? Selected
     {
         get => _selected;
@@ -125,7 +199,6 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
         get => _target;
         set
         {
-            // A list without its items has no selection for a moment.
             if (value != null && _target != value)
             {
                 _target = value;
@@ -174,7 +247,7 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
     public string Message => Cards.Count > 0
         ? string.Empty
         : _library.IsLoading ? _library.StatusText
-        : _prefabs.Count > 0 ? "No model matches."
+        : _prefabs.Count > 0 ? _category.Name is { } category ? $"No model in \"{category}\" matches." : "No model matches."
         : NeedsGame ? "Choose the folder of your game to add models from any of its stages."
         : _library.StatusText;
     public bool HasMessage => Message.Length > 0;
@@ -240,6 +313,7 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
                 .Where(model => !known.Contains(model.Key))
                 .Select(model => new GamePrefab(GetTitle(model.Key, model.Value.Path), model.Key, [model.Value])))
             .OrderBy(prefab => prefab.Title, StringComparer.OrdinalIgnoreCase)
+            .Select(prefab => (prefab, _catalog.GetCategory(prefab.Hash, prefab.Title)))
             .ToArray();
         Refresh(keepSelected: true);
     }
@@ -255,14 +329,24 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
     {
         var words = _filter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var selected = _selected?.Prefab.Hash;
-        Cards = _prefabs
-            .Where(prefab => _scope == PrefabScope.All ||
-                             (prefab.IsShared || _stageModels.ContainsKey(prefab.Hash)) == (_scope == PrefabScope.Stage) ||
-                             keepSelected && prefab.Hash == selected)
-            .Select(prefab => Match(prefab, words))
+        var cards = _prefabs
+            .Where(item => _scope == PrefabScope.All ||
+                           (item.Prefab.IsShared || _stageModels.ContainsKey(item.Prefab.Hash)) == (_scope == PrefabScope.Stage) ||
+                           keepSelected && item.Prefab.Hash == selected)
+            .Select(item => Match(item.Prefab, item.Category, words))
             .OfType<PrefabCard>()
+            .ToArray();
+        // The numbers tell in which category the filter finds something.
+        var counts = cards.CountBy(card => card.Category).ToDictionary();
+        foreach (var category in Categories)
+        {
+            category.Count = category.Name == null ? cards.Length : counts.GetValueOrDefault(category.Name);
+        }
+        Cards = cards
+            .Where(card => _category.Name == null || card.Category == _category.Name)
+            .OrderByDescending(card => _order == PrefabOrder.Collision && card.HasCollision)
             // The models made for the stage would get lost between those that every stage has.
-            .OrderByDescending(card => _scope == PrefabScope.Stage && !card.Prefab.IsShared)
+            .ThenByDescending(card => _scope == PrefabScope.Stage && !card.Prefab.IsShared)
             .ToArray();
         OnPropertyChanged(nameof(Cards));
         Selected = Cards.FirstOrDefault(card => card.Prefab.Hash == selected);
@@ -277,7 +361,7 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>A word can name the model or its stage. The stage that was named is the one to copy from.</summary>
-    private PrefabCard? Match(GamePrefab prefab, string[] words)
+    private PrefabCard? Match(GamePrefab prefab, string category, string[] words)
     {
         var sources = prefab.Sources;
         foreach (var word in words)
@@ -292,7 +376,7 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
                 return null;
             }
         }
-        return new PrefabCard(prefab, sources[0], _stageModels.ContainsKey(prefab.Hash), Thumbnails);
+        return new PrefabCard(prefab, sources[0], _stageModels.ContainsKey(prefab.Hash), category, Thumbnails);
 
         static bool Contains(string text, string word) => text.Contains(word, StringComparison.OrdinalIgnoreCase);
     }

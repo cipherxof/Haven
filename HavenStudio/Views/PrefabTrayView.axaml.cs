@@ -21,6 +21,7 @@ public partial class PrefabTrayView : UserControl
 {
     private const double DragDistance = 6;
     private const double WheelDistance = 158;
+    private const double HintWidth = 124;
     private static readonly Size GhostSize = new(132, 99);
 
     /// <summary>With margin. The picture is 148 by 111.</summary>
@@ -60,7 +61,8 @@ public partial class PrefabTrayView : UserControl
     /// <summary>Another filter gives another list, which is read from its start.</summary>
     private void OnTrayChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PrefabTrayViewModel.Filter) or nameof(PrefabTrayViewModel.Scope))
+        if (e.PropertyName is nameof(PrefabTrayViewModel.Filter) or nameof(PrefabTrayViewModel.Scope) or
+            nameof(PrefabTrayViewModel.Category) or nameof(PrefabTrayViewModel.Order))
         {
             Dispatcher.UIThread.Post(
                 () => List.ScrollIntoView(Math.Max(0, List.SelectedIndex)), DispatcherPriority.Loaded);
@@ -133,6 +135,10 @@ public partial class PrefabTrayView : UserControl
             await window.ShowPlacedInScriptAsync();
         }
     }
+
+    /// <summary>A few letters of the hint help nobody.</summary>
+    private void OnHintSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        Hint.Opacity = e.NewSize.Width < HintWidth ? 0 : 1;
 
     private void OnClose(object? sender, RoutedEventArgs e) => OwnerWindow?.TogglePrefabs();
 

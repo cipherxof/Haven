@@ -44,5 +44,7 @@
         <AvaloniaResource Include="Assets\savemgo.jpg" />
         <!-- Language data of the GCL extension for VS Code, release 0.1.9 (MIT, see Assets\Gcl\LICENSE.txt). -->
         <EmbeddedResource Include="Assets\Gcl\*" />
+        <!-- The models of the game by category. -->
+        <EmbeddedResource Include="Assets\Models\*" />
     </ItemGroup>
 </Project>

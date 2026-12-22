@@ -159,6 +159,40 @@ public sealed class GameLibraryTests
     }
 
     [Fact]
+    public async Task Prefabs_can_be_filtered_by_category_and_sorted_by_collision()
+    {
+        using var temp = new TempDirectory();
+        var (tree, bush) = (CollisionMeshName.GetCandidates("tree").First(), CollisionMeshName.GetCandidates("bush").First());
+        WriteStage(temp, "game/n001a",
+            ("cache.dar", Dar(("tree.mdn", [1]), ("apple.mdn", [1]), ("bush.mdn", [1]), ("car.mdn", [1]), ("thing.mdn", [1]))),
+            ("n001a.geom", GeomFixtures.Build(Endianness.Big, tree, bush)));
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        var catalog = ModelCatalog.Parse(["[Vehicles]", "car", "[Plants]", "tree", "bush", "apple"]);
+        using var tray = new PrefabTrayViewModel(library, new ModelThumbnails(temp.GetPath("thumbnails")), catalog);
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+
+        Assert.Equal(
+            [("All models", 5), ("Vehicles", 1), ("Plants", 3), ("Other", 1)],
+            tray.Categories.Select(category => (category.Title, category.Count)));
+        Assert.Equal(["apple", "bush", "car", "thing", "tree"], Titles());
+        tray.Order = PrefabOrder.Collision;
+        Assert.Equal(["bush", "tree", "apple", "car", "thing"], Titles());
+        tray.Category = tray.Categories[2];
+        Assert.Equal(["bush", "tree", "apple"], Titles());
+        Assert.Contains("\nPlants\n", tray.Cards[0].ToolTip);
+
+        // The numbers of the other categories tell where the filter finds something.
+        tray.Filter = "car";
+        Assert.Equal("No model in \"Plants\" matches.", tray.Message);
+        Assert.Equal([1, 1, 0, 0], tray.Categories.Select(category => category.Count));
+        Assert.True(tray.Categories[2].IsEmpty);
+        tray.Category = tray.Categories[0];
+        Assert.Equal(["car"], Titles());
+
+        IEnumerable<string> Titles() => tray.Cards.Select(card => card.Title);
+    }
+
+    [Fact]
     public async Task Models_of_the_shared_stage_are_available_everywhere()
     {
         using var temp = new TempDirectory();
