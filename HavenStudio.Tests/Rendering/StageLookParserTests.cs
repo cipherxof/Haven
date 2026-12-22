@@ -64,6 +64,22 @@ public sealed class StageLookParserTests
         Assert.Equal(Vector3.UnitZ, look.Sun.Direction);
     }
 
+    [Fact]
+    public void Fog_can_also_be_set_by_the_command_that_most_stages_use()
+    {
+        var look = StageLookParser.Parse(
+            ScriptText.Commands("""
+                command [dde914] \
+                    -near 10000 \
+                    -far 90000 \
+                    -rgb 109 125 137 \
+                    -limit 0 875
+                """),
+            null);
+
+        Assert.Equal(new StageFog(10000, 90000, new Vector3(0.109f, 0.125f, 0.137f), 0, 0.875f), look.Fog);
+    }
+
     [Theory]
     [InlineData(40, null)]
     [InlineData(300, 3f)]

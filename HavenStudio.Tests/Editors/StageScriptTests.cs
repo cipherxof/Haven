@@ -205,6 +205,28 @@ public sealed class StageScriptTests
     }
 
     [Fact]
+    public void Fog_belongs_to_a_look()
+    {
+        var looks = ScriptText.Read("""
+            main {
+                if ({
+                    command [5e8ea5]
+                } & 32) {
+                    command [dde914] \
+                        -near 0 \
+                        -far 65000
+                } else {
+                    command [dde914] \
+                        -near 0 \
+                        -far 200000
+                }
+            }
+            """).Looks;
+
+        Assert.Equal([200000f, 65000f], looks.Select(look => StageLookParser.Parse(look.Commands, null).Fog!.Far));
+    }
+
+    [Fact]
     public void Folder_of_markers_has_an_object_on_each_marker_that_can_be_moved()
     {
         using var stream = new MemoryStream(GeomFixtures.BuildWithMarkers(

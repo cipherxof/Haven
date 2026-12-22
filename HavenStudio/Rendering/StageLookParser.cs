@@ -15,7 +15,8 @@ namespace HavenStudio.Rendering;
 public static class StageLookParser
 {
     internal const uint SunCommand = 0x71E7D6;
-    private const uint FogCommand = 0x66B099;
+    private const uint FogCommand = 0xDDE914; // NewFogSet
+    private const uint FogObjectCommand = 0x66B099;
     private const uint ShadowCommand = 0x2BA865;
     private const uint ExposureCommand = 0x29B0B2;
     private const uint BloomCommand = 0x736D11;
@@ -24,8 +25,8 @@ public static class StageLookParser
 
     private static readonly HashSet<uint> LookCommands =
     [
-        SunCommand, FogCommand, ShadowCommand, ExposureCommand, BloomCommand, GlareCommand, ColorFilterCommand,
-        StageScript.SkyCommand
+        SunCommand, FogCommand, FogObjectCommand, ShadowCommand, ExposureCommand, BloomCommand, GlareCommand,
+        ColorFilterCommand, StageScript.SkyCommand
     ];
 
     private const uint Threshold = 0xDD2735;
@@ -43,7 +44,7 @@ public static class StageLookParser
         {
             Sun = ReadSun(sun, lights, Find(ShadowCommand)?.ReadNumber(0xC26C0A, 50000) ?? 50000),
             Hemisphere = ReadHemisphere(sun),
-            Fog = Find(FogCommand) is { } fog ? ReadFog(fog) : null,
+            Fog = (Find(FogCommand) ?? Find(FogObjectCommand)) is { } fog ? ReadFog(fog) : null,
             Exposure = Find(ExposureCommand) is { } exposure ? ReadExposure(exposure) : new StageExposure(),
             Bloom = Find(BloomCommand) is { } bloom ? ReadBloom(bloom) : new StageBloom(),
             Glare = Find(GlareCommand) is { } glare ? ReadGlare(glare) : new StageGlare(),
