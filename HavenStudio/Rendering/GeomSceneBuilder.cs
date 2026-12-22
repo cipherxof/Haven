@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia3DControl.Core.Models;
 using HavenStudio.Formats.Geo;
 using OpenTK.Mathematics;
@@ -80,7 +82,8 @@ public static class GeomSceneBuilder
                 WriteDepth = true,
                 ForceOpaqueAlpha = true,
                 DepthBias = -1.0f,
-                MaterialIndex = -1
+                MaterialIndex = -1,
+                ShowEdges = true
             };
 
             models.Add(model);
@@ -91,7 +94,128 @@ public static class GeomSceneBuilder
             blockIndex++;
         }
 
+        // A stage has more than a hundred thousand polygons, and the window waits for this.
+        var polygons = (Models: models, Primitives: trianglePrimIndex, Polygons: trianglePolyIndex);
+        Parallel.ForEach(polygons.Models, model => model.EdgeDistances = BuildEdgeDistances(
+            model.Positions, model.Indices, polygons.Primitives[model], polygons.Polygons[model]));
+
         return models;
+    }
+
+    /// <summary>
+    /// The edges around some triangles, as pairs of vertex indices. An edge that two of them share lies inside and is
+    /// left out, such as the diagonal of a quad.
+    /// </summary>
+    public static IReadOnlyList<(uint Start, uint End)> FindOutline(
+        float[] positions, uint[] indices, IEnumerable<int> triangles)
+    {
+        var edges = new List<(uint Start, uint End)>();
+        foreach (var triangle in triangles)
+        {
+            AddEdges(positions, indices, triangle, edges);
+        }
+
+        // Vertices are not shared between polygons, so edges are told apart by where they are.
+        return edges
+            .GroupBy(edge => KeyOfEdge(positions, edge))
+            .Where(group => group.Count() == 1)
+            .Select(group => group.First())
+            .ToList();
+    }
+
+    private static void AddEdges(float[] positions, uint[] indices, int triangle, List<(uint Start, uint End)> edges)
+    {
+        var first = triangle * 3;
+        var (a, b, c) = (indices[first], indices[first + 1], indices[first + 2]);
+        var origin = ReadPosition(positions, (int)a);
+        var normal = Vector3.Cross(ReadPosition(positions, (int)b) - origin, ReadPosition(positions, (int)c) - origin);
+        // A triangle that is stored as a quad leaves a second triangle without an area.
+        if (normal.LengthSquared > 1e-6f)
+        {
+            edges.Add((a, b));
+            edges.Add((b, c));
+            edges.Add((c, a));
+        }
+    }
+
+    /// <summary>The ends of an edge, the same whichever way round it goes.</summary>
+    private static (Vector3, Vector3) KeyOfEdge(float[] positions, (uint Start, uint End) edge)
+    {
+        var from = ReadPosition(positions, (int)edge.Start);
+        var to = ReadPosition(positions, (int)edge.End);
+        return (from.X, from.Y, from.Z).CompareTo((to.X, to.Y, to.Z)) < 0 ? (from, to) : (to, from);
+    }
+
+    /// <summary>
+    /// How far each vertex is from the four edges of its polygon, from which the shader draws the outlines. The
+    /// triangles of a polygon have to follow each other.
+    /// </summary>
+    public static float[] BuildEdgeDistances(
+        float[] positions,
+        uint[] indices,
+        IReadOnlyList<int> trianglePrimitiveIndices,
+        IReadOnlyList<int> trianglePolygonIndices)
+    {
+        const float farFromAnyEdge = 1e9f;
+        var distances = new float[positions.Length / 3 * 4];
+        Array.Fill(distances, farFromAnyEdge);
+        var triangleCount = indices.Length / 3;
+        // Used again for every polygon, because a stage has more than a hundred thousand of them.
+        var edges = new List<(uint Start, uint End)>(6);
+        var outline = new List<(uint Start, uint End)>(4);
+        for (int start = 0, end; start < triangleCount; start = end)
+        {
+            end = start + 1;
+            while (end < triangleCount &&
+                trianglePrimitiveIndices[end] == trianglePrimitiveIndices[start] &&
+                trianglePolygonIndices[end] == trianglePolygonIndices[start])
+            {
+                end++;
+            }
+            edges.Clear();
+            for (var triangle = start; triangle < end; triangle++)
+            {
+                AddEdges(positions, indices, triangle, edges);
+            }
+            outline.Clear();
+            for (var edge = 0; edge < edges.Count; edge++)
+            {
+                if (!IsShared(edges, edge))
+                {
+                    outline.Add(edges[edge]);
+                }
+            }
+            for (var corner = start * 3; corner < end * 3; corner++)
+            {
+                var vertex = (int)indices[corner];
+                var position = ReadPosition(positions, vertex);
+                for (var edge = 0; edge < Math.Min(outline.Count, 4); edge++)
+                {
+                    var from = ReadPosition(positions, (int)outline[edge].Start);
+                    var along = ReadPosition(positions, (int)outline[edge].End) - from;
+                    // Exactly zero at both ends, so that the whole edge is drawn.
+                    distances[vertex * 4 + edge] =
+                        vertex == outline[edge].Start || vertex == outline[edge].End
+                            ? 0
+                            : Vector3.Cross(position - from, along).Length / along.Length;
+                }
+            }
+        }
+        return distances;
+    }
+
+    /// <summary>Whether two triangles of one polygon meet in an edge, which they do with the same vertices.</summary>
+    private static bool IsShared(List<(uint Start, uint End)> edges, int index)
+    {
+        var (start, end) = edges[index];
+        for (var other = 0; other < edges.Count; other++)
+        {
+            if (other != index && (edges[other] == (start, end) || edges[other] == (end, start)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Model3D? BuildGridModel(GeomFile geomFile)

@@ -27,6 +27,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
             public int EBO { get; set; }
             public int LineEBO { get; set; }
             public int LineIndexCount { get; set; }
+            public int EdgeVBO { get; set; }
         }
         #endregion
 
@@ -119,6 +120,10 @@ namespace Avalonia3DControl.Rendering.OpenGL
             // A layer that multiplies what is behind it would darken a muted surface a second time.
             SetFloat(shaderProgram, "uMute", model is { BlendEnabled: true, BlendMode: ModelBlendMode.Multiply } ? 0 : model.Mute);
 
+            // In the other modes the edges themselves are drawn, which the outlines would only darken.
+            SetBool(shaderProgram, "uEdgeLines",
+                renderMode == RenderMode.Fill && model.ShowEdges && renderData.EdgeVBO != 0);
+
             // 处理纹理
             HandleTexture(model);
 
@@ -183,6 +188,9 @@ namespace Avalonia3DControl.Rendering.OpenGL
             {
                 GL.DepthMask(true); // Re-enable depth writing
             }
+
+            // Other things are drawn with the same shader and have no edge distances.
+            SetBool(shaderProgram, "uEdgeLines", false);
 
             // 解绑VAO
             GL.BindVertexArray(0);
@@ -278,6 +286,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 GL.DeleteBuffer(renderData.VBO);
                 GL.DeleteBuffer(renderData.EBO);
                 if (renderData.LineEBO != 0) GL.DeleteBuffer(renderData.LineEBO);
+                if (renderData.EdgeVBO != 0) GL.DeleteBuffer(renderData.EdgeVBO);
             }
             _modelRenderData.Clear();
         }
@@ -309,6 +318,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 GL.DeleteBuffer(existingData.VBO);
                 GL.DeleteBuffer(existingData.EBO);
                 if (existingData.LineEBO != 0) GL.DeleteBuffer(existingData.LineEBO);
+                if (existingData.EdgeVBO != 0) GL.DeleteBuffer(existingData.EdgeVBO);
             }
 
             var renderData = new ModelRenderData();
@@ -325,6 +335,16 @@ namespace Avalonia3DControl.Rendering.OpenGL
 
             // 设置顶点属性
             SetupVertexAttributes(stride);
+
+            var vertexCount = vertices.Length / stride;
+            if (model.EdgeDistances.Length > 0 && model.EdgeDistances.Length == vertexCount * 4)
+            {
+                renderData.EdgeVBO = GL.GenBuffer();
+                GL.BindBuffer(BufferTarget.ArrayBuffer, renderData.EdgeVBO);
+                GL.BufferData(BufferTarget.ArrayBuffer, model.EdgeDistances.Length * sizeof(float), model.EdgeDistances, BufferUsageHint.StaticDraw);
+                GL.VertexAttribPointer(3, 4, VertexAttribPointerType.Float, false, 4 * sizeof(float), 0);
+                GL.EnableVertexAttribArray(3);
+            }
 
             // 创建EBO（用于三角形）
             if (model.Indices != null && model.Indices.Length > 0)

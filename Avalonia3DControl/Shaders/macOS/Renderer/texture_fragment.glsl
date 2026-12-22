@@ -20,6 +20,20 @@ vec3 mute(vec3 color)
     return mix(color, brightness * vec3(0.50, 0.51, 0.55), uMute);
 }
 
+uniform bool uEdgeLines;
+in vec4 vEdge; // distance to each edge of the face
+
+// Darkens the pixels on the outline of a face.
+float edgeShade()
+{
+    if (!uEdgeLines) {
+        return 1.0;
+    }
+    vec4 pixels = vEdge / max(fwidth(vEdge), vec4(0.00001));
+    float nearest = min(min(pixels.x, pixels.y), min(pixels.z, pixels.w));
+    return mix(0.6, 1.0, smoothstep(0.3, 1.3, nearest));
+}
+
 void main()
 {
     vec4 textureColor;
@@ -44,5 +58,5 @@ void main()
     }
 
     float outAlpha = uForceOpaqueAlpha ? 1.0 : coverage;
-    fragColor = vec4(mute(textureColor.rgb * Color.rgb), outAlpha * materialAlpha);
+    fragColor = vec4(mute(textureColor.rgb * Color.rgb) * edgeShade(), outAlpha * materialAlpha);
 }

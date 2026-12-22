@@ -122,6 +122,11 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                         <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
+                                      IsChecked="{Binding CollisionEditor.ShowEdges}"
+                                      ToolTip.Tip="Outline every face">
+                            <LucideIcon Kind="SquareDashed"/>
+                        </ToggleButton>
+                        <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
                                       IsChecked="{Binding CollisionEditor.WireframeMode}"
                                       IsEnabled="{Binding MapEditor.CollisionVisible}"
                                       ToolTip.Tip="Draw only the collision as wireframe">

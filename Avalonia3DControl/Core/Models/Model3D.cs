@@ -83,6 +83,16 @@ namespace Avalonia3DControl.Core.Models
         public float[] Colors { get; set; } = Array.Empty<float>();
         public float[] UVs { get; set; } = Array.Empty<float>();
         public uint[] Indices { get; set; } = Array.Empty<uint>();
+
+        /// <summary>
+        /// For models whose faces are outlined: how far each vertex is from the four edges of its face. Empty for all
+        /// other models.
+        /// </summary>
+        public float[] EdgeDistances { get; set; } = Array.Empty<float>();
+
+        /// <summary>Draws the outlines of the faces that <see cref="EdgeDistances"/> describe.</summary>
+        public bool ShowEdges { get; set; }
+
         public int VertexCount { get; set; }
         public int IndexCount { get; set; }
         

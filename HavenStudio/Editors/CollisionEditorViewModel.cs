@@ -54,6 +54,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     private string _effectFilterText = string.Empty;
     private bool _showAllEffects;
     private bool _wireframeMode;
+    private bool _showEdges = true;
     private CollisionFlagFilterOption _selectedCollisionFlagFilter;
 
     public CollisionEditorViewModel(SceneHost sceneHost)
@@ -180,6 +181,22 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             _sceneHost.SetLayerRenderMode(
                 SceneLayer.Collision,
                 value ? Avalonia3DControl.Materials.RenderMode.Line : null);
+        }
+    }
+
+    /// <summary>Outlines every polygon, so that neighbours of the same colour can be told apart.</summary>
+    public bool ShowEdges
+    {
+        get => _showEdges;
+        set
+        {
+            if (_showEdges == value)
+            {
+                return;
+            }
+            _showEdges = value;
+            _sceneController.SetShowEdges(value);
+            OnPropertyChanged();
         }
     }
 

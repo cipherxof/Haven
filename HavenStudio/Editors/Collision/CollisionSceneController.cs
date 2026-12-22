@@ -56,6 +56,7 @@ public sealed class CollisionSceneController
     private ulong? _attributeFilter;
     private IReadOnlySet<CollisionCategory> _hiddenCategories = new HashSet<CollisionCategory>();
     private ICollisionPainter? _painter;
+    private bool _showEdges = true;
     private bool _isPaintingHeld;
 
     public CollisionSceneController(SceneHost sceneHost)
@@ -150,6 +151,7 @@ public sealed class CollisionSceneController
         foreach (var model in blockModels)
         {
             model.Color = DefaultBlockColor;
+            model.ShowEdges = _showEdges;
             var blockView = views[modelToBlock[model]];
             _blockModelLookup[model] = blockView;
             _blockModels[blockView] = model;
@@ -348,6 +350,16 @@ public sealed class CollisionSceneController
             ApplyTriangleFilter(model);
         }
         ApplyPrimHighlight();
+    }
+
+    public void SetShowEdges(bool showEdges)
+    {
+        _showEdges = showEdges;
+        foreach (var model in _blockModelLookup.Keys)
+        {
+            model.ShowEdges = showEdges;
+        }
+        _sceneHost.ViewportControl.RequestNextFrameRendering();
     }
 
     public void SetHiddenCategories(IReadOnlySet<CollisionCategory> categories)

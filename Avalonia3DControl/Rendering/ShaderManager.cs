@@ -27,7 +27,8 @@ namespace Avalonia3DControl.Rendering
                 {
                     { 0, "aPosition" },
                     { 1, "aColor" },
-                    { 2, "aTexCoord" }
+                    { 2, "aTexCoord" },
+                    { 3, "aEdge" }
                 };
 
                 // 创建顶点着色器程序
