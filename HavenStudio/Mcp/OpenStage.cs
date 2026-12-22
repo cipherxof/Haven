@@ -46,6 +46,11 @@ public sealed class OpenStage : IDisposable
     public bool AreOriginalsKept =>
         Editors.Library.Originals?.Covers(Files.RootPath) == true;
 
+    /// <summary>The files of the stage that Haven has an original of.</summary>
+    public IReadOnlySet<string> GetFilesWithOriginal() => Files.Folders
+        .SelectMany(folder => Editors.Library.Originals?.GetChangedFiles(folder) ?? [])
+        .ToHashSet(StringComparer.Ordinal);
+
     /// <summary>The files that are open in an editor and have edits there.</summary>
     public IReadOnlyList<WorkspacePath> GetEditedDocuments()
     {

@@ -26,9 +26,7 @@ public sealed class FileTools(MapSession session)
     {
         var stage = session.Stage;
         var edited = stage.Files.UnsavedFiles.Concat(stage.GetEditedDocuments()).ToHashSet();
-        var originals = stage.AreOriginalsKept
-            ? stage.Files.Folders.SelectMany(session.Library.Originals!.GetChangedFiles).ToHashSet(StringComparer.Ordinal)
-            : [];
+        var originals = stage.GetFilesWithOriginal();
         var found = Arguments.Take(stage.Files.Snapshot!.Files
             .Select(file => new FileItem(
                 StagePath.Write(stage, file.Path),
@@ -206,7 +204,8 @@ public sealed class FileTools(MapSession session)
         [Description("Goes back to the original instead of the last save. Only possible for whole files, not for a file in an archive.")] bool original = false)
     {
         var stage = await session.BeginEditAsync();
-        var paths = files.Select(file => StagePath.Read(stage, file)).Distinct().ToArray();
+        var kept = stage.GetFilesWithOriginal();
+        var paths = files.Select(file => StagePath.Read(stage, file)).SelectMany(FindCopies).Distinct().ToArray();
         var contents = await Task.Run(() => paths
             .Select(path => new WorkspaceChange(path, original ? ReadOriginal(path) : stage.Files.ReadSaved(path)))
             .ToArray());
@@ -221,6 +220,22 @@ public sealed class FileTools(MapSession session)
             0,
             [],
             discardEdits: true);
+
+        // A file can be in both folders of a stage, and the edits of the one that is hidden now have to go too.
+        WorkspacePath[] FindCopies(WorkspacePath path)
+        {
+            if (path.IsArchiveEntry)
+            {
+                return [path];
+            }
+            var copies = stage.Files.Folders
+                .Select(folder => WorkspacePath.Physical(Path.Combine(folder, stage.Files.GetRelativePath(path.PhysicalPath))))
+                .Where(copy => original
+                    ? kept.Contains(copy.PhysicalPath)
+                    : stage.Files.UnsavedFiles.Any(edited => edited.PhysicalPath == copy.PhysicalPath))
+                .ToArray();
+            return copies.Length > 0 ? copies : [path];
+        }
 
         byte[] ReadOriginal(WorkspacePath path) =>
             path.IsArchiveEntry
@@ -249,6 +264,7 @@ public sealed class FileTools(MapSession session)
             .Select(change => new ChangedFile(
                 StagePath.Write(stage, change.Path),
                 change.Data == null ? "deleted" : known.TryGetFile(change.Path, out _) ? "changed" : "added"))
+            .DistinctBy(file => file.Path)
             .ToList();
         var added = changes.Where(change => change.Data != null && !known.TryGetFile(change.Path, out _)).Select(change => change.Path);
         var deleted = changes.Where(change => change.Data == null).Select(change => change.Path);

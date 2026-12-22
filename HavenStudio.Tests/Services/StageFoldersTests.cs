@@ -353,6 +353,35 @@ public sealed class StageFoldersTests
         }, game: "mgo2");
     }
 
+    [Fact]
+    public void An_agent_gets_both_copies_of_a_file_back()
+    {
+        using var temp = new TempDirectory();
+        WriteStage(temp, Released,
+            ("stage.geom", GeomFixtures.Build(Endianness.Big, 0x111111)),
+            ("a.txt", "released"u8.ToArray()), ("b.txt", "released"u8.ToArray()));
+        WriteStage(temp, Updated,
+            ("a.txt", "updated"u8.ToArray()), ("b.txt", "updated"u8.ToArray()),
+            ("data.cnf", "a.txt\nb.txt\nstage.geom\n"u8.ToArray()));
+        var before = Snapshot(temp);
+
+        AgentTools.Run(temp.GetPath(Released), async tools =>
+        {
+            await tools.Files.DeleteFiles(["b.txt"]);
+            await tools.Files.DeleteFiles(["b.txt"]);
+            Assert.Equal(["b.txt", "data.cnf"], (await tools.Files.RestoreFiles(["b.txt"])).Files.Select(file => file.Path));
+            await tools.Stage.SaveStage();
+            Assert.Equal("released", File.ReadAllText(temp.GetPath($"{Released}/b.txt")));
+            Assert.Equal("updated", File.ReadAllText(temp.GetPath($"{Updated}/b.txt")));
+
+            await tools.Files.DeleteFiles(["a.txt"]);
+            await tools.Stage.SaveStage();
+            await tools.Files.RestoreFiles(["a.txt", "data.cnf"], original: true);
+            await tools.Stage.SaveStage();
+            Assert.Equal(before, Snapshot(temp));
+        }, root: temp.GetPath("game"), game: "mgo2");
+    }
+
     /// <summary>An encrypted stage. The update replaces the script and the manifest, and adds an archive.</summary>
     private static void WriteStages(TempDirectory temp)
     {
