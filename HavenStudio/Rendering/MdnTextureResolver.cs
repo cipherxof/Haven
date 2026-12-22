@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Avalonia3DControl.Materials;
 using HavenStudio.Formats.Dld;
 using HavenStudio.Formats.Mdn;
 using HavenStudio.Formats.Txn;
@@ -18,6 +19,7 @@ public sealed class MdnTextureResolver
     private readonly Dictionary<WorkspacePath, DldFile> _dldCache = new();
     private readonly Dictionary<WorkspacePath, TxnFile> _txnCache = new();
     private readonly Dictionary<uint, ResolvedTexture?> _textureCache = new();
+    private readonly Dictionary<uint, StageTexture?> _stageTextureCache = new();
     private IWorkspaceCatalog? _cachedWorkspace;
     private WorkspaceSnapshot? _cachedSnapshot;
     private IReadOnlySet<(WorkspacePath Path, long Length, DateTime Changed)> _cachedFiles =
@@ -115,6 +117,32 @@ public sealed class MdnTextureResolver
         return textures.Count > 0;
     }
 
+    /// <summary>Finds a texture with all its sizes, for the look of the game.</summary>
+    public StageTexture? FindStageTexture(IWorkspaceCatalog workspace, uint textureHash)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        if (workspace.Snapshot is not { } snapshot)
+        {
+            return null;
+        }
+        ResetCacheForWorkspace(workspace, snapshot);
+        if (_stageTextureCache.TryGetValue(textureHash, out var known))
+        {
+            return known;
+        }
+
+        var containers = LoadDlds(workspace, snapshot);
+        var found = snapshot.WithExtension(".txn")
+            .Select(file => OpenTxn(workspace, file))
+            .OfType<TxnFile>()
+            .SelectMany(txn => Enumerable.Range(0, txn.ImageInfo.Count)
+                .Where(index => txn.ImageInfo[index].TexId == textureHash)
+                .Select(index => StageTextureBuilder.Build(txn, index, containers)))
+            .FirstOrDefault(texture => texture != null);
+        _stageTextureCache[textureHash] = found;
+        return found;
+    }
+
     /// <summary>Looks at the next use whether the files of the stage were changed.</summary>
     public void CheckFiles() => _cachedSnapshot = null;
 
@@ -138,6 +166,7 @@ public sealed class MdnTextureResolver
             _dldCache.Clear();
             _txnCache.Clear();
             _textureCache.Clear();
+            _stageTextureCache.Clear();
         }
         _cachedWorkspace = workspace;
         _cachedSnapshot = snapshot;
@@ -176,23 +205,8 @@ public sealed class MdnTextureResolver
         texture = default;
         foreach (var txnFile in txnFiles)
         {
-            TxnFile txn;
-            try
+            if (OpenTxn(workspace, txnFile) is not { } txn)
             {
-                if (_txnCache.TryGetValue(txnFile.Path, out var value))
-                {
-                    txn = value;
-                }
-                else
-                {
-                    using var stream = workspace.OpenRead(txnFile.Path);
-                    txn = new TxnFile(stream, workspace.Endianness);
-                    _txnCache[txnFile.Path] = txn;
-                }
-            }
-            catch (Exception ex)
-            {
-                _log.Error(ex, "[MDN] Failed to read TXN '{VirtualPath}'", txnFile.Path);
                 continue;
             }
 
@@ -244,6 +258,24 @@ public sealed class MdnTextureResolver
         }
 
         return false;
+    }
+
+    private TxnFile? OpenTxn(IWorkspaceCatalog workspace, WorkspaceFile file)
+    {
+        if (_txnCache.TryGetValue(file.Path, out var known))
+        {
+            return known;
+        }
+        try
+        {
+            using var stream = workspace.OpenRead(file.Path);
+            return _txnCache[file.Path] = new TxnFile(stream, workspace.Endianness);
+        }
+        catch (Exception ex)
+        {
+            _log.Error(ex, "[MDN] Failed to read TXN '{VirtualPath}'", file.Path);
+            return null;
+        }
     }
 
     private static bool TryFindTextureData(List<DldFile> dlds, uint objectId, int index, out byte[] data)

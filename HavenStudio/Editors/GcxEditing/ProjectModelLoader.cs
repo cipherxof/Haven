@@ -4,9 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia3DControl.Core.Models;
+using Avalonia3DControl.Materials;
 using HavenStudio.Formats.Mdn;
 using HavenStudio.Rendering;
 using HavenStudio.Services.Workspace;
+using OpenTK.Mathematics;
 using Serilog;
 
 namespace HavenStudio.Editors.GcxEditing;
@@ -175,7 +178,7 @@ public sealed class ProjectModelLoader : IDisposable
 
             batches.Add(new MdnSceneBatch(
                 asset.Document,
-                MdnSceneRenderer.BuildModels(asset.Document),
+                BuildModels(asset),
                 asset.Textures,
                 Placement: null));
         }
@@ -209,7 +212,7 @@ public sealed class ProjectModelLoader : IDisposable
 
                 batches.Add(new MdnSceneBatch(
                     asset.Document,
-                    MdnSceneRenderer.BuildModels(asset.Document, suffix, placed.Position, placed.Rotation),
+                    BuildModels(asset, suffix, placed.Position, placed.Rotation),
                     asset.Textures,
                     placed));
             }
@@ -311,7 +314,10 @@ public sealed class ProjectModelLoader : IDisposable
             using var stream = workspace.OpenRead(path);
             var document = MdnFile.Read(stream);
             cancellationToken.ThrowIfCancellationRequested();
-            return new ModelAsset(document, ResolveTextures(document, path, sources));
+            return new ModelAsset(
+                document,
+                ResolveTextures(document, path, sources),
+                BuildMaterials(document, path, sources));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -322,6 +328,35 @@ public sealed class ProjectModelLoader : IDisposable
             Log.Error(exception, "Failed to load project model {ModelPath}", path);
             return null;
         }
+    }
+
+    private static IReadOnlyList<StageMaterial> BuildMaterials(
+        Mdn document,
+        WorkspacePath path,
+        IReadOnlyList<ModelSource> sources)
+    {
+        try
+        {
+            return StageMaterialBuilder.Build(document, hash => sources
+                .Select(source => source.Textures.FindStageTexture(source.Workspace, hash))
+                .FirstOrDefault(texture => texture != null));
+        }
+        catch (Exception exception)
+        {
+            Log.Error(exception, "Failed to read materials for project model {ModelPath}", path);
+            return [];
+        }
+    }
+
+    private static List<Model3D> BuildModels(
+        ModelAsset asset,
+        string? nameSuffix = null,
+        Vector3? position = null,
+        Vector3? rotation = null)
+    {
+        var models = MdnSceneRenderer.BuildModels(asset.Document, nameSuffix, position, rotation);
+        StageMaterialBuilder.Apply(asset.Materials, models);
+        return models;
     }
 
     /// <summary>Models of a stage can use textures that only the shared stage has.</summary>
@@ -361,5 +396,6 @@ public sealed class ProjectModelLoader : IDisposable
 
     private sealed record ModelAsset(
         Mdn Document,
-        IReadOnlyDictionary<uint, ResolvedTexture> Textures);
+        IReadOnlyDictionary<uint, ResolvedTexture> Textures,
+        IReadOnlyList<StageMaterial> Materials);
 }

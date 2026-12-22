@@ -62,6 +62,9 @@ namespace Avalonia3DControl.Core.Models
         /// <summary>What the look of the game needs, for models from the files of a stage.</summary>
         public StageMesh? StageMesh { get; set; }
 
+        /// <summary>The material with which the game draws the model.</summary>
+        public StageMaterial? StageMaterial { get; set; }
+
         // 几何数据
         public float[] Vertices { get; set; } = Array.Empty<float>();
         public float[] Positions { get; set; } = Array.Empty<float>();
