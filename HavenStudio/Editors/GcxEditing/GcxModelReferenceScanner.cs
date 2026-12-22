@@ -120,7 +120,7 @@ public sealed class GcxModelReferenceScanner
         $@"^\s+-(?:eft|e|e\[{EffectParameterHash:X6}\])\s+(\S+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex ReferenceParameter = new(
-        $@"^[ \t]+-(?:ref|collision|b\[{CollisionBodyParameterHash:X6}\])[ \t]+([^\s\\]+)",
+        $@"^[ \t]+-(?:ref|collision|bullet_collision|b\[{CollisionBodyParameterHash:X6}\])[ \t]+([^\s\\]+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex TestTreeCollisionParameter = new(
         $@"^[ \t]+-(?:collision|c\[{CollisionParameterHash:X6}\])[ \t]+([^\s\\]+)",

@@ -171,6 +171,27 @@ public sealed class GcxEditingTests
     }
 
     [Fact]
+    public void Model_reference_scanner_finds_the_collision_of_a_compiled_car()
+    {
+        // The decompiler writes the parameter by its name, whether or not a name list is loaded.
+        var script = GclCompiler.Compile(new GclSource(
+            """
+            #gcl mgo2
+
+            main {
+                command foreach -argc 1 -data [27086C] [27186C] -exec {
+                    chara [07E1F9] $arg1 -model [58CA20] -pos 1 2 3 -bullet_collision [982F38]
+                }
+            }
+            """, string.Empty, [])).Container.Build();
+        using var stream = new MemoryStream(script);
+
+        var placed = new GcxModelReferenceScanner().Scan(GcxFile.Read(stream), null, false).PlacedModels;
+
+        Assert.Equal([0x982F38u, 0x982F38u], placed.Select(model => model.CollisionReferenceHash ?? 0));
+    }
+
+    [Fact]
     public void Model_reference_scanner_places_prop_pos_leaf_markers_at_the_marker()
     {
         const string decompiled = """

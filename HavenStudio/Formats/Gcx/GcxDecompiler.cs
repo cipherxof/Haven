@@ -316,6 +316,7 @@ public static class GcxDecompiler
                 ((byte)'e', 0x01A134) => "eft",
                 ((byte)'r', 0x849B36) => "ref",
                 ((byte)'c', 0x31C62D) => "collision",
+                ((byte)'b', 0x30BDB7) => "bullet_collision",
                 _ => string.Empty
             };
             return name.Length != 0;
