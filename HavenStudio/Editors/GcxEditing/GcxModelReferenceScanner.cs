@@ -188,8 +188,8 @@ public sealed class GcxModelReferenceScanner
         @"^[ \t]+-(?:exec|e\[346D03\])[ \t]+proc\b",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex PropertyPositionParameter = new(
-        // Both name a folder of markers, and an object stands on each of them.
-        $@"^[ \t]+-(?:prop_pos|prop_dir|p\[(?:{Utils.String.HashString("prop_pos"):X6}|{Utils.String.HashString("prop_dir"):X6})\])[ \t]+([^\s\\]+)",
+        // All of them name a folder of markers, and an object stands on each marker.
+        $@"^[ \t]+-(?:prop_pos|prop_dir|eftdir|p\[(?:{Utils.String.HashString("prop_pos"):X6}|{Utils.String.HashString("prop_dir"):X6})\]|e\[{Utils.String.HashString("eftdir"):X6}\])[ \t]+([^\s\\]+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex PropertyParameter = new(
         $@"^[ \t]+-(?:prop|prop_name|p\[(?:{Utils.String.HashString("prop"):X6}|{Utils.String.HashString("prop_name"):X6})\])[ \t]+([^\s\\]+)(?:[ \t]+([^\s\\]+))?",

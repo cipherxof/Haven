@@ -234,6 +234,9 @@ public sealed class StageScriptTests
             GeomFixtures.Marker(Hash("windows"), 0, Vector3.Zero,
                 GeomFixtures.Marker(1, 2, new Vector3(100, 200, 300)),
                 GeomFixtures.Marker(2, 2, new Vector3(400, 500, 600))),
+            GeomFixtures.Marker(Hash("jeep"), 0, Vector3.Zero,
+                GeomFixtures.Marker(3, 2, new Vector3(10, 20, 30)),
+                GeomFixtures.Marker(4, 2, new Vector3(40, 50, 60))),
             GeomFixtures.Marker(Hash("fan_marker"), 2, new Vector3(7, 8, 9))));
         var geometry = new GeomFile(stream, Endianness.Little);
 
@@ -247,19 +250,27 @@ public sealed class StageScriptTests
                     chara [192604] [000002] \
                         -prop_name fan_marker \
                         -model fan
+                    chara [07a516] [000003] \
+                        -model jeep \
+                        -eftdir jeep
                 }
                 """),
             geometry,
             isMgs3: false).PlacedModels;
 
         Assert.Equal(
-            [new Vector3(100, 200, 300), new Vector3(400, 500, 600), new Vector3(7, 8, 9)],
-            placed.OrderBy(model => model.ModelHash == Hash("fan")).Select(model => model.Position!.Value));
+            [new Vector3(100, 200, 300), new Vector3(400, 500, 600)],
+            Positions("window_frame"));
+        Assert.Equal([new Vector3(10, 20, 30), new Vector3(40, 50, 60)], Positions("jeep"));
+        Assert.Equal([new Vector3(7, 8, 9)], Positions("fan"));
         Assert.All(placed, model => Assert.NotNull(model.Binding));
         Assert.All(
             placed.Where(model => model.ModelHash == Hash("window_frame")),
             model => Assert.Equal([Hash("window_glass")], model.AdditionalModelHashes));
         Assert.Equal((int)Hash("fan_marker"), placed.Single(model => model.ModelHash == Hash("fan")).SourceEffect!.Name);
+
+        IEnumerable<Vector3> Positions(string name) =>
+            placed.Where(model => model.ModelHash == Hash(name)).Select(model => model.Position!.Value);
     }
 
     [Fact]

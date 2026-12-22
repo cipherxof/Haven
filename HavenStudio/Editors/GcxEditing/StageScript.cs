@@ -59,7 +59,7 @@ public sealed class StageScript
     private static readonly uint[] PlaceOptions =
     [
         GclNames.Hash("pos"), GclNames.Hash("eft"), GclNames.Hash("prop"),
-        GclNames.Hash("prop_pos"), GclNames.Hash("prop_dir"), GclNames.Hash("prop_name")
+        GclNames.Hash("prop_pos"), GclNames.Hash("prop_dir"), GclNames.Hash("prop_name"), GclNames.Hash("eftdir")
     ];
 
     private StageScript(IReadOnlyList<ScriptCommand> commands)

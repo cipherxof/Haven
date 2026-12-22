@@ -1020,13 +1020,16 @@ public static class GcxDecompiler
             var propertyPositionParameterHash = HavenStudio.Utils.String.HashString("prop_pos");
             var propertyParameterHash = HavenStudio.Utils.String.HashString("prop");
             var propertyFolderParameterHash = HavenStudio.Utils.String.HashString("prop_dir");
+            var effectFolderParameterHash = HavenStudio.Utils.String.HashString("eftdir");
             var propertyNameParameterHash = HavenStudio.Utils.String.HashString("prop_name");
             var propertyPosition = builder.GetStringCodeSite(propertyPositionParameterHash) ??
                 builder.GetStringCodeSite(propertyFolderParameterHash) ??
+                builder.GetStringCodeSite(effectFolderParameterHash) ??
                 builder.GetLastStringCodeSite(propertyParameterHash) ??
                 builder.GetStringCodeSite(propertyNameParameterHash);
             var propertyArgument = builder.GetArgument(propertyPositionParameterHash) ??
                 builder.GetArgument(propertyFolderParameterHash) ??
+                builder.GetArgument(effectFolderParameterHash) ??
                 builder.GetLastArgument(propertyParameterHash) ??
                 builder.GetArgument(propertyNameParameterHash);
             var collisionReference = builder.GetStringCodeSite((byte)'r', 0x849B36) ??
