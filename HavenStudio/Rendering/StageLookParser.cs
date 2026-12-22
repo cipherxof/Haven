@@ -18,10 +18,10 @@ public static class StageLookParser
     private const uint FogCommand = 0xDDE914; // NewFogSet
     private const uint FogObjectCommand = 0x66B099;
     private const uint ShadowCommand = 0x2BA865;
-    private const uint ExposureCommand = 0x29B0B2;
+    private const uint ExposureCommand = 0xB82FC7;
     private const uint BloomCommand = 0x736D11;
-    private const uint GlareCommand = 0xD8204F;
-    private const uint ColorFilterCommand = 0xBCA62D;
+    private const uint GlareCommand = 0xEEDC7A;
+    private const uint ColorFilterCommand = 0x98CBCE;
 
     private static readonly HashSet<uint> LookCommands =
     [
@@ -52,11 +52,14 @@ public static class StageLookParser
             Sky = Find(StageScript.SkyCommand) is { } sky ? ReadSky(sky) : new StageSky()
         };
 
-        ScriptCommand? Find(uint name) => commands.FirstOrDefault(command => command.Names.Contains(name));
+        ScriptCommand? Find(uint kind) => commands.FirstOrDefault(command => command.Kind == kind);
     }
 
-    /// <summary>Whether a command sets a part of the look.</summary>
-    public static bool IsLookCommand(ScriptCommand command) => command.Names.Any(LookCommands.Contains);
+    /// <summary>
+    /// Whether a command sets a part of the look. The name of its object does not count: n020a has the glare without a
+    /// kind, and the game skips it.
+    /// </summary>
+    public static bool IsLookCommand(ScriptCommand command) => LookCommands.Contains(command.Kind);
 
     private static StageSun ReadSun(ScriptCommand? command, LitFile? lights, float shadowDistance)
     {

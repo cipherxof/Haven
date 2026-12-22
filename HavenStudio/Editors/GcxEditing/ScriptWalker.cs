@@ -33,9 +33,6 @@ public sealed record ScriptCommand(
     /// <summary>What the command does, for example NewSky. It is the first value after "chara" or "command".</summary>
     public uint Kind => Node.Arguments.Count > 0 ? ScriptWalker.GetHash(Resolve(Node.Arguments[0])) : 0;
 
-    /// <summary>The names before the options: what the command does, and the object that it makes.</summary>
-    public IEnumerable<uint> Names => Node.Arguments.Select(argument => ScriptWalker.GetHash(Resolve(argument)));
-
     public bool Has(uint option) => FindOption(option) != null;
 
     public IReadOnlyList<GclNode> Read(uint option) =>

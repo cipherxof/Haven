@@ -19,7 +19,7 @@ public static class GcxSystemLightParser
     {
         ArgumentNullException.ThrowIfNull(commands);
         return commands
-            .Where(command => command.Names.Contains(StageLookParser.SunCommand))
+            .Where(command => command.Kind == StageLookParser.SunCommand)
             .Select(Read)
             .FirstOrDefault(settings => settings != null);
     }

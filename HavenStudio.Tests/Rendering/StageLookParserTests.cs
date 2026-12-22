@@ -96,6 +96,18 @@ public sealed class StageLookParserTests
     }
 
     [Theory]
+    [InlineData("eedc7a", 0.4f)]
+    [InlineData("000000", 1f)]
+    public void Command_of_a_kind_that_the_game_does_not_know_is_skipped(string kind, float expected)
+    {
+        // n020a. The object still has the name that it has in other stages.
+        var commands = ScriptText.Commands($"chara [{kind}] [d8204f] \\\n -t[dd2735] 102 \\\n -u[0e60d9] 0");
+
+        Assert.Equal(expected, StageLookParser.Parse(commands, null).Glare.Threshold);
+        Assert.Equal(kind == "eedc7a", commands.Any(StageLookParser.IsLookCommand));
+    }
+
+    [Theory]
     [InlineData(40, null)]
     [InlineData(300, 3f)]
     public void Glow_is_wide_only_from_half_a_pixel_on(int value, float? expected)
