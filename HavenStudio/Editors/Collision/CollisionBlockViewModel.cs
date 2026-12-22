@@ -160,14 +160,13 @@ public sealed class CollisionBlockViewModel : INotifyPropertyChanged
     internal void UpdateVisibilityFromChildren()
     {
         var anyVisible = Prims.Any(prim => prim.IsVisible);
-        if (_isVisible == anyVisible)
-        {
-            return;
-        }
-
+        var hasChanged = _isVisible != anyVisible;
         _isVisible = anyVisible;
         _onVisibilityChanged(this);
-        OnPropertyChanged(nameof(IsVisible));
+        if (hasChanged)
+        {
+            OnPropertyChanged(nameof(IsVisible));
+        }
     }
 
     private static bool TryParseNumber(string text, out ulong value)

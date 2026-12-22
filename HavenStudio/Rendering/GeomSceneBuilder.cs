@@ -384,7 +384,8 @@ public static class GeomSceneBuilder
         IReadOnlyList<int> trianglePrimitiveIndices,
         IReadOnlyList<int> trianglePolygonIndices,
         IReadOnlyList<ulong> primitiveAttributes,
-        ulong? requiredFlag)
+        ulong? requiredFlag,
+        Func<int, int, bool>? isShown = null)
     {
         var filteredIndices = new List<uint>(indices.Count);
         var filteredPrimitiveIndices = new List<int>(trianglePrimitiveIndices.Count);
@@ -399,7 +400,8 @@ public static class GeomSceneBuilder
             var attributes = primitiveIndex >= 0 && primitiveIndex < primitiveAttributes.Count
                 ? primitiveAttributes[primitiveIndex]
                 : 0;
-            if (!GeoCollisionAttributes.MatchesFilter(attributes, requiredFlag))
+            if (!GeoCollisionAttributes.MatchesFilter(attributes, requiredFlag) ||
+                isShown?.Invoke(primitiveIndex, trianglePolygonIndices[triangle]) == false)
             {
                 continue;
             }

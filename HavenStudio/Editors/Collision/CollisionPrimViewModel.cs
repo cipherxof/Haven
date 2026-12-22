@@ -377,13 +377,14 @@ public sealed class CollisionPrimViewModel : INotifyPropertyChanged
             return;
         }
         var anyVisible = Children.Any(child => child.IsVisible);
-        if (_isVisible == anyVisible)
-        {
-            return;
-        }
+        var hasChanged = _isVisible != anyVisible;
         _isVisible = anyVisible;
+        // The block is told either way, because the viewport draws less or more of it.
         ParentBlock?.UpdateVisibilityFromChildren();
-        OnPropertyChanged(nameof(IsVisible));
+        if (hasChanged)
+        {
+            OnPropertyChanged(nameof(IsVisible));
+        }
     }
 
     internal void NotifyChanged() => _onChanged();

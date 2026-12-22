@@ -163,12 +163,9 @@ public sealed class CollisionSceneController
             }
         }
 
-        if (_attributeFilter != null)
+        foreach (var model in blockModels)
         {
-            foreach (var model in blockModels)
-            {
-                ApplyAttributeFilter(model);
-            }
+            ApplyTriangleFilter(model);
         }
         if (_painter != null)
         {
@@ -301,9 +298,19 @@ public sealed class CollisionSceneController
         UpdateBlockColor(previous);
     }
 
+    /// <summary>Shows the block, or what of it is not hidden.</summary>
     public void SetBlockVisible(CollisionBlockViewModel block)
     {
-        if (_blockModels.TryGetValue(block, out var model))
+        if (!_blockModels.TryGetValue(block, out var model))
+        {
+            return;
+        }
+
+        if (ApplyTriangleFilter(model) && model == _selectedBlockModel)
+        {
+            ApplyPrimHighlight();
+        }
+        if (model.Visible != block.IsVisible)
         {
             _sceneHost.SetModelVisible(SceneLayer.Collision, model, block.IsVisible);
         }
@@ -316,15 +323,12 @@ public sealed class CollisionSceneController
             return;
         }
 
-        if (_attributeFilter != null)
-        {
-            ApplyAttributeFilter(model);
-        }
+        ApplyTriangleFilter(model);
         if (model == _selectedBlockModel && _selectedPrim != null && _painter == null)
         {
             ApplyPrimHighlight();
         }
-        else if (_attributeFilter == null || _painter != null)
+        else
         {
             UpdateBlockColor(model);
         }
@@ -340,7 +344,7 @@ public sealed class CollisionSceneController
         _attributeFilter = requiredFlag;
         foreach (var model in _blockModelLookup.Keys)
         {
-            ApplyAttributeFilter(model);
+            ApplyTriangleFilter(model);
         }
         ApplyPrimHighlight();
     }
@@ -496,14 +500,18 @@ public sealed class CollisionSceneController
         _triangleGeoPrimLookup[model] = triangleGeo;
     }
 
-    private void ApplyAttributeFilter(Model3D model)
+    /// <summary>
+    /// Draws only the triangles that no filter and no switch of the scene list hides. Returns true if that changed
+    /// which triangles are drawn.
+    /// </summary>
+    private bool ApplyTriangleFilter(Model3D model)
     {
         if (!_blockModelLookup.TryGetValue(model, out var block) ||
             !_unfilteredIndices.TryGetValue(model, out var indices) ||
             !_unfilteredTrianglePrimLookup.TryGetValue(model, out var primitiveMap) ||
             !_unfilteredTrianglePolyLookup.TryGetValue(model, out var polygonMap))
         {
-            return;
+            return false;
         }
 
         var primitiveAttributes = block.Prims.Select(prim => prim.Prim.Attribute).ToArray();
@@ -512,7 +520,12 @@ public sealed class CollisionSceneController
             primitiveMap,
             polygonMap,
             primitiveAttributes,
-            _attributeFilter);
+            _attributeFilter,
+            (primitive, polygon) => IsShown(block, primitive, polygon));
+        if (filtered.Indices.AsSpan().SequenceEqual(model.Indices))
+        {
+            return false;
+        }
 
         model.Indices = filtered.Indices;
         model.IndexCount = filtered.Indices.Length;
@@ -520,6 +533,18 @@ public sealed class CollisionSceneController
         RemoveTriangleLookups(model, block);
         BuildTriangleLookups(model, block, filtered.PrimitiveIndices, filtered.PolygonIndices);
         UpdateBlockColor(model);
+        return true;
+    }
+
+    private bool IsShown(CollisionBlockViewModel block, int primitive, int polygon)
+    {
+        if (primitive < 0 || primitive >= block.Prims.Count)
+        {
+            return true;
+        }
+        var prim = block.Prims[primitive];
+        return prim.IsVisible &&
+            (polygon < 0 || polygon >= prim.Children.Count || prim.Children[polygon].IsVisible);
     }
 
     private void RemoveTriangleLookups(Model3D model, CollisionBlockViewModel block)

@@ -885,7 +885,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     private void OnBlockVisibilityChanged(CollisionBlockViewModel block)
     {
         _sceneController.SetBlockVisible(block);
-        if (!block.IsVisible && ReferenceEquals(_selectedBlock, block))
+        if (ReferenceEquals(_selectedBlock, block) &&
+            (!block.IsVisible || _selectedPrim is { IsVisible: false } || _selectedGeoPrim is { IsVisible: false }))
         {
             ClearSelection();
         }
