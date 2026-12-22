@@ -46,7 +46,7 @@ public sealed class TextureContainerTests
         new Random(1).NextBytes(data);
         var end = data[..70_000];
         var packed = Save(DlzFile.Pack(data));
-        foreach (var position in new[] { 0, 1, 59_999, 60_000, 60_001, 240_000, 499_999, 500_000 })
+        foreach (var position in new[] { 0, 1, 16_383, 16_384, 16_385, 114_688, 240_000, 499_999, 500_000 })
         {
             var archive = Load(packed);
             Assert.Equal(data.Length, archive.UnpackedSize);
@@ -56,8 +56,10 @@ public sealed class TextureContainerTests
             var saved = Save(archive);
             Assert.Equal([.. data[..position], .. end], Unpack(saved, ".dlz"));
             Assert.All(Load(saved).Segs, segment => Assert.InRange(segment.SizeCompressed, 1u, 0x20000u));
-            // A segment is changed when a chunk of it is, and there are at most three in one.
-            var untouched = Math.Max(0, position / 60_000 / 2 - 1) * 0x20000;
+            // The game unpacks four chunks at a time into a buffer of 64 KB.
+            Assert.All(Load(saved).Segs.SelectMany(segment => segment.SegIndex), chunk => Assert.InRange(chunk.UnpackedSize, 1, 0x4000));
+            // Seven chunks of random data fit in a segment.
+            var untouched = position / (7 * 0x4000) * 0x20000;
             Assert.Equal(packed[..untouched], saved[..untouched]);
         }
         Assert.Throws<ArgumentOutOfRangeException>(() => Load(packed).ReplaceEnd(data.Length + 1, end));

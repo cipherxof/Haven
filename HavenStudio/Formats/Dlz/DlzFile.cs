@@ -12,8 +12,8 @@ public class DlzFile
 {
     private const int SegmentSize = 0x20000;
     private const int FileAlignment = 0x800;
-    private const int ChunkSize = 60000;
-    private const int MinimumChunkSize = 1024;
+    /// <summary>The game unpacks four chunks at a time into a buffer of 64 KB, so a bigger chunk makes it crash.</summary>
+    private const int ChunkSize = 0x4000;
     private readonly List<DlzRegion> _layout = new();
 
     public IReadOnlyList<DlzSeg> Segs => _layout
@@ -170,20 +170,11 @@ public class DlzFile
     private static List<DlzDataContainer> PackChunks(byte[] data)
     {
         var chunks = new List<DlzDataContainer>();
-        for (var offset = 0; offset < data.Length;)
+        for (var offset = 0; offset < data.Length; offset += ChunkSize)
         {
             var size = Math.Min(ChunkSize, data.Length - offset);
-            byte[] compressed;
-            while ((compressed = Utils.Compression.DeflateBuffer(data.AsSpan(offset, size).ToArray())).Length > ushort.MaxValue)
-            {
-                size /= 2;
-                if (size <= MinimumChunkSize)
-                {
-                    throw new InvalidOperationException("Unable to pack DLZ data: compressed chunk too large.");
-                }
-            }
+            var compressed = Utils.Compression.DeflateBuffer(data.AsSpan(offset, size).ToArray());
             chunks.Add(new DlzDataContainer(compressed.Length, size, compressed));
-            offset += size;
         }
         return chunks;
     }
