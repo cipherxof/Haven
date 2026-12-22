@@ -15,13 +15,18 @@ namespace Avalonia3DControl.Rendering.OpenGL
     /// <summary>
     /// 场景渲染器，负责管理复杂的场景渲染流程
     /// </summary>
-    public class SceneRenderer
+    public class SceneRenderer : IDisposable
     {
         private readonly ShaderManager _shaderManager;
         private readonly ModelRenderer _modelRenderer;
         private readonly GradientBar? _gradientBar;
         private readonly AxisLabelRenderer _axisLabelRenderer;
+        private readonly StageRenderer _stageRenderer = new();
         private RenderMode _currentRenderMode = RenderMode.Fill;
+        private bool _hasStage;
+
+        /// <summary>The next picture will look different although nothing moves.</summary>
+        public bool IsChanging => _hasStage && _stageRenderer.IsChanging;
 
         public SceneRenderer(ShaderManager shaderManager, ModelRenderer modelRenderer, GradientBar? gradientBar)
         {
@@ -36,7 +41,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
         /// </summary>
         public void RenderScene(Camera camera, List<Model3D> models, List<Light> lights, 
             Vector3 backgroundColor, ShadingMode shadingMode, RenderMode renderMode,
-            Model3D? coordinateAxes = null, MiniAxes? miniAxes = null, BoundingBoxRenderer? boundingBoxRenderer = null, double dpiScale = 1.0)
+            Model3D? coordinateAxes = null, MiniAxes? miniAxes = null, BoundingBoxRenderer? boundingBoxRenderer = null, double dpiScale = 1.0,
+            StageLook? stageLook = null, bool lockExposure = false)
         {
             // 更新动画
             
@@ -58,6 +64,10 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 RenderCoordinateAxes(coordinateAxes, camera, shaderProgram, renderMode);
             }
             
+            // The models of a stage come first, so that everything of the editor lies on them.
+            _hasStage = stageLook != null && _stageRenderer.Draw(camera, models, renderMode, stageLook, lockExposure);
+            GL.UseProgram(shaderProgram);
+
             // 渲染所有模型
             RenderModels(models, shaderProgram);
             
@@ -156,7 +166,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
         {
             foreach (var model in models)
             {
-                if (model.Visible && ModelRenderer.IsTransparent(model) == transparent)
+                if (model.Visible && ModelRenderer.IsTransparent(model) == transparent &&
+                    !(_hasStage && StageRenderer.CanDraw(model, _currentRenderMode)))
                 {
                     // 如果顶点需要更新，更新顶点缓冲区
                     if (model.VerticesNeedUpdate)
@@ -345,5 +356,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 GL.UniformMatrix4(location, false, ref matrix);
             }
         }
+
+        public void Dispose() => _stageRenderer.Dispose();
     }
 }

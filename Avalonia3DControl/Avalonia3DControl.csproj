@@ -16,4 +16,8 @@
     <EmbeddedResource Include="Shaders\**\*.glsl" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="HavenStudio.Tests" />
+  </ItemGroup>
+
 </Project>

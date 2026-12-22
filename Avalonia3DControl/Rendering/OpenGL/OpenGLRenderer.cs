@@ -159,6 +159,9 @@ namespace Avalonia3DControl.Rendering.OpenGL
         #endregion
 
         #region 渲染方法
+        /// <summary>The next picture will look different although nothing moves.</summary>
+        public bool IsChanging => _sceneRenderer?.IsChanging == true;
+
         /// <summary>
         /// 渲染场景
         /// </summary>
@@ -215,7 +218,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
         /// <param name="miniAxes">可选的迷你坐标轴</param>
         /// <param name="boundingBoxRenderer">可选的包围盒渲染器</param>
         /// <param name="dpiScale">DPI缩放比例</param>
-        public void RenderSceneWithAxes(Camera camera, List<Model3D> models, List<Light> lights, Vector3 backgroundColor, ShadingMode shadingMode, RenderMode renderMode, Model3D? coordinateAxes = null, MiniAxes? miniAxes = null, BoundingBoxRenderer? boundingBoxRenderer = null, double dpiScale = 1.0)
+        public void RenderSceneWithAxes(Camera camera, List<Model3D> models, List<Light> lights, Vector3 backgroundColor, ShadingMode shadingMode, RenderMode renderMode, Model3D? coordinateAxes = null, MiniAxes? miniAxes = null, BoundingBoxRenderer? boundingBoxRenderer = null, double dpiScale = 1.0, StageLook? stageLook = null, bool lockExposure = false)
         {
             if (!_isInitialized || _sceneRenderer == null) 
             {
@@ -223,7 +226,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
             }
             
             // 委托给SceneRenderer处理复杂的渲染流程
-            _sceneRenderer.RenderScene(camera, models, lights, backgroundColor, shadingMode, renderMode, coordinateAxes, miniAxes, boundingBoxRenderer, dpiScale);
+            _sceneRenderer.RenderScene(camera, models, lights, backgroundColor, shadingMode, renderMode, coordinateAxes, miniAxes, boundingBoxRenderer, dpiScale, stageLook, lockExposure);
         }
 
         /// <summary>
@@ -636,6 +639,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
         {
             // 清理模型渲染器
             _modelRenderer?.Dispose();
+            _sceneRenderer?.Dispose();
             
             // 清理所有着色器程序
             _shaderManager?.Cleanup();

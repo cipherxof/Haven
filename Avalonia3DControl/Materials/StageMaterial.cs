@@ -20,7 +20,10 @@ namespace Avalonia3DControl.Materials
         Lamp,
 
         /// <summary>Everything that the game lights like a character: objects and window glass.</summary>
-        Object
+        Object,
+
+        /// <summary>Faces that are not drawn. They can still throw a shadow.</summary>
+        Hidden
     }
 
     /// <summary>How the second picture of a surface lies on the first.</summary>
@@ -82,10 +85,13 @@ namespace Avalonia3DControl.Materials
         public Vector4 Color { get; init; } = Vector4.One;
         public Vector4 SpecularColor { get; init; }
 
+        /// <summary>What the light from all around is multiplied with, for objects.</summary>
+        public Vector4 AmbientColor { get; init; } = Vector4.One;
+
         /// <summary>How often the small normal map repeats, and how strong it is.</summary>
         public Vector4 Detail { get; init; }
 
-        /// <summary>Brightness as a power, for lamps and stains.</summary>
+        /// <summary>Brightness as a power for lamps and stains. For the sky, how much of the fog it has.</summary>
         public float Glow { get; init; }
 
         /// <summary>One entry per <see cref="StageTextureSlot"/>.</summary>

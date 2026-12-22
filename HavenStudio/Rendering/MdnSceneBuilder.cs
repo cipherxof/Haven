@@ -11,6 +11,9 @@ public static class MdnSceneBuilder
     /// <summary>The flag of a mesh that the game lights with the lights of the stage.</summary>
     private const int MeshTakesStageLights = 0x10000000;
 
+    private const int MeshThrowsNoShadow = 0x1000;
+    private const int MeshIsOnlyShadow = 0x2000;
+
     public static List<Model3D> BuildModels(Mdn mdn)
     {
         var models = new List<Model3D>();
@@ -49,6 +52,8 @@ public static class MdnSceneBuilder
                 ],
                 Colors = BuildColorBytes(vb, vi.VertexCount),
                 TakesStageLights = (vi.Unk2 & MeshTakesStageLights) != 0,
+                ThrowsShadow = (vi.Unk2 & MeshThrowsNoShadow) == 0,
+                IsOnlyShadow = (vi.Unk2 & MeshIsOnlyShadow) != 0,
                 BoundsMin = new Vector3(vi.MinX, vi.MinY, vi.MinZ),
                 BoundsMax = new Vector3(vi.MaxX, vi.MaxY, vi.MaxZ)
             };
@@ -167,11 +172,13 @@ public static class MdnSceneBuilder
 
     // MDN packet flag bits, decoded from DG_ChainModel / _DG_DrawModelStage / DG_SetBlendMode.
     private const int FlagBlendEnable  = 0x10;   // bits 0-3 select the blend equation
+    private const int FlagTwoSides     = 0x20;
     private const int FlagNoDepthWrite = 0x200;  // terrain/decal blend layers
     private const int FlagAlphaTest50  = 0x400;  // foliage cutout
 
     private static void ApplyPacketFlag(Model3D model, int flag)
     {
+        model.HasTwoSides = (flag & FlagTwoSides) != 0;
         if ((flag & FlagBlendEnable) != 0)
         {
             // Blend layer: composite over what is already drawn using the vertex-alpha mask,

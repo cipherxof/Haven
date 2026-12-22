@@ -311,7 +311,11 @@ namespace Avalonia3DControl
 
                 // 渲染场景（包含坐标轴和包围盒）
                 var coordinateAxes = Scene.ShowCoordinateAxes ? Scene.CoordinateAxes.AxesModel : null;
-                _renderer?.RenderSceneWithAxes(Scene.Camera, Scene.Models, Scene.Lights, Scene.BackgroundColor, _currentShadingMode, _currentRenderMode, coordinateAxes, Scene.MiniAxes, Scene.BoundingBoxRenderer, renderScaling);
+                _renderer?.RenderSceneWithAxes(Scene.Camera, Scene.Models, Scene.Lights, Scene.BackgroundColor, _currentShadingMode, _currentRenderMode, coordinateAxes, Scene.MiniAxes, Scene.BoundingBoxRenderer, renderScaling, Scene.StageLook, Scene.LockExposure);
+                if (_renderer?.IsChanging == true)
+                {
+                    RequestNextFrameRendering();
+                }
                 ViewChanged?.Invoke();
             }
             catch (Exception ex)

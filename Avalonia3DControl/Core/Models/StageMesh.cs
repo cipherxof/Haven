@@ -33,6 +33,11 @@ namespace Avalonia3DControl.Core.Models
         /// <summary>The game lights this mesh with the lights of the stage.</summary>
         public bool TakesStageLights { get; init; }
 
+        public bool ThrowsShadow { get; init; } = true;
+
+        /// <summary>The mesh is not in the picture. It only throws a shadow, such as a lid over a cellar.</summary>
+        public bool IsOnlyShadow { get; init; }
+
         public Vector3 BoundsMin { get; init; }
         public Vector3 BoundsMax { get; init; }
 

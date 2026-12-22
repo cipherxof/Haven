@@ -7,6 +7,7 @@ using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Core.Cameras;
 using Avalonia3DControl.Geometry.Factories;
 using Avalonia3DControl.Materials;
+using Avalonia3DControl.Rendering;
 using Avalonia3DControl.Rendering.OpenGL;
 
 namespace Avalonia3DControl.Core
@@ -34,6 +35,12 @@ namespace Avalonia3DControl.Core
         public List<Light> Lights { get; set; }
         public List<Model3D> Models { get; set; }
         public Vector3 BackgroundColor { get; set; }
+
+        /// <summary>Draws the models of a stage as the game does, or null for the plain look.</summary>
+        public StageLook? StageLook { get; set; }
+
+        /// <summary>Keeps the brightness of the picture as it is when the camera moves.</summary>
+        public bool LockExposure { get; set; }
         
         private bool _coordinateAxesVisible = false;
         

@@ -53,6 +53,9 @@ public sealed class StageMaterialTests
         AssertTexture(material, StageTextureSlot.Specular, 5, coordinates: 0);
     }
 
+    [Fact]
+    public void Faces_of_type_zero_are_not_drawn() => Assert.Equal(StageShader.Hidden, Build(0).Shader);
+
     [Theory]
     [InlineData(0x110002, 3, 4)]
     [InlineData(0x11000A, 5, 4)]

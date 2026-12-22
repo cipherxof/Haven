@@ -52,6 +52,7 @@ public static class StageMaterialBuilder
             ReflectsThroughLayer = layout.ReflectsThroughLayer,
             Color = values[0],
             SpecularColor = layout.SpecularValue < 0 ? Vector4.Zero : values[layout.SpecularValue],
+            AmbientColor = layout.AmbientValue < 0 ? Vector4.One : values[layout.AmbientValue],
             Detail = layout.DetailValue < 0 ? Vector4.Zero : values[layout.DetailValue],
             Glow = layout.HasGlow ? values[1].X : 0
         };
@@ -87,6 +88,7 @@ public static class StageMaterialBuilder
 
     private static Layout GetLayout(int type) => type switch
     {
+        0 => new(StageShader.Hidden),
         0x100030 or 0x100031 => new(StageShader.Plain)
         {
             IsOpaque = type == 0x100030,
@@ -103,10 +105,11 @@ public static class StageMaterialBuilder
         0xE1 => new(StageShader.Lamp) { HasGlow = true, Textures = [(StageTextureSlot.Base, 0)] },
         0x100050 => new(StageShader.Object)
         {
+            AmbientValue = 1,
             SpecularValue = 2,
             Textures = [(StageTextureSlot.Base, 0), (StageTextureSlot.Normal, 0), (StageTextureSlot.Reflection, 0)]
         },
-        0xE0 or 0x10E0 => new(StageShader.Object) { SpecularValue = 1, Textures = [(StageTextureSlot.Base, 0)] },
+        0xE0 or 0x10E0 => new(StageShader.Object) { AmbientValue = 1, Textures = [(StageTextureSlot.Base, 0)] },
         >= 0x100000 and < 0x140000 => GetSurface(type),
         _ => new(StageShader.Object)
         {
@@ -189,6 +192,7 @@ public static class StageMaterialBuilder
         public bool IsOpaque { get; init; }
         public StageLayerMode Layer { get; init; }
         public bool ReflectsThroughLayer { get; init; }
+        public int AmbientValue { get; init; } = -1;
         public int SpecularValue { get; init; } = -1;
         public int DetailValue { get; init; } = -1;
         public bool HasGlow { get; init; }

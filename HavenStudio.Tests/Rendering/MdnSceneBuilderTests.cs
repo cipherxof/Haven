@@ -51,6 +51,16 @@ public sealed class MdnSceneBuilderTests
         Assert.Equal(0.5f, cutout.AlphaTestRef);
     }
 
+    [Theory]
+    [InlineData(0x8000, false)]
+    [InlineData(0x8020, true)]
+    public void BuildModels_FindsFacesWithTwoSides(int flag, bool expected)
+    {
+        var mdn = BuildMesh(4, new[] { (Flag: flag, Group: 0) });
+
+        Assert.Equal(expected, Assert.Single(MdnSceneBuilder.BuildModels(mdn)).HasTwoSides);
+    }
+
     [Fact]
     public void BuildModels_DecodesAdditiveBlendMode()
     {
@@ -108,6 +118,21 @@ public sealed class MdnSceneBuilderTests
         Assert.Same(models[0].StageMesh, models[1].StageMesh);
         Assert.Equal(new byte[] { 1, 2, 3, 4 }, models[0].StageMesh!.Colors[..4]);
         Assert.False(models[0].StageMesh!.CanTakeStageLights);
+    }
+
+    [Theory]
+    [InlineData(0x10000000, true, false)]
+    [InlineData(0x10001000, false, false)]
+    [InlineData(0x10002000, true, true)]
+    public void BuildModels_ReadsWhatAMeshDoesWithShadows(int flags, bool throwsShadow, bool isOnlyShadow)
+    {
+        var mdn = BuildMesh(4, new[] { (Flag: 0x8000, Group: 0) });
+        mdn.VertexIndices[0].Unk2 = flags;
+
+        var mesh = Assert.Single(MdnSceneBuilder.BuildModels(mdn)).StageMesh!;
+
+        Assert.Equal(throwsShadow, mesh.ThrowsShadow);
+        Assert.Equal(isOnlyShadow, mesh.IsOnlyShadow);
     }
 
     private static Mdn BuildMesh(
