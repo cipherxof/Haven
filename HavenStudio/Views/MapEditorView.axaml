@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:HavenStudio"
              xmlns:editors="clr-namespace:HavenStudio.Editors"
+             xmlns:gcx="clr-namespace:HavenStudio.Editors.GcxEditing"
              xmlns:views="clr-namespace:HavenStudio.Views"
              x:Class="HavenStudio.Views.MapEditorView"
              x:DataType="local:MainWindowViewModel">
@@ -50,13 +51,26 @@
         <!-- Below the view controls, which fill a narrow window already -->
         <Border Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,64,14,14"
                 IsVisible="{Binding MapEditor.HasExposure}">
-            <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.LockExposure}"
-                          ToolTip.Tip="Keep the brightness as it is now when the camera moves">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                    <LucideIcon Kind="Aperture"/>
-                    <TextBlock Text="Lock exposure"/>
-                </StackPanel>
-            </ToggleButton>
+            <StackPanel Orientation="Horizontal" Spacing="5">
+                <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.LockExposure}"
+                              ToolTip.Tip="Keep the brightness as it is now when the camera moves">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <LucideIcon Kind="Aperture"/>
+                        <TextBlock Text="Lock exposure"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ComboBox Width="290"
+                          IsVisible="{Binding MapEditor.HasLooks}"
+                          ToolTip.Tip="The script has several looks for this stage. The game chooses one by these conditions."
+                          ItemsSource="{Binding MapEditor.Looks}"
+                          SelectedItem="{Binding MapEditor.SelectedLook}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="gcx:StageLookOption">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
         </Border>
 
         <!-- Controls that belong to the current mode -->

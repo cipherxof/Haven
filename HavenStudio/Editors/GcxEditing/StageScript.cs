@@ -37,7 +37,7 @@ public sealed class StageScript
     private const int MostDecisions = 6;
     private const int NoChoice = -1;
 
-    private static readonly uint ModelOption = GclNames.Hash("model");
+    public static uint ModelOption { get; } = GclNames.Hash("model");
 
     /// <summary>
     /// The commands that load models in the coordinates of the stage, and the option with the name. Other commands

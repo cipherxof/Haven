@@ -44,14 +44,14 @@ public sealed partial class MapEditorViewModel
         if (hadExposure != HasExposure)
         {
             OnPropertyChanged(nameof(HasExposure));
+            OnPropertyChanged(nameof(HasLooks));
         }
     }
 
     private void StartStageLook(IReadOnlyList<Model3D> models)
     {
-        var script = _gcxEditor.StageScript;
-        _stageModelLights = StageModelLights.Parse(script.Commands);
-        var look = StageLookParser.Parse(script.Looks[0].Commands, PrimaryLightDocument!.Document);
+        _stageModelLights = StageModelLights.Parse(_gcxEditor.StageScript.Commands);
+        var look = StageLookParser.Parse(CurrentLook.Commands, PrimaryLightDocument!.Document);
         if (HasExposure)
         {
             // The light that the models have stays until the new one is ready.

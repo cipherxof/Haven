@@ -295,6 +295,61 @@ public sealed class StageScriptTests
             map.Outline.Single(group => group.Layer == OutlineLayer.StageModels);
     });
 
+    [Fact]
+    public void Look_can_be_chosen_with_its_own_sky_and_stays_chosen_after_an_edit() => MapFixture.Run(
+        """
+        main {
+            if ({
+                command [5e8ea5]
+            } & 32) {
+                command [71e7d6] \
+                    -dir 0 -1000 0 \
+                    -color 100 100 200
+                chara [ce2d24] [000001] \
+                    -model crate
+            } else {
+                command [71e7d6] \
+                    -dir 0 -1000 0 \
+                    -color 1000 1000 1000
+            }
+        }
+        """,
+        GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111),
+        async (map, gcx, _) =>
+    {
+        Assert.Equal(["unless [5e8ea5] & 32  (main)", "if [5e8ea5] & 32  (main)"], map.Looks.Select(look => look.Name));
+        Assert.Same(map.Looks[0], map.SelectedLook);
+        Assert.False(Sky(map).Models[0].Visible);
+
+        map.SelectedLook = map.Looks[1];
+        Assert.True(Sky(map).Models[0].Visible);
+
+        var shown = new List<string?>();
+        map.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(map.SelectedLook))
+            {
+                shown.Add(map.SelectedLook?.Name);
+            }
+        };
+        await MapFixture.Pump(gcx.Text.RefreshAsync());
+        gcx.Text.Script.Text = gcx.Text.Script.Text.Replace("100 100 200", "100 100 300");
+        Assert.True(await MapFixture.Pump(gcx.Text.ApplyAsync()));
+        while (gcx.IsBusy)
+        {
+            await MapFixture.Pump(Task.Delay(5));
+        }
+        await MapFixture.Pump(Task.Delay(20));
+
+        // The view needs the change to nothing to select the look in the new list.
+        Assert.Equal([null, "if [5e8ea5] & 32  (main)"], shown.TakeLast(2));
+        Assert.Contains(map.SelectedLook, map.Looks);
+        Assert.True(Sky(map).Models[0].Visible);
+
+        static StageModelEntity Sky(MapEditorViewModel map) => Assert.IsType<StageModelEntity>(
+            Assert.Single(map.Outline.Single(group => group.Layer == OutlineLayer.StageModels).Children));
+    });
+
     private static uint Hash(string name) => HavenStudio.Utils.String.HashString(name);
 
     private static uint[] Hashes(params string[] names) => names.Select(Hash).ToArray();
