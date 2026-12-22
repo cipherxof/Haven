@@ -77,6 +77,39 @@ public sealed class MdnSceneBuilderTests
         Assert.Equal(1.0f, model.Colors[3], 3);   // A 0xFF / 255 (kept on 0-255 scale)
     }
 
+    [Fact]
+    public void BuildModels_ReadsPackedNormalsOfThePlayStation3()
+    {
+        // 11, 11 and 10 bits: first (0.6, -0.8, 0), then straight down the Z axis.
+        var mdn = BuildMesh(4, new[] { (Flag: 0x8000, Group: 0) });
+        var buffer = mdn.VertexBuffers[0];
+        var normals = buffer.GetElementByType(MdnVertexBuffer.TypeNormals);
+        normals.Format = MdnVertexBuffer.FormatDecTri;
+        buffer.Elements.Add(normals);
+        normals.GetIntData().Add(614 | (-818 & 0x7FF) << 11);
+        normals.GetIntData().AddRange(Enumerable.Repeat(-511 << 22, 3));
+
+        var mesh = Assert.Single(MdnSceneBuilder.BuildModels(mdn)).StageMesh!;
+
+        Assert.Equal(0.6f, mesh.Normals[0], 2);
+        Assert.Equal(-0.8f, mesh.Normals[1], 2);
+        Assert.Equal(0f, mesh.Normals[2], 2);
+        Assert.Equal(-1f, mesh.Normals[5], 2);
+    }
+
+    [Fact]
+    public void BuildModels_SharesOneStageMeshBetweenTheModelsOfAMesh()
+    {
+        var mdn = BuildMesh(4, new[] { (Flag: 0x8000, Group: 0), (Flag: 0x8210, Group: 1) }, new byte[] { 1, 2, 3, 4 });
+
+        var models = MdnSceneBuilder.BuildModels(mdn);
+
+        Assert.Equal(2, models.Count);
+        Assert.Same(models[0].StageMesh, models[1].StageMesh);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, models[0].StageMesh!.Colors[..4]);
+        Assert.False(models[0].StageMesh!.CanTakeStageLights);
+    }
+
     private static Mdn BuildMesh(
         int vertexCount,
         (int Flag, int Group)[] packets,

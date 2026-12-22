@@ -59,6 +59,9 @@ namespace Avalonia3DControl.Core.Models
         /// <summary>Draws the model grey and dark, from 0 (unchanged) to 1, so that other things stand out.</summary>
         public float Mute { get; set; }
 
+        /// <summary>What the look of the game needs, for models from the files of a stage.</summary>
+        public StageMesh? StageMesh { get; set; }
+
         // 几何数据
         public float[] Vertices { get; set; } = Array.Empty<float>();
         public float[] Positions { get; set; } = Array.Empty<float>();
