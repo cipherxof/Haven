@@ -18,9 +18,11 @@ public sealed class CollisionLegendEntry : INotifyPropertyChanged
     {
         Category = category;
         _onShownChanged = onShownChanged;
-        Brush = new ImmutableSolidColorBrush(Color.FromRgb(
-            (byte)(category.Color.X * 255), (byte)(category.Color.Y * 255), (byte)(category.Color.Z * 255)));
+        Brush = BrushOf(category);
     }
+
+    internal static IBrush BrushOf(CollisionCategory category) => new ImmutableSolidColorBrush(Color.FromRgb(
+        (byte)(category.Color.X * 255), (byte)(category.Color.Y * 255), (byte)(category.Color.Z * 255)));
 
     public CollisionCategory Category { get; }
     public string Name => Category.Name;

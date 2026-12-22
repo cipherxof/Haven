@@ -211,6 +211,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             }
 
             _selectedCollisionFlagFilter = value;
+            ClearHover();
             _sceneController.SetAttributeFilter(value.Flag);
             OnPropertyChanged();
             ClearSelectionIfHidden();
@@ -278,6 +279,10 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     }
 
     public event Action? SelectionChanged;
+    /// <summary>Raised when the lines that are drawn around collision may have changed.</summary>
+    public event Action? HighlightChanged;
+
+    public CollisionHover? Hover { get; private set; }
     /// <summary>Raised when a marker was moved, turned, shown or hidden.</summary>
     public event Action<GeoEffect>? EffectChanged;
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -332,6 +337,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         FilteredEffects.Clear();
         Legend.Clear();
         _primCategories.Clear();
+        ClearHover();
         ClearSelectionFields();
         _sceneController.Clear();
         NotifyDocumentChanged();
@@ -340,10 +346,46 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
 
     public void UpdateHover(Point point, OpenGL3DControl control)
     {
-        // Hover selection remains disabled to keep camera movement smooth.
+        var surfaces = _sceneController.FindSurfaces(point, control);
+        if (surfaces is not [{ Block: { } block, Prim: { } prim } surface, ..])
+        {
+            ClearHover();
+            return;
+        }
+
+        var category = CollisionCategory.Of(prim.Prim.Attribute);
+        var flags = GeoCollisionAttributes.Definitions
+            .Where(definition => (prim.Prim.Attribute & definition.Flag) != 0)
+            .Select(definition => definition.DisplayName)
+            .ToArray();
+        // More than a few names would make the label wider than what it describes.
+        const int shownFlags = 4;
+        var flagNames = flags.Length == 0 ? "No flags" : string.Join(" · ", flags.Take(shownFlags));
+        if (flags.Length > shownFlags)
+        {
+            flagNames += $"  +{flags.Length - shownFlags} more";
+        }
+        var source = string.Join(" · ", new[] { block.DisplayName, prim.ShortName, surface.GeoPrim?.ShortName }.OfType<string>());
+
+        Hover = new CollisionHover(
+            surface,
+            _sceneController.FindOutline(prim, surface.GeoPrim),
+            point,
+            CollisionLegendEntry.BrushOf(category),
+            category.Name,
+            flagNames,
+            source);
+        HighlightChanged?.Invoke();
     }
 
-    public void ClearHover() => _sceneController.ClearHover();
+    public void ClearHover()
+    {
+        if (Hover != null)
+        {
+            Hover = null;
+            HighlightChanged?.Invoke();
+        }
+    }
 
     public void SelectAt(Point point, OpenGL3DControl control)
     {
@@ -818,6 +860,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
                 _hiddenCategories.Add(entry.Category);
             }
         }
+        ClearHover();
         _sceneController.SetHiddenCategories(_hiddenCategories);
         ClearSelectionIfHidden();
     }
@@ -1020,6 +1063,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
 
     private void OnBlockVisibilityChanged(CollisionBlockViewModel block)
     {
+        ClearHover();
         _sceneController.SetBlockVisible(block);
         if (ReferenceEquals(_selectedBlock, block) &&
             (!block.IsVisible || _selectedPrim is { IsVisible: false } || _selectedGeoPrim is { IsVisible: false }))

@@ -364,7 +364,7 @@ public partial class MainWindow : Window
         viewport.AddHandler(InputElement.PointerPressedEvent, OnViewportPointerPressed, RoutingStrategies.Tunnel, true);
         viewport.AddHandler(InputElement.PointerReleasedEvent, OnViewportPointerReleased, RoutingStrategies.Tunnel, true);
         viewport.AddHandler(InputElement.PointerCaptureLostEvent, OnViewportPointerCaptureLost, RoutingStrategies.Tunnel, true);
-        viewport.AddHandler(InputElement.PointerExitedEvent, OnViewportPointerExited, RoutingStrategies.Tunnel, true);
+        viewport.AddHandler(InputElement.PointerExitedEvent, OnViewportPointerExited, RoutingStrategies.Direct, true);
         viewport.AddHandler(InputElement.DoubleTappedEvent, OnViewportDoubleTapped, RoutingStrategies.Bubble, true);
     }
 
@@ -393,7 +393,11 @@ public partial class MainWindow : Window
             point,
             viewport,
             e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-        _viewModel.CollisionEditor.UpdateHover(point, viewport);
+        var buttons = e.GetCurrentPoint(viewport).Properties;
+        _viewModel.MapEditor.HoverCollision(
+            point,
+            viewport,
+            buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed);
     }
 
     private void OnViewportPointerPressed(object? sender, PointerPressedEventArgs e)

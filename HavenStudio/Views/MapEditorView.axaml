@@ -29,6 +29,7 @@
     <Panel ClipToBounds="True">
         <ContentControl Content="{Binding ViewportControl}"/>
         <views:NavigationOverlay/>
+        <views:CollisionOverlay/>
         <views:MapSelectionOverlay/>
         <views:MapGizmoOverlay/>
 

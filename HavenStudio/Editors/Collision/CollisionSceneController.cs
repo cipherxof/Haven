@@ -31,13 +31,14 @@ public sealed class CollisionSceneController
     private const float EffectFocusRadius = 1500.0f;
 
     private static readonly Vector3 DefaultBlockColor = new(0.65f, 0.65f, 0.65f);
-    private static readonly Vector3 HoverBlockColor = new(0.25f, 0.95f, 0.35f);
     private static readonly Vector3 SelectedBlockColor = new(0.05f, 0.85f, 0.20f);
     private static readonly Vector3 PrimHighlightColor = new(0.05f, 0.95f, 0.20f);
 
     private readonly SceneHost _sceneHost;
     private readonly Dictionary<Model3D, CollisionBlockViewModel> _blockModelLookup = new();
     private readonly Dictionary<CollisionBlockViewModel, Model3D> _blockModels = new();
+    // Finding them again at every move of the pointer would take longer than finding the face.
+    private readonly Dictionary<Model3D, (Vector3 Min, Vector3 Max)> _blockBounds = new();
     private readonly Dictionary<Model3D, CollisionEffectViewModel> _effectModelLookup = new();
     private readonly Dictionary<CollisionEffectViewModel, Model3D> _effectModels = new();
     private readonly Dictionary<Model3D, int[]> _trianglePrimLookup = new();
@@ -48,7 +49,6 @@ public sealed class CollisionSceneController
     private readonly Dictionary<Model3D, int[]> _unfilteredTrianglePrimLookup = new();
     private readonly Dictionary<Model3D, int[]> _unfilteredTrianglePolyLookup = new();
 
-    private Model3D? _hoveredBlockModel;
     private Model3D? _selectedBlockModel;
     private Model3D? _selectedEffectModel;
     private CollisionPrimViewModel? _selectedPrim;
@@ -116,6 +116,7 @@ public sealed class CollisionSceneController
             }
             removed.Add(model);
             _blockModelLookup.Remove(model);
+            _blockBounds.Remove(model);
             _trianglePrimLookup.Remove(model);
             if (_triangleGeoPrimLookup.Remove(model, out var geoPrims))
             {
@@ -155,6 +156,9 @@ public sealed class CollisionSceneController
             var blockView = views[modelToBlock[model]];
             _blockModelLookup[model] = blockView;
             _blockModels[blockView] = model;
+            var (min, max) = model.GetBoundingBox();
+            // Flat collision has no thickness, which a ray could miss.
+            _blockBounds[model] = (min - new Vector3(0.5f), max + new Vector3(0.5f));
             model.Visible = blockView.IsVisible;
             if (trianglePrimIndex.TryGetValue(model, out var primitiveMap) &&
                 trianglePolyIndex.TryGetValue(model, out var polygonMap))
@@ -289,16 +293,60 @@ public sealed class CollisionSceneController
         ApplyPrimHighlight();
     }
 
-    public void ClearHover()
+    /// <summary>The polygons of the collision under a point, the one that is seen first.</summary>
+    public IReadOnlyList<CollisionSceneSelection> FindSurfaces(Point point, OpenGL3DControl control)
     {
-        if (_hoveredBlockModel == null)
+        if (!SelectionRaycaster.TryGetPickRay(point, control, out var origin, out var direction))
         {
-            return;
+            return [];
         }
 
-        var previous = _hoveredBlockModel;
-        _hoveredBlockModel = null;
-        UpdateBlockColor(previous);
+        var models = _sceneHost.GetLayerModels(SceneLayer.Collision).Where(model =>
+            model.Visible &&
+            _blockBounds.TryGetValue(model, out var bounds) &&
+            SelectionRaycaster.RayIntersectsAabb(origin, direction, bounds.Min, bounds.Max, out _));
+        var surfaces = new List<CollisionSceneSelection>();
+        var markers = _effectModelLookup.Keys.Where(model => model.Visible);
+        foreach (var hit in SelectionRaycaster.FindSurfaces(origin, direction, models.Concat(markers)))
+        {
+            if (_effectModelLookup.ContainsKey(hit.Model))
+            {
+                // A click on a marker in front of the collision selects the marker. Those behind do not count.
+                if (surfaces.Count == 0)
+                {
+                    break;
+                }
+                continue;
+            }
+
+            // A polygon is two triangles, and a ray can touch both on the line between them.
+            if (TryResolveHit(hit, out var selection) && !surfaces.Contains(selection))
+            {
+                surfaces.Add(selection);
+            }
+        }
+        return surfaces;
+    }
+
+    /// <summary>The lines around what is drawn of a primitive, or of one of its polygons.</summary>
+    public IReadOnlyList<(Vector3 Start, Vector3 End)> FindOutline(
+        CollisionPrimViewModel prim, CollisionGeoPrimViewModel? geoPrim = null)
+    {
+        var triangles = geoPrim != null
+            ? _geoPrimTriangleLookup.GetValueOrDefault(geoPrim)
+            : _primTriangleLookup.GetValueOrDefault(prim);
+        if (triangles == null || prim.ParentBlock is not { IsVisible: true } block ||
+            !_blockModels.TryGetValue(block, out var model))
+        {
+            return [];
+        }
+
+        return GeomSceneBuilder.FindOutline(model.Positions, model.Indices, triangles)
+            .Select(edge => (Corner(edge.Start), Corner(edge.End)))
+            .ToArray();
+
+        Vector3 Corner(uint vertex) => new(
+            model.Positions[vertex * 3], model.Positions[vertex * 3 + 1], model.Positions[vertex * 3 + 2]);
     }
 
     /// <summary>Shows the block, or what of it is not hidden.</summary>
@@ -653,15 +701,12 @@ public sealed class CollisionSceneController
             return;
         }
 
-        var useHighlightColor = model == _hoveredBlockModel ||
-            model == _selectedBlockModel && _selectedPrim == null;
         model.Alpha = GeomSceneBuilder.CollisionMeshAlpha;
 
-        if (useHighlightColor)
+        if (model == _selectedBlockModel && _selectedPrim == null)
         {
-            var color = model == _hoveredBlockModel ? HoverBlockColor : SelectedBlockColor;
-            model.Color = color;
-            model.Colors = GeomSceneBuilder.BuildVertexColors(model.Positions, model.Indices, color);
+            model.Color = SelectedBlockColor;
+            model.Colors = GeomSceneBuilder.BuildVertexColors(model.Positions, model.Indices, SelectedBlockColor);
         }
         else if (_blockModelLookup.TryGetValue(model, out var block) &&
                  _trianglePrimLookup.TryGetValue(model, out var primitiveIndices))
@@ -744,6 +789,7 @@ public sealed class CollisionSceneController
     {
         _blockModelLookup.Clear();
         _blockModels.Clear();
+        _blockBounds.Clear();
         _effectModelLookup.Clear();
         _effectModels.Clear();
         _trianglePrimLookup.Clear();
@@ -753,7 +799,6 @@ public sealed class CollisionSceneController
         _unfilteredIndices.Clear();
         _unfilteredTrianglePrimLookup.Clear();
         _unfilteredTrianglePolyLookup.Clear();
-        _hoveredBlockModel = null;
         _selectedBlockModel = null;
         _selectedEffectModel = null;
         _selectedPrim = null;

@@ -498,6 +498,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             }
             // Before the view is remembered, so that the models that the camo view hides come back.
             LeaveCamoView();
+            _collisionEditor.ClearHover();
             _modeViews[_mode] = CaptureModeView();
             _mode = value;
             ActiveTool = MapTool.Select;
@@ -1295,6 +1296,19 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             _manipulationController.PointerPressed(point, CreateManipulationTarget(PickEntityAt(point, control)));
         }
         GizmoChanged?.Invoke();
+    }
+
+    /// <summary>Shows which collision face a click would select, while no button is held.</summary>
+    public void HoverCollision(Point point, OpenGL3DControl control, bool isButtonHeld)
+    {
+        if (IsCollisionMode && CollisionVisible && IsSelectTool && !isButtonHeld)
+        {
+            _collisionEditor.UpdateHover(point, control);
+        }
+        else
+        {
+            _collisionEditor.ClearHover();
+        }
     }
 
     /// <param name="isShiftHeld">Moves only up and down, or turns in large steps.</param>
