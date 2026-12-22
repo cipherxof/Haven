@@ -155,15 +155,16 @@ public sealed class GeomMeshExchangeTests
             Assert.Equal(1, result.UpdatedBlocks);
             Assert.Equal(5, result.Vertices);
             Assert.Equal(3, result.Triangles);
-            Assert.Contains(result.Warnings, warning => warning.Contains("degenerate", StringComparison.Ordinal));
+            Assert.Empty(result.Warnings);
         }
 
         var block = Assert.Single(geometry.GeomBlocks);
         var face = Assert.Single(geometry.BlockFaceData[block]);
         Assert.Equal(3, face.Length);
         Assert.Equal(3, face.Poly!.Length);
-        Assert.Equal(0xC0, block.Size);
-        Assert.Equal(7, geometry.BlockVertexData[block].Length);
+        // One of the triangles faces down, so there are two normals.
+        Assert.Equal(0xD0, block.Size);
+        Assert.Equal(8, geometry.BlockVertexData[block].Length);
 
         using var rebuiltBytes = new MemoryStream();
         geometry.Save(rebuiltBytes, Endianness.Big);

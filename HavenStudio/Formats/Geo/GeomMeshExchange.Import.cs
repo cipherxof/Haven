@@ -101,14 +101,16 @@ public static partial class GeomMeshExchange
         var warnings = new List<string>();
         var changedGroups = new HashSet<GeoGroup>();
         var updatedBlocks = 0;
+        // Rebuilding a block can add others behind it.
+        var blocks = geometry.GeomBlocks.ToArray();
         foreach (var blockGroup in changed.GroupBy(item => item.Source.BlockIndex))
         {
             var blockIndex = blockGroup.Key;
-            if ((uint)blockIndex >= (uint)geometry.GeomBlocks.Count)
+            if ((uint)blockIndex >= (uint)blocks.Length)
             {
                 throw new InvalidDataException($"Imported block index {blockIndex} is out of range.");
             }
-            var block = geometry.GeomBlocks[blockIndex];
+            var block = blocks[blockIndex];
             if (!geometry.BlockFaceData.TryGetValue(block, out var faces) ||
                 !geometry.BlockVertexData.TryGetValue(block, out var vertexHeader))
             {
@@ -355,167 +357,115 @@ public static partial class GeomMeshExchange
             throw new InvalidDataException($"block_{blockIndex} has an invalid vertex-table layout.");
         }
 
-        var worldVertices = new List<Vector3>();
-        var vertexLookup = new Dictionary<Vector3, int>();
-        int AddVertex(Vector3 position)
-        {
-            if (vertexLookup.TryGetValue(position, out var existing))
-            {
-                return existing;
-            }
-            if (worldVertices.Count >= 1024)
-            {
-                throw new InvalidDataException(
-                    $"block_{blockIndex} needs more than the GEOM limit of 1024 vertices.");
-            }
-            var index = worldVertices.Count;
-            worldVertices.Add(position);
-            vertexLookup.Add(position, index);
-            return index;
-        }
-
-        if (faces.Any(face => face.GetPrimType() != Geom.Primitive.GEO_POLY))
+        if (faces.Any(face => face.GetPrimType() is not (Geom.Primitive.GEO_POLY or Geom.Primitive.GEO_FIELD)))
         {
             throw new InvalidDataException(
                 $"block_{blockIndex} mixes polygon and non-polygon arena records and cannot be rebuilt safely.");
         }
 
-        var rebuiltFaces = new List<Geom>();
+        // A glTF only has the attribute of a polygon. Its name and surface come from the nearest one it replaces.
+        var originals = GetPolygons(faces, vertexHeader);
+        var polygons = new List<AuthoredPolygon>();
         foreach (var imported in primitives)
         {
-            var templates = imported.Source.SourcePrimitiveIndices.Select(index => faces[index]).ToArray();
-            var sourceFace = templates[0];
-            var localToBlock = imported.Positions.Select(AddVertex).ToArray();
-            var blockIndices = imported.Indices
-                .Select(index => localToBlock[checked((int)index)])
-                .ToArray();
-            var originalPolygons = templates.SelectMany(face => face.Poly ?? []).ToArray();
-            var rebuilt = BuildPolygons(
-                imported.Source.StableName,
-                blockIndices,
-                worldVertices,
-                originalPolygons,
-                warnings);
-            foreach (var polygon in rebuilt)
+            var attribute = imported.Source.Attribute;
+            var candidates = originals.Where(original => original.Attribute == attribute).ToArray();
+            foreach (var polygon in PairTriangles(
+                GetSolidTriangles(imported.Indices, imported.Positions),
+                imported.Positions))
             {
-                polygon.Attribute = unchecked((ushort)imported.Source.Attribute);
-            }
-            for (var polygonOffset = 0; polygonOffset < rebuilt.Count; polygonOffset += byte.MaxValue)
-            {
-                var polygons = rebuilt.Skip(polygonOffset).Take(byte.MaxValue).ToArray();
-                var replacement = polygonOffset == 0 ? sourceFace : CloneFace(sourceFace);
-                replacement.Attribute = imported.Source.Attribute;
-                replacement.Poly = polygons;
-                replacement.Length = checked((byte)polygons.Length);
-                replacement.Data = (polygons.Length & 1) != 0
-                    ? replacement.Data.Length == 8 ? replacement.Data : new byte[8]
-                    : [];
-                replacement.Flag = (uint)(replacement.Length << 24 |
-                    replacement.Type << 16 |
-                    replacement.Field002 << 8 |
-                    replacement.Field003);
-                rebuiltFaces.Add(replacement);
+                var positions = polygon.Select(corner => imported.Positions[corner]).ToArray();
+                var centre = GetCentre(positions);
+                var nearest = candidates.MinBy(original => (GetCentre(original.Corners) - centre).LengthSquared)
+                    ?? throw new InvalidDataException($"{imported.Source.StableName} has no polygons to take a surface from.");
+                polygons.Add(new AuthoredPolygon(positions, attribute, nearest.Surface, nearest.Name));
             }
         }
-
-        faces.Clear();
-        faces.AddRange(rebuiltFaces);
-
-        var oldBase = vertexHeader.Data[vertexHeader.PositionStart];
-        var oldW = new Dictionary<Vector3, float>();
-        for (var sourceIndex = 0; vertexHeader.VertexStart + sourceIndex < vertexHeader.Data.Length; sourceIndex++)
+        if (polygons.Count == 0)
         {
-            var stored = vertexHeader.Data[vertexHeader.VertexStart + sourceIndex];
-            oldW.TryAdd(
-                new Vector3(stored.X + oldBase.X, stored.Y + oldBase.Y, stored.Z + oldBase.Z),
-                stored.W);
+            throw new InvalidDataException($"block_{blockIndex} has no collision left.");
         }
 
-        var prefix = vertexHeader.Data[..vertexHeader.VertexStart];
-        var rebuiltData = new Vector4[checked(prefix.Length + worldVertices.Count)];
-        prefix.CopyTo(rebuiltData, 0);
-        for (var index = 0; index < worldVertices.Count; index++)
+        var drafts = DraftBlocks(polygons);
+        if (drafts.Count != 1)
         {
-            var position = worldVertices[index];
-            rebuiltData[vertexHeader.VertexStart + index] = new Vector4(
-                position.X - oldBase.X,
-                position.Y - oldBase.Y,
-                position.Z - oldBase.Z,
-                oldW.GetValueOrDefault(position));
+            // Fewer and larger records take less space.
+            drafts = DraftBlocks(polygons, byte.MaxValue);
         }
-        vertexHeader.Data = rebuiltData;
-        vertexHeader.Length = rebuiltData.Length;
-        GeoBlockArenaBuilder.RebuildSequential(block, faces, vertexHeader);
-
         var owner = geometry.GeomGroups.FirstOrDefault(group => geometry.GeomGroupBlocks[group].Contains(block));
+        if (drafts.Count != 1 && owner == null)
+        {
+            throw new InvalidDataException($"block_{blockIndex} has more collision than one GEOM block can hold.");
+        }
+
+        var blockBase = vertexHeader.Data[vertexHeader.PositionStart].Xyz;
+        var compiled = drafts[0].Compile(blockBase, block);
+        faces.Clear();
+        faces.AddRange(compiled.Records);
+        vertexHeader.Data = compiled.Header.Data;
+        vertexHeader.Length = compiled.Header.Length;
+        vertexHeader.VertexStart = compiled.Header.VertexStart;
+        vertexHeader.FaceStart = compiled.Header.FaceStart;
+        vertexHeader.PositionStart = compiled.Header.PositionStart;
         if (owner == null)
         {
             return;
         }
-        changedGroups.Add(owner);
-        TryMoveBlockBaseToEditedCell(owner, vertexHeader, worldVertices, blockIndex, warnings);
 
-        static Geom CloneFace(Geom source) => new()
+        changedGroups.Add(owner);
+        MoveToEditedCell(vertexHeader);
+        // Many blocks of the game are full. What no longer fits goes to further blocks of the same cell.
+        for (var index = 1; index < drafts.Count; index++)
         {
-            Type = source.Type,
-            Field002 = source.Field002,
-            Field003 = source.Field003,
-            Name = source.Name,
-            Field014 = source.Field014,
-            Attribute = source.Attribute,
-            Data = []
-        };
+            var added = drafts[index].Compile(blockBase, new GeoBlock
+            {
+                Flag = block.Flag,
+                // Saving tells blocks apart by their offsets, and real ones are multiples of 16.
+                FaceOffset = block.FaceOffset + index,
+                VertexOffset = block.VertexOffset + index
+            });
+            // At the end, because the cells still refer to the others by their place in the list.
+            var groupBlocks = geometry.GeomGroupBlocks[owner];
+            geometry.GeomBlocks.Insert(geometry.GeomBlocks.IndexOf(groupBlocks[^1]) + 1, added.Block);
+            groupBlocks.Add(added.Block);
+            geometry.BlockFaceData.Add(added.Block, added.Records);
+            geometry.BlockVertexData.Add(added.Block, added.Header);
+            MoveToEditedCell(added.Header);
+        }
+
+        void MoveToEditedCell(GeoVertexHeader header) => TryMoveBlockBaseToEditedCell(
+            owner,
+            header,
+            header.Data[header.VertexStart..].Select(vertex => vertex.Xyz + blockBase).ToArray(),
+            blockIndex,
+            warnings);
+
+        static Vector3 GetCentre(Vector3[] corners) =>
+            corners.Aggregate(Vector3.Zero, (sum, corner) => sum + corner) / corners.Length;
     }
 
-    private static List<GeoPrimPoly> BuildPolygons(
-        string name,
-        IReadOnlyList<int> indices,
-        IReadOnlyList<Vector3> positions,
-        IReadOnlyList<GeoPrimPoly> originals,
-        ICollection<string> warnings)
+    private static List<AuthoredPolygon> GetPolygons(IReadOnlyList<Geom> faces, GeoVertexHeader header)
     {
-        var polygons = new List<GeoPrimPoly>();
-        var triangle = 0;
-        var degenerateCount = 0;
-        while (triangle * 3 < indices.Count)
+        var result = new List<AuthoredPolygon>();
+        var blockBase = header.Data[header.PositionStart].Xyz;
+        foreach (var face in faces)
         {
-            var offset = triangle * 3;
-            var first = new[] { indices[offset], indices[offset + 1], indices[offset + 2] };
-            int[] quad;
-            if ((triangle + 1) * 3 < indices.Count &&
-                TryPairTriangles(
-                    first,
-                    [indices[offset + 3], indices[offset + 4], indices[offset + 5]],
-                    positions,
-                    out quad))
+            foreach (var polygon in face.Poly ?? [])
             {
-                triangle += 2;
+                int a = polygon.Data[0], b = polygon.Data[1], c = polygon.Data[2], d = polygon.Data[3];
+                GeomUtils.FaceBitCalculation(polygon.Data[4], ref a, ref b, ref c, ref d);
+                int[] corners = d == a || d == c ? [a, b, c] : [a, b, c, d];
+                if (corners.All(corner => header.VertexStart + corner < header.Data.Length))
+                {
+                    result.Add(new AuthoredPolygon(
+                        corners.Select(corner => header.Data[header.VertexStart + corner].Xyz + blockBase).ToArray(),
+                        face.Attribute,
+                        polygon.Attribute,
+                        face.Name));
+                }
             }
-            else
-            {
-                quad = [first[0], first[1], first[2], first[2]];
-                triangle++;
-                degenerateCount++;
-            }
-
-            var data = new byte[6];
-            GeomUtils.EncodeFaceIndices(quad[0], quad[1], quad[2], quad[3], data);
-            var original = originals.Count == 0
-                ? null
-                : originals[Math.Min(polygons.Count, originals.Count - 1)];
-            if (original is { Data.Length: >= 6 })
-            {
-                data[5] = original.Data[5];
-            }
-            polygons.Add(new GeoPrimPoly(data, original?.Attribute ?? 0));
         }
-
-        if (degenerateCount != 0)
-        {
-            warnings.Add(
-                $"{name}: encoded {degenerateCount} unpaired triangles as degenerate GEOM quads.");
-        }
-        return polygons;
+        return result;
     }
 
     private static bool TryPairTriangles(

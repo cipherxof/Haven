@@ -128,6 +128,50 @@ public sealed class CollisionCompilerTests
         Assert.True(GeoStructureValidator.Validate(reloaded).IsValid);
     }
 
+    [Fact]
+    public void Changing_the_mesh_of_a_block_keeps_surfaces_and_names_and_updates_normals()
+    {
+        var geometry = Compile(Endianness.Big,
+            Quad("floor", "attr_0x4 SAND_A", (0, 0, 0), (0, 0, 1000), (1000, 0, 1000), (1000, 0, 0)),
+            Quad("ice", "attr_0x4 ICED_A", (2000, 0, 0), (2000, 0, 1000), (3000, 0, 1000), (3000, 0, 0)));
+        // The ice becomes one steep triangle.
+        using var changed = BuildGltf(new Mesh("block_0", "attr_0x4",
+            [(0, 0, 0), (0, 0, 1000), (1000, 0, 1000), (1000, 0, 0), (2000, 0, 0), (2000, 0, 1000), (2000, 1000, 0)],
+            [0, 1, 2, 0, 2, 3, 4, 6, 5]));
+
+        var summary = GeomMeshExchange.ImportTopology(geometry, changed);
+
+        Assert.Equal(1, summary.UpdatedBlocks);
+        var polygons = ReadPolygons(Reload(geometry)).ToDictionary(polygon => polygon.Name);
+        Assert.Equal((Hash("SAND_A"), new Vector3(0, 1, 0)), (polygons[Hash("floor")].Surface.Material, polygons[Hash("floor")].Normal));
+        Assert.Equal((Hash("ICED_A"), new Vector3(1, 0, 0)), (polygons[Hash("ice")].Surface.Material, polygons[Hash("ice")].Normal));
+    }
+
+    [Fact]
+    public void A_block_that_gets_too_much_collision_continues_in_other_blocks_of_its_cell()
+    {
+        const int side = 60;
+        var geometry = Compile(Endianness.Big,
+            Quad("floor", "attr_0x4 SAND_A", (0, 0, 0), (0, 0, 6000), (6000, 0, 6000), (6000, 0, 0)),
+            Quad("far", "attr_0x4 ICED_A", (21500, 0, 0), (21500, 0, 6000), (27000, 0, 6000), (27000, 0, 0)));
+        Assert.Equal(2, geometry.GeomBlocks.Count);
+        using var changed = BuildGltf(
+            Ground("block_0", side),
+            Quad("block_1", "attr_0x4", (21500, 0, 0), (21500, 0, 6000), (27000, 0, 6000), (27000, 0, 0)));
+
+        GeomMeshExchange.ImportTopology(geometry, changed);
+
+        var reloaded = Reload(geometry);
+        Assert.True(reloaded.GeomBlocks.Count > 2);
+        var issues = GeoStructureValidator.Validate(reloaded);
+        Assert.True(issues.IsValid, string.Join("\n", issues.Issues));
+        var polygons = ReadPolygons(reloaded).ToLookup(polygon => polygon.Name);
+        Assert.Equal(side * side * 2, polygons[Hash("floor")].Sum(polygon => polygon.Corners.Length - 2));
+        Assert.All(polygons[Hash("floor")], polygon => Assert.Equal(Hash("SAND_A"), polygon.Surface.Material));
+        Assert.All(polygons[Hash("far")], polygon => Assert.Equal(Hash("ICED_A"), polygon.Surface.Material));
+        Assert.Single(polygons[Hash("far")]);
+    }
+
     [Theory]
     [InlineData("attr_0x4 CONC_Z")]
     [InlineData("attr_0x4 CONC_A PINK")]
