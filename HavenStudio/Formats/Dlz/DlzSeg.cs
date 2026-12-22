@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,6 +11,7 @@ public class DlzSeg
 {
     private byte[] _leadingPadding = Array.Empty<byte>();
     private readonly List<byte[]> _chunkPadding = new();
+    private readonly bool _isPackedSizeBigEndian;
 
     public uint Magic;
     public ushort Flag;
@@ -42,22 +44,31 @@ public class DlzSeg
         Flag = reader.ReadUInt16();
         ChunkCount = reader.ReadUInt16();
         SizeDecompressed = reader.ReadUInt32();
-        SizeCompressed = BitConverter.ToUInt32(reader.ReadBytes(sizeof(uint)));
+        var packedSize = reader.ReadBytes(sizeof(uint));
+
+        var indexBytes = (long)ChunkCount * 8;
+        if (indexBytes > availableEnd - reader.BaseStream.Position)
+            throw new InvalidDataException($"DLZ segment index at 0x{segmentStart:X} is truncated.");
+
+        for (var i = 0; i < ChunkCount; i++)
+        {
+            SegIndex.Add(new DlzSegIndex(reader));
+        }
+
+        // Nearly all files have this size in little-endian, whatever the order of the rest. A few of MGO2 do not.
+        SizeCompressed = BinaryPrimitives.ReadUInt32LittleEndian(packedSize);
+        var bigEndianSize = BinaryPrimitives.ReadUInt32BigEndian(packedSize);
+        if (!IsPossibleSize(SizeCompressed) && IsPossibleSize(bigEndianSize))
+        {
+            _isPackedSizeBigEndian = true;
+            SizeCompressed = bigEndianSize;
+        }
 
         var segmentEnd = checked(segmentStart + SizeCompressed);
         if (segmentEnd > availableEnd)
         {
             throw new InvalidDataException(
                 $"DLZ segment at 0x{segmentStart:X} declares {SizeCompressed} bytes, beyond its available range.");
-        }
-
-        var indexBytes = (long)ChunkCount * 8;
-        if (indexBytes > segmentEnd - reader.BaseStream.Position)
-            throw new InvalidDataException($"DLZ segment index at 0x{segmentStart:X} is truncated.");
-
-        for (var i = 0; i < ChunkCount; i++)
-        {
-            SegIndex.Add(new DlzSegIndex(reader));
         }
 
         var metadataEnd = reader.BaseStream.Position;
@@ -105,6 +116,10 @@ public class DlzSeg
         }
 
         ValidateLayout();
+
+        bool IsPossibleSize(uint size) =>
+            size <= availableEnd - segmentStart &&
+            (ChunkCount == 0 || size >= SegIndex[^1].ChunkOffset - 1L + SegIndex[^1].SizeCompressed);
     }
 
     public DlzSeg(uint magic, ushort flag, ushort chunkCount, uint sizeDecompressed, uint sizeCompressed)
@@ -125,7 +140,16 @@ public class DlzSeg
         writer.Write(Flag);
         writer.Write(ChunkCount);
         writer.Write(SizeDecompressed);
-        writer.Write(BitConverter.GetBytes(SizeCompressed));
+        var packedSize = new byte[sizeof(uint)];
+        if (_isPackedSizeBigEndian)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(packedSize, SizeCompressed);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(packedSize, SizeCompressed);
+        }
+        writer.Write(packedSize);
 
         foreach (var index in SegIndex)
         {

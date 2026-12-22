@@ -38,6 +38,33 @@ public sealed class TextureContainerTests
         Assert.Equal(textures.Select(texture => texture.Data), saved.Textures.Select(texture => texture.Data));
     }
 
+    [Theory]
+    [InlineData(Endianness.Big)]
+    [InlineData(Endianness.Little)]
+    public void The_packed_size_can_have_either_byte_order(Endianness endianness)
+    {
+        var data = new byte[300_000];
+        new Random(1).NextBytes(data);
+        using var stream = new MemoryStream();
+        DlzFile.Pack(data).Save(stream, endianness);
+        var file = stream.ToArray();
+        var segments = 0;
+        for (var start = 0; start < file.Length; start += 0x20000, segments++)
+        {
+            file.AsSpan(start + 12, 4).Reverse();
+        }
+        Assert.True(segments > 1);
+
+        var archive = new DlzFile(new MemoryStream(file), endianness);
+
+        using var unpacked = new MemoryStream();
+        archive.Unpack(unpacked);
+        Assert.Equal(data, unpacked.ToArray());
+        using var saved = new MemoryStream();
+        archive.Save(saved, endianness);
+        Assert.Equal(file, saved.ToArray());
+    }
+
     [Fact]
     public void Replacing_the_end_keeps_what_was_packed_before_it()
     {
