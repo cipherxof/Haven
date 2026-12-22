@@ -104,8 +104,7 @@ public partial class InsertCommandDialog : Window
             Title = "Select Model",
             Width = 500,
             Height = 400,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Avalonia.Media.Brushes.Black
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
 
         var listBox = new ListBox

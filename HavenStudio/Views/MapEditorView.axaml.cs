@@ -1,61 +1,68 @@
 using System;
+using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using HavenStudio.Editors;
+using HavenStudio.Services.FileExplorer;
+using HavenStudio.Utils;
 using HavenStudio.Windows;
 
 namespace HavenStudio.Views;
 
+/// <summary>The 3D viewport and the tools that float over it.</summary>
 public partial class MapEditorView : UserControl
 {
+    private const double Gap = 12;
+
+    private FileExplorerOperations? _operations;
+
     public MapEditorView()
     {
         InitializeComponent();
+        LayoutUpdated += (_, _) => AvoidOverlaps();
     }
+
+    public MinimapView MinimapCard => Minimap;
+
+    public void InitializeOperations(FileExplorerOperations operations) => _operations = operations;
+
+    public void ClearOperations() => _operations = null;
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
-    private async void OnSaveCollision(object? sender, RoutedEventArgs eventArgs)
+    /// <summary>In a narrow viewport, stacks the bars that would otherwise cover each other.</summary>
+    private void AvoidOverlaps()
     {
-        if (ViewModel is not { } viewModel)
+        ModeBar.IsVisible = ViewModel is { } viewModel &&
+            (viewModel.MapEditor.IsCollisionMode || viewModel.MapEditor.IsNavigationMode);
+        var stackTop = ViewBar.Bounds.Width + ModeBar.Bounds.Width + 3 * Gap > Bounds.Width;
+        SetMargin(ModeBar, new Thickness(Gap, stackTop ? ViewBar.Bounds.Height + 2 * Gap : Gap, Gap, Gap));
+        var stackBottom = Dock.Bounds.Width + 2 * (Minimap.Bounds.Width + 2 * Gap) > Bounds.Width;
+        SetMargin(Minimap, new Thickness(Gap, Gap, Gap, stackBottom ? Dock.Bounds.Height + 2 * Gap : Gap));
+
+        static void SetMargin(Control control, Thickness margin)
         {
-            return;
+            if (control.Margin != margin)
+            {
+                control.Margin = margin;
+            }
         }
+    }
 
-        try
+    private async void OnOpenStage(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is MainWindow window)
         {
-            await viewModel.MapEditor.SaveAsync();
-        }
-        catch (Exception exception)
-        {
-            HavenStudio.Utils.MessageDialog.Error("Map Save Error", exception.Message);
+            await window.OpenFolderAsync();
         }
     }
 
-    private void OnShowAll(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.CollisionEditor.SetAllBlocksVisible(true);
-        ViewModel?.CollisionEditor.SetAllEffectsVisible(true);
-    }
+    private void OnDismissNotice(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.DismissNotice();
+    private void OnFrame(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.FocusSelected();
+    private void OnAddLight(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightToSelectedGroup();
+    private void OnAddLightGroup(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightGroup();
 
-    private void OnHideAll(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.CollisionEditor.SetAllBlocksVisible(false);
-        ViewModel?.CollisionEditor.SetAllEffectsVisible(false);
-    }
-
-    private void OnOutlineDoubleTapped(object? sender, TappedEventArgs eventArgs)
-    {
-        ViewModel?.MapEditor.FocusSelected();
-    }
-
-    private void OnSnapEffectToCamera(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.CollisionEditor.SnapSelectedEffectToCamera();
-    }
-
-    private void OnAddEffect(object? sender, RoutedEventArgs eventArgs)
+    private void OnAddEffect(object? sender, RoutedEventArgs e)
     {
         try
         {
@@ -63,63 +70,57 @@ public partial class MapEditorView : UserControl
         }
         catch (Exception exception)
         {
-            HavenStudio.Utils.MessageDialog.Error("Add Effect Error", exception.Message);
+            MessageDialog.Error("Add Effect Error", exception.Message);
         }
     }
 
-    private void OnDeleteEffect(object? sender, RoutedEventArgs eventArgs)
+    private async void OnGenerate(object? sender, RoutedEventArgs e)
     {
+        GenerateButton.Flyout?.Hide();
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
         try
         {
-            ViewModel?.MapEditor.DeleteSelectedEffect();
+            await viewModel.MapEditor.NavigationEditor.GenerateNavigationAsync();
         }
         catch (Exception exception)
         {
-            HavenStudio.Utils.MessageDialog.Error("Delete Effect Error", exception.Message);
+            MessageDialog.Error("Navigation Generate", exception.Message);
         }
     }
 
-    private void OnAddLightGroup(object? sender, RoutedEventArgs eventArgs)
+    private async void OnImportPositions(object? sender, RoutedEventArgs e) =>
+        await RunOnGeomAsync((operations, geom) => operations.ImportGeomGltfPositionsAsync(geom));
+
+    private async void OnImportMesh(object? sender, RoutedEventArgs e) =>
+        await RunOnGeomAsync((operations, geom) => operations.ImportGeomGltfTopologyAsync(geom));
+
+    private async void OnTransportEffects(object? sender, RoutedEventArgs e) =>
+        await RunOnGeomAsync((operations, geom) => operations.TransportGeomEffectsAsync(geom));
+
+    private async void OnExportGltf(object? sender, RoutedEventArgs e) =>
+        await RunOnGeomAsync((operations, geom) => operations.ExportGeomGltfAsync(geom));
+
+    private async void OnNewGeom(object? sender, RoutedEventArgs e)
     {
-        ViewModel?.MapEditor.AddLightGroup();
+        if (_operations is { } operations)
+        {
+            await operations.CreateGeomFromGltfAsync();
+        }
     }
 
-    private void OnAddLight(object? sender, RoutedEventArgs eventArgs)
+    /// <summary>Runs a file list operation on the GEOM that is open in the editor.</summary>
+    private async Task RunOnGeomAsync(Func<FileExplorerOperations, FileNode, Task> run)
     {
-        ViewModel?.MapEditor.AddLightToSelectedGroup();
+        if (_operations is { } operations && ViewModel?.CollisionEditor.GeomWorkspacePath is { } path)
+        {
+            await run(operations, new FileNode(path.FileName, path, [], isDirectory: false));
+        }
     }
 
-    private void OnDeleteLight(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.MapEditor.DeleteSelectedLight();
-    }
-
-    private void OnDeleteLightGroup(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.MapEditor.DeleteSelectedLightGroup();
-    }
-
-    private void OnGrowLightBounds(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.MapEditor.GrowSelectedLightBounds();
-    }
-
-    private void OnToggleInspector(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.MapEditor.ToggleInspector();
-    }
-
-    private void OnUndo(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.MapEditor.Undo();
-    }
-
-    private void OnRedo(object? sender, RoutedEventArgs eventArgs)
-    {
-        ViewModel?.MapEditor.Redo();
-    }
-
-    private async void OnAddObject(object? sender, RoutedEventArgs eventArgs)
+    private async void OnAddObject(object? sender, RoutedEventArgs e)
     {
         var viewModel = ViewModel;
         if (viewModel == null || TopLevel.GetTopLevel(this) is not Window owner)
@@ -146,16 +147,5 @@ public partial class MapEditorView : UserControl
         }
 
         await viewModel.MapEditor.AddObjectAsync(bytes, dialog.ResultTargetProcedure);
-    }
-
-    private async void OnDuplicatePlacement(object? sender, RoutedEventArgs eventArgs)
-    {
-        if (ViewModel is not { } viewModel ||
-            sender is not Control { DataContext: PlacementEntity placement })
-        {
-            return;
-        }
-
-        await viewModel.MapEditor.DuplicatePlacementAsync(placement);
     }
 }

@@ -22,27 +22,12 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
     private float _rotationX;
     private float _rotationY;
     private float _rotationZ;
-    private bool _isExpanded;
 
     public GeoEffect Effect { get; }
     public ObservableCollection<CollisionEffectViewModel> Children { get; } = new();
     public ObservableCollection<CollisionEffectViewModel> VisibleChildren { get; } = new();
     public CollisionEffectViewModel? Parent { get; set; }
     public string DisplayName => BuildDisplayName();
-    public bool IsExpanded
-    {
-        get => _isExpanded;
-        set
-        {
-            if (_isExpanded == value)
-            {
-                return;
-            }
-
-            _isExpanded = value;
-            OnPropertyChanged();
-        }
-    }
 
     public bool IsVisible
     {

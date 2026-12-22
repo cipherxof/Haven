@@ -4,81 +4,33 @@
              xmlns:workspace="clr-namespace:HavenStudio.Services.Workspace"
              x:Class="HavenStudio.Views.NavigationEditorView"
              x:DataType="nav:NavigationEditorViewModel">
-    <Expander Header="Navigation" IsExpanded="True" HorizontalAlignment="Stretch">
-        <ScrollViewer MaxHeight="520" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="5">
-                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/>
-                <Grid ColumnDefinitions="*,Auto">
-                    <ComboBox ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}"
-                              HorizontalAlignment="Stretch" MinWidth="120"
-                              ToolTip.Tip="Navigation documents in the active directory. Ambiguous companions require explicit selection.">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="workspace:WorkspacePath">
-                                <TextBlock Text="{Binding FileName}" ToolTip.Tip="{Binding PhysicalPath}"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Button Grid.Column="1" Content="Open" Click="OnOpen"/>
-                </Grid>
-                <TreeView Height="170" ItemsSource="{Binding Outline}" SelectedItem="{Binding Selected}">
-                    <TreeView.DataTemplates>
-                        <TreeDataTemplate DataType="nav:NavigationOutlineItem" ItemsSource="{Binding Children}">
-                            <TextBlock Text="{Binding Label}"/>
-                        </TreeDataTemplate>
-                    </TreeView.DataTemplates>
-                </TreeView>
-                <WrapPanel>
-                    <Button Content="Focus" Click="OnFocus"/>
-                    <Button Content="Isolate" Click="OnIsolate"/>
-                    <Button Content="All" Click="OnAll"/>
-                    <Button Content="Save" Click="OnSave"/>
-                    <Button Content="Generate" Click="OnGenerate" IsEnabled="{Binding CanGenerate}"
-                            ToolTip.Tip="Generate ZON + NV2 from the loaded GEOM."/>
-                    <Button Content="Save As…" Click="OnSaveAs"/>
-                    <Button Content="Export LE…" Click="OnExportLittle" ToolTip.Tip="Export a little-endian copy, preserving format version."/>
-                    <Button Content="Export BE…" Click="OnExportBig" ToolTip.Tip="Export a big-endian copy, preserving format version."/>
-                    <Button Content="Discard &amp; close" Click="OnDiscard"/>
-                </WrapPanel>
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
-                    <TextBlock Text="Node stride" VerticalAlignment="Center" FontSize="11"/>
-                    <TextBox Grid.Column="1" Text="{Binding NodeStride}" Watermark="auto"
-                             ToolTip.Tip="Grid cells between generated nodes; higher is sparser. Empty starts at 4 and auto-coarsens to fit the 256-node cap."/>
-                </Grid>
-                <TextBlock Text="Node / portal base Y limits" FontSize="11"/>
-                <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="3">
-                    <TextBox Text="{Binding MinimumY}" Watermark="Min Y"/>
-                    <TextBox Grid.Column="1" Text="{Binding MaximumY}" Watermark="Max Y"/>
-                    <Button Grid.Column="2" Content="Filter" Click="OnFilter"/>
-                </Grid>
-                <TextBlock Text="{Binding Inspector}" TextWrapping="Wrap" FontSize="11"/>
-                <StackPanel IsVisible="{Binding CanEditNode}" Spacing="5">
-                    <TextBlock Text="Position (X / Y / Z)"/>
-                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="3">
-                        <TextBox Text="{Binding X}"/>
-                        <TextBox Grid.Column="1" Text="{Binding Y}"/>
-                        <TextBox Grid.Column="2" Text="{Binding Z}"/>
-                    </Grid>
-                    <TextBlock Text="Authored size (X / Y / Z)"/>
-                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="3">
-                        <TextBox Text="{Binding SizeX}"/>
-                        <TextBox Grid.Column="1" Text="{Binding SizeY}"/>
-                        <TextBox Grid.Column="2" Text="{Binding SizeZ}"/>
-                    </Grid>
-                    <Button Content="Apply · preserve link weights" Click="OnApply"/>
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="3">
-                        <TextBox Text="{Binding TargetNode}" Watermark="Target node slot" ToolTip.Tip="Target node array slot in this zone"/>
-                        <TextBox Grid.Column="1" Text="{Binding Distance}" Watermark="Authored distance" ToolTip.Tip="Explicit authored distance; never inferred from position"/>
-                    </Grid>
-                    <CheckBox Content="Also change reciprocal link" IsChecked="{Binding Reciprocal}"/>
-                    <WrapPanel>
-                        <Button Content="Connect / weight" Click="OnConnect"/>
-                        <Button Content="Disconnect" Click="OnDisconnect"/>
-                        <Button Content="Preview route" Click="OnRoute"/>
-                        <Button Content="Locate in NV2" Click="OnLocate"/>
-                    </WrapPanel>
-                </StackPanel>
-                <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
-            </StackPanel>
-        </ScrollViewer>
-    </Expander>
+    <StackPanel Width="290" Spacing="8">
+        <TextBlock Classes="heading" Text="Navigation files"/>
+        <TextBlock Classes="muted" Text="{Binding Summary, TargetNullValue=None open}" TextWrapping="Wrap"/>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <ComboBox ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}"
+                      ToolTip.Tip="Navigation documents in the active directory. Ambiguous companions require explicit selection.">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="workspace:WorkspacePath">
+                        <TextBlock Text="{Binding FileName}" ToolTip.Tip="{Binding PhysicalPath}" TextTrimming="CharacterEllipsis"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="1" Content="Open" Click="OnOpen"/>
+        </Grid>
+        <WrapPanel ItemSpacing="6" LineSpacing="6">
+            <Button Content="Save" Click="OnSave" ToolTip.Tip="Save only the navigation files"/>
+            <Button Content="Save as…" Click="OnSaveAs"/>
+            <Button Content="Export LE…" Click="OnExportLittle" ToolTip.Tip="Export a little-endian copy, preserving format version."/>
+            <Button Content="Export BE…" Click="OnExportBig" ToolTip.Tip="Export a big-endian copy, preserving format version."/>
+            <Button Content="Discard and close" Click="OnDiscard" ToolTip.Tip="Close the navigation files and lose their unsaved edits"/>
+        </WrapPanel>
+        <TextBlock Classes="heading" Margin="0,8,0,0" Text="Show by height"/>
+        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="6">
+            <TextBox Text="{Binding MinimumY}" Watermark="Lowest Y" ToolTip.Tip="Hide nodes and portal bases below this height"/>
+            <TextBox Grid.Column="1" Text="{Binding MaximumY}" Watermark="Highest Y" ToolTip.Tip="Hide nodes and portal bases above this height"/>
+            <Button Grid.Column="2" Content="Apply" Click="OnFilter"/>
+            <Button Grid.Column="3" Content="Clear" Click="OnAll" ToolTip.Tip="Show all navigation again"/>
+        </Grid>
+    </StackPanel>
 </UserControl>

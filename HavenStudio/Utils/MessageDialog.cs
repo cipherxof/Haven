@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Lucide.Avalonia;
 
 namespace HavenStudio.Utils;
 
@@ -23,98 +26,63 @@ public static class MessageDialog
         var lifetime = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
         var owner = lifetime?.MainWindow;
 
-        var (iconText, iconColor, borderColor, windowTitle) = type switch
+        var (icon, iconBrush, windowTitle) = type switch
         {
-            MessageType.Info      => ("ℹ", Colors.Blue, new SolidColorBrush(Colors.Blue), "Info"),
-            MessageType.Warning   => ("⚠", Colors.Orange, new SolidColorBrush(Colors.Orange), "Warning"),
-            MessageType.Error     => ("✕", Colors.Red, new SolidColorBrush(Colors.Red), "Error"),
-            _                     => (null, default(Color), null, string.Empty)
+            MessageType.Info => (LucideIconKind.Info, "FocusBrush", "Info"),
+            MessageType.Warning => (LucideIconKind.TriangleExclamationPoint, "LightsBrush", "Warning"),
+            MessageType.Error => (LucideIconKind.CircleX, "AxisXBrush", "Error"),
+            _ => (default, null, string.Empty)
         };
 
-        var panel = new StackPanel();
-
-        if (type != MessageType.None && iconText != null)
+        var text = new StackPanel { Spacing = 6 };
+        if (!string.IsNullOrEmpty(title))
         {
-            // Icon + title on the same line
-            var headerRow = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(16, 12, 16, 4),
-                Spacing = 8,
-            };
-
-            headerRow.Children.Add(new TextBlock
-            {
-                Text = iconText,
-                FontSize = 28,
-                FontWeight = FontWeight.Bold,
-                Foreground = new SolidColorBrush(iconColor),
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            });
-
-            if (!string.IsNullOrEmpty(title))
-            {
-                headerRow.Children.Add(new TextBlock
-                {
-                    Text = title,
-                    FontSize = 16,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = Brushes.White,
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                });
-            }
-
-            panel.Children.Add(headerRow);
+            var heading = new TextBlock { Text = title, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+            heading.Classes.Add("heading");
+            text.Children.Add(heading);
         }
-        else if (!string.IsNullOrEmpty(title))
-        {
-            // No icon — show title as a standalone header
-            panel.Children.Add(new TextBlock
-            {
-                Text = title,
-                FontSize = 16,
-                FontWeight = FontWeight.SemiBold,
-                Foreground = Brushes.White,
-                Margin = new Thickness(16, 12, 16, 4),
-            });
-        }
-
-        panel.Children.Add(new TextBlock
-        {
-            Text = message,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(16, 0, 16, 8),
-            Foreground = Brushes.White,
-        });
+        text.Children.Add(new SelectableTextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
 
         var okButton = new Button
         {
             Content = "OK",
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
-            Margin = new Thickness(16, 0, 16, 12),
-            Width = 90,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            MinWidth = 80,
+            IsDefault = true,
+            IsCancel = true
         };
+        okButton.Classes.Add("primary");
 
-        panel.Children.Add(okButton);
+        var body = new DockPanel { HorizontalSpacing = 12 };
+        if (iconBrush != null)
+        {
+            var mark = new LucideIcon { Kind = icon, Size = 20, VerticalAlignment = VerticalAlignment.Top };
+            mark[!TemplatedControl.ForegroundProperty] = new DynamicResourceExtension(iconBrush);
+            DockPanel.SetDock(mark, Dock.Left);
+            body.Children.Add(mark);
+        }
+        body.Children.Add(text);
 
         var dialog = new Window
         {
             Title = windowTitle,
             Width = 450,
+            MaxHeight = 640,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             CanResize = false,
-            Background = Brushes.Black,
-            Content = panel
+            Content = new DockPanel
+            {
+                Margin = new Thickness(18),
+                VerticalSpacing = 18,
+                Children = { okButton, new ScrollViewer { Content = body } }
+            }
         };
-
-        if (borderColor != null)
-        {
-            dialog.BorderThickness = new Thickness(2);
-            dialog.BorderBrush = borderColor;
-        }
+        DockPanel.SetDock(okButton, Dock.Bottom);
 
         okButton.Click += (_, _) => dialog.Close();
+        dialog.Opened += (_, _) => okButton.Focus();
         if (owner != null)
         {
             _ = dialog.ShowDialog(owner);

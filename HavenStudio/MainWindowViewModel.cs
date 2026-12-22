@@ -31,10 +31,20 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public CollisionEditorViewModel CollisionEditor { get; }
     public MapEditorViewModel MapEditor { get; }
     public MinimapViewModel Minimap { get; } = new();
+    public SceneTreeViewModel SceneTree { get; }
+    public CommandPaletteViewModel Palette { get; }
     public IWorkspaceCatalog? Workspace => _workspaceSession.Catalog;
     public WorkspaceSnapshot? WorkspaceSnapshot => Workspace?.Snapshot ?? _workspaceSession.Snapshot;
 
-    private int _selectedTabIndex;
+    private const int UnsavedCheckInterval = 4;
+
+    private EditorMode _mode = EditorMode.Layout;
+    private EditorMode _lastMapMode = EditorMode.Layout;
+    private bool _isInspectorVisible = true;
+    private bool _isScenePanelVisible = true;
+    private bool _isOverhead;
+    private int _statusTicks;
+    private IReadOnlyList<string> _unsavedDocuments = [];
     private string _rootFolderName = string.Empty;
     private string? _rootFolderPath;
     private readonly WorkspaceSession _workspaceSession = new();
@@ -44,37 +54,142 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private DispatcherTimer? _statusTimer;
     private bool _disposed;
 
-    public int SelectedTabIndex
+    public EditorMode Mode
     {
-        get => _selectedTabIndex;
+        get => _mode;
         set
         {
-            if (_selectedTabIndex == value)
+            if (_mode == value)
             {
                 return;
             }
 
-            _selectedTabIndex = value;
+            _mode = value;
+            if (value != EditorMode.Scripting)
+            {
+                _lastMapMode = value;
+                if (MapEditor.Mode != value)
+                {
+                    MapEditor.Mode = value;
+                    SceneTree.ShowMode(value);
+                }
+            }
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedModeIndex));
             OnPropertyChanged(nameof(IsMapSelected));
             OnPropertyChanged(nameof(IsScriptingSelected));
+            OnPropertyChanged(nameof(IsInspectorShown));
         }
     }
 
-    public bool IsMapSelected => SelectedTabIndex == 0;
-    public bool IsScriptingSelected => SelectedTabIndex == 1;
+    public int SelectedModeIndex
+    {
+        get => (int)_mode;
+        set
+        {
+            if (Enum.IsDefined((EditorMode)value))
+            {
+                Mode = (EditorMode)value;
+            }
+        }
+    }
 
-    public string StatusLeftText => BuildStatusLeftText();
+    public bool IsMapSelected => _mode != EditorMode.Scripting;
+    public bool IsScriptingSelected => _mode == EditorMode.Scripting;
+
+    public bool IsScenePanelVisible
+    {
+        get => _isScenePanelVisible;
+        set
+        {
+            _isScenePanelVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsInspectorVisible
+    {
+        get => _isInspectorVisible;
+        set
+        {
+            _isInspectorVisible = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsInspectorShown));
+        }
+    }
+
+    public bool IsInspectorShown => _isInspectorVisible && IsMapSelected;
+
+    public bool IsOverhead
+    {
+        get => _isOverhead;
+        set
+        {
+            SceneHost.SetOverhead(value);
+            RefreshOverhead();
+        }
+    }
+
+    public bool IsPerspective
+    {
+        get => !_isOverhead;
+        set => IsOverhead = !value;
+    }
+
+    public int UnsavedCount => _unsavedDocuments.Count;
+    public bool HasUnsavedChanges => _unsavedDocuments.Count > 0;
+    public string SaveToolTip => HasUnsavedChanges
+        ? $"Save {string.Join(", ", _unsavedDocuments)} (Ctrl+S)"
+        : "No unsaved changes";
+
+    public string CameraText => BuildCameraText();
     public string RootFolderName => _rootFolderName;
+    public bool HasStage => !string.IsNullOrEmpty(_rootFolderPath);
+    public string StageName => string.IsNullOrEmpty(_rootFolderName) ? "Open a stage" : _rootFolderName;
     public string? RootFolderPath => _rootFolderPath;
     public bool IsWorkspaceScanning => _isWorkspaceScanning;
     public WorkspaceScanProgress? WorkspaceScanProgress => _workspaceScanProgress;
     public MainWindowViewModel()
     {
+        // Loads the saved game choice. Until it is read, files are parsed with the wrong byte order.
+        _ = SettingsStore.Current;
         GcxEditor = new GcxEditorViewModel(SceneHost);
         CollisionEditor = new CollisionEditorViewModel(SceneHost);
         MapEditor = new MapEditorViewModel(SceneHost, CollisionEditor, GcxEditor);
+        SceneTree = new SceneTreeViewModel(MapEditor);
+        Palette = new CommandPaletteViewModel(SceneTree, OpenMatch);
         StartStatusTimer();
+    }
+
+    /// <summary>Returns from Scripting to the map mode used last.</summary>
+    public void ShowMap() => Mode = _lastMapMode;
+
+    private void OpenMatch(SceneTreeMatch match)
+    {
+        ShowMap();
+        MapEditor.SelectedOutlineItem = match.Item;
+        MapEditor.FocusSelected();
+    }
+
+    public void RefreshUnsaved()
+    {
+        var documents = MapEditor.UnsavedDocuments;
+        if (documents.SequenceEqual(_unsavedDocuments))
+        {
+            return;
+        }
+        _unsavedDocuments = documents;
+        OnPropertyChanged(nameof(UnsavedCount));
+        OnPropertyChanged(nameof(HasUnsavedChanges));
+        OnPropertyChanged(nameof(SaveToolTip));
+    }
+
+    private void RefreshOverhead()
+    {
+        // Turning the camera leaves the overhead view, so the switch follows the camera.
+        _isOverhead = SceneHost.IsOverhead;
+        OnPropertyChanged(nameof(IsOverhead));
+        OnPropertyChanged(nameof(IsPerspective));
     }
 
     private void StartStatusTimer()
@@ -90,19 +205,26 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnStatusTimerTick(object? sender, EventArgs e)
     {
-        OnPropertyChanged(nameof(StatusLeftText));
+        OnPropertyChanged(nameof(CameraText));
+        if (_isOverhead != SceneHost.IsOverhead)
+        {
+            RefreshOverhead();
+        }
+        if (++_statusTicks % UnsavedCheckInterval == 0)
+        {
+            RefreshUnsaved();
+        }
     }
 
-    private string BuildStatusLeftText()
+    private string BuildCameraText()
     {
-        const string baseText = "";
         if (!IsMapSelected)
         {
-            return baseText;
+            return string.Empty;
         }
 
         var pos = SceneHost.Scene.Camera.Position;
-        return $"{baseText}{pos.X:0.00}, {pos.Y:0.00}, {pos.Z:0.00}";
+        return $"{pos.X:0.00}, {pos.Y:0.00}, {pos.Z:0.00}";
     }
 
     public void AddModel(string modelType)
@@ -187,6 +309,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         _rootFolderName = rootDirectory.Name;
         _rootFolderPath = folderPath;
         OnPropertyChanged(nameof(RootFolderName));
+        OnPropertyChanged(nameof(StageName));
+        OnPropertyChanged(nameof(HasStage));
 
         GcxEditor.SetWorkspace(catalog, snapshot);
         CollisionEditor.SetWorkspace(catalog);
@@ -410,6 +534,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             _statusTimer = null;
         }
 
+        SceneTree.Dispose();
         GcxEditor.Dispose();
         MapEditor.Dispose();
         Minimap.Dispose();

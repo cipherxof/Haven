@@ -132,8 +132,8 @@
                         Orientation="Horizontal"
                         HorizontalAlignment="Right"
                         Spacing="8">
-                <Button Content="Cancel" Click="OnCancel" Width="80"/>
-                <Button Content="Insert" Click="OnInsert" Width="80"/>
+                <Button IsCancel="True" Content="Cancel" Click="OnCancel" Width="80"/>
+                <Button Classes="primary" Content="Insert" Click="OnInsert" Width="80"/>
             </StackPanel>
         </Grid>
     </Border>

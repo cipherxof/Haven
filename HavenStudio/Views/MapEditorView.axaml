@@ -1,493 +1,211 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:HavenStudio"
-        xmlns:editors="clr-namespace:HavenStudio.Editors"
-        xmlns:views="clr-namespace:HavenStudio.Views"
-        x:Class="HavenStudio.Views.MapEditorView"
-        x:DataType="local:MainWindowViewModel">
-    <Border Background="{DynamicResource PanelBackgroundBrush}"
-            BorderBrush="{DynamicResource PanelBorderBrush}"
-            BorderThickness="1"
-            Padding="10"
-            IsVisible="{Binding IsMapSelected}">
-        <Grid RowDefinitions="Auto,*" RowSpacing="8">
-            <Border Grid.Row="0"
-                    Background="{DynamicResource AccentSoftBrush}"
-                    BorderBrush="{DynamicResource PanelBorderBrush}"
-                    BorderThickness="0,0,0,1"
-                    Padding="10,8"
-                    Margin="-10,-10,-10,0">
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="8">
-                    <StackPanel Spacing="2">
-                        <TextBlock FontSize="14" FontWeight="SemiBold" Text="Map Editor"/>
-                        <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                   Text="{Binding CollisionEditor.GeomFileName}"/>
-                    </StackPanel>
-                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="2"
-                               Orientation="Horizontal" HorizontalAlignment="Left">
-                        <WrapPanel.Styles>
-                            <Style Selector="CheckBox"><Setter Property="Margin" Value="0,0,12,0"/></Style>
-                        </WrapPanel.Styles>
-                        <CheckBox Content="Models" IsChecked="{Binding MapEditor.VisualModelsVisible}"/>
-                        <CheckBox Content="Placements" IsChecked="{Binding MapEditor.PlacementsVisible}"/>
-                        <CheckBox Content="Collision" IsChecked="{Binding MapEditor.CollisionVisible}"/>
-                        <CheckBox Content="Effects" IsChecked="{Binding MapEditor.EffectsVisible}"/>
-                        <CheckBox Content="Lights" IsChecked="{Binding MapEditor.LightsVisible}"/>
-                        <CheckBox Content="Game lighting"
-                                  IsChecked="{Binding MapEditor.GameLightingEnabled}"
-                                  IsEnabled="{Binding MapEditor.HasLights}"
-                                  ToolTip.Tip="Preview LT lighting on stage geometry and placed models. Disable to restore original vertex colors."/>
-                        <CheckBox Content="Grid" IsChecked="{Binding MapEditor.GridVisible}"/>
-                        <ComboBox Width="170"
-                                  ToolTip.Tip="Show collision primitives containing the selected attribute flag."
-                                  ItemsSource="{Binding CollisionEditor.CollisionFlagFilters}"
-                                  SelectedItem="{Binding CollisionEditor.SelectedCollisionFlagFilter}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="editors:CollisionFlagFilterOption">
-                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <CheckBox Content="Nav"
-                                  IsChecked="{Binding MapEditor.NavigationVisible}"
-                                  ToolTip.Tip="Show ZON movement nodes/links and NV2 fine-nav from the stage navigation files."/>
-                        <CheckBox Content="ZON" IsChecked="{Binding MapEditor.NavigationShowZon}"/>
-                        <CheckBox Content="Portal extents" IsChecked="{Binding MapEditor.NavigationShowExtents}"/>
-                        <CheckBox Content="Bounds" IsChecked="{Binding MapEditor.NavigationShowGroups}"/>
-                        <CheckBox Content="NV2"
-                                  IsChecked="{Binding MapEditor.NavigationShowNv2}"
-                                  IsEnabled="{Binding MapEditor.NavigationVisible}"
-                                  ToolTip.Tip="Show verified NV2 portal extents and portal group bounds. Cell surfaces are not reconstructed."/>
-                        <ComboBox Width="190"
-                                  ToolTip.Tip="Highlight one ZON movement zone (others dimmed)."
-                                  IsEnabled="{Binding MapEditor.HasNavigation}"
-                                  ItemsSource="{Binding MapEditor.NavigationZoneOptions}"
-                                  SelectedItem="{Binding MapEditor.SelectedNavigationZone}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="editors:NavigationZoneOption">
-                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </WrapPanel>
-                    <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="Undo"
-                                IsEnabled="{Binding MapEditor.CanUndo}"
-                                ToolTip.Tip="{Binding MapEditor.UndoToolTip}"
-                                Click="OnUndo"/>
-                        <Button Content="Redo"
-                                IsEnabled="{Binding MapEditor.CanRedo}"
-                                ToolTip.Tip="{Binding MapEditor.RedoToolTip}"
-                                Click="OnRedo"/>
-                        <CheckBox Content="Wireframe"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:HavenStudio"
+             xmlns:editors="clr-namespace:HavenStudio.Editors"
+             xmlns:views="clr-namespace:HavenStudio.Views"
+             x:Class="HavenStudio.Views.MapEditorView"
+             x:DataType="local:MainWindowViewModel">
+    <UserControl.Styles>
+        <Style Selector="StackPanel.tool">
+            <Setter Property="Orientation" Value="Horizontal"/>
+            <Setter Property="Spacing" Value="7"/>
+        </Style>
+        <Style Selector="Border.divider">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Margin" Value="4,6"/>
+            <Setter Property="Background" Value="#2B2E34"/>
+        </Style>
+    </UserControl.Styles>
+    <Panel ClipToBounds="True">
+        <ContentControl Content="{Binding ViewportControl}"/>
+
+        <!-- View controls -->
+        <Border x:Name="ViewBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Perspective" IsChecked="{Binding IsPerspective}"/>
+                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Overhead" IsChecked="{Binding IsOverhead}"
+                             ToolTip.Tip="Look straight down on the stage (V)"/>
+                <Border Classes="divider"/>
+                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Shaded" IsChecked="{Binding MapEditor.IsShaded}"/>
+                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Wireframe" IsChecked="{Binding MapEditor.IsWireframe}"/>
+                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Game lighting" IsChecked="{Binding MapEditor.IsGameLit}"
+                             IsEnabled="{Binding MapEditor.HasLights}"
+                             ToolTip.Tip="Preview LT lighting on stage geometry and placed models"
+                             ToolTip.ShowOnDisabled="True"/>
+                <Border Classes="divider"/>
+                <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.GridVisible}" ToolTip.Tip="Grid">
+                    <LucideIcon Kind="Grid3x3"/>
+                </ToggleButton>
+            </StackPanel>
+        </Border>
+
+        <!-- Controls that belong to the current mode -->
+        <Border x:Name="ModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12">
+            <Panel>
+                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding MapEditor.IsCollisionMode}">
+                    <TextBlock Classes="label" Margin="8,0,2,0" Text="Show"/>
+                    <ComboBox Width="150"
+                              ToolTip.Tip="Show only collision primitives that have this attribute"
+                              ItemsSource="{Binding CollisionEditor.CollisionFlagFilters}"
+                              SelectedItem="{Binding CollisionEditor.SelectedCollisionFlagFilter}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="editors:CollisionFlagFilterOption">
+                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
                                   IsChecked="{Binding CollisionEditor.WireframeMode}"
                                   IsEnabled="{Binding MapEditor.CollisionVisible}"
-                                  VerticalAlignment="Center"/>
-                        <Button Content="Add Object"
-                                IsEnabled="{Binding GcxEditor.HasDocument}"
-                                ToolTip.Tip="{Binding MapEditor.SpawnPositionText}"
-                                Click="OnAddObject"/>
-                        <Button Content="Add Effect"
-                                IsEnabled="{Binding CollisionEditor.CanAddEffect}"
-                                ToolTip.Tip="Add a root effect marker at the camera position."
-                                Click="OnAddEffect"/>
-                        <Button Content="Save Map"
-                                Classes="primary"
-                                Click="OnSaveCollision"/>
-                    </WrapPanel>
+                                  ToolTip.Tip="Draw only the collision as wireframe">
+                        <LucideIcon Kind="VectorSquare"/>
+                    </ToggleButton>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding MapEditor.IsNavigationMode}">
+                    <ComboBox Width="190"
+                              ToolTip.Tip="Highlight one movement zone and dim the others"
+                              IsVisible="{Binding MapEditor.HasNavigation}"
+                              ItemsSource="{Binding MapEditor.NavigationZoneOptions}"
+                              SelectedItem="{Binding MapEditor.SelectedNavigationZone}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="editors:NavigationZoneOption">
+                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" ToolTip.Tip="Open, save and export navigation files, or filter them by height">
+                        <StackPanel Classes="tool">
+                            <TextBlock Text="Files"/>
+                            <LucideIcon Kind="ChevronDown" Size="13"/>
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <views:NavigationEditorView DataContext="{Binding MapEditor.NavigationEditor}"/>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Panel>
+        </Border>
+
+        <!-- First run -->
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsVisible="{Binding !HasStage}">
+            <TextBlock Classes="heading" FontSize="15" HorizontalAlignment="Center" Text="No stage open"/>
+            <TextBlock Classes="muted" FontSize="12.5" HorizontalAlignment="Center" Text="Open an extracted stage folder to start editing."/>
+            <Button Classes="primary" Margin="0,8,0,0" Padding="14,8" HorizontalAlignment="Center" Content="Open stage folder" Click="OnOpenStage"/>
+        </StackPanel>
+
+        <!-- Bottom: messages, tools and minimap -->
+        <views:MinimapView x:Name="Minimap"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12"
+                           DataContext="{Binding Minimap}"/>
+
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12" Spacing="8">
+            <Border Classes="floating" MaxWidth="560" HorizontalAlignment="Center" Padding="13,8,6,8" IsVisible="{Binding MapEditor.HasNotice}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="{Binding MapEditor.Notice}"/>
+                    <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" VerticalAlignment="Top" Padding="5" Click="OnDismissNotice" ToolTip.Tip="Dismiss">
+                        <LucideIcon Kind="X" Size="13"/>
+                    </Button>
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="1" ColumnDefinitions="280,8,*,8,Auto">
-                <Border Grid.Column="0"
-                        Background="{DynamicResource AccentSoftBrush}"
-                        BorderBrush="{DynamicResource PanelBorderBrush}"
-                        BorderThickness="1"
-                        Padding="6">
-                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*" RowSpacing="6">
-                        <TextBlock FontWeight="SemiBold" Text="Map Outline"/>
-                        <WrapPanel Grid.Row="1" Orientation="Horizontal">
-                            <Button Content="Show All" Click="OnShowAll"/>
-                            <Button Content="Hide All" Margin="4,0,0,0" Click="OnHideAll"/>
-                            <Button Content="Add Light Group"
-                                    Margin="4,0,0,0"
-                                    IsEnabled="{Binding MapEditor.CanAddLightGroup}"
-                                    Click="OnAddLightGroup"/>
-                        </WrapPanel>
-                        <StackPanel Grid.Row="2" Spacing="2">
-                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       Text="{Binding CollisionEditor.BlockSummary}"/>
-                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       Text="{Binding MapEditor.LightSummary}"/>
-                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       Text="{Binding MapEditor.NavigationSummary}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="3" Spacing="3">
-                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                       TextWrapping="Wrap"
-                                       IsVisible="{Binding MapEditor.HasAddObjectStatus}"
-                                       Text="{Binding MapEditor.AddObjectStatus}"/>
-                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                       TextWrapping="Wrap"
-                                       IsVisible="{Binding MapEditor.HasManipulationStatus}"
-                                       Text="{Binding MapEditor.ManipulationStatus}"/>
-                        </StackPanel>
-                        <views:NavigationEditorView Grid.Row="4" DataContext="{Binding MapEditor.NavigationEditor}"/>
-                        <TreeView Grid.Row="5"
-                                  Name="MapOutlineTreeView"
-                                  ItemsSource="{Binding MapEditor.Outline}"
-                                  SelectedItem="{Binding MapEditor.SelectedOutlineItem}"
-                                  DoubleTapped="OnOutlineDoubleTapped">
-                            <TreeView.Styles>
-                                <Style Selector="TreeViewItem" x:CompileBindings="False">
-                                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
-                                </Style>
-                            </TreeView.Styles>
-                            <TreeView.DataTemplates>
-                                <TreeDataTemplate DataType="editors:MapOutlineGroup"
-                                                  ItemsSource="{Binding Children}">
-                                    <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}"/>
-                                </TreeDataTemplate>
-                                <DataTemplate DataType="editors:PlacementEntity">
-                                    <TextBlock Text="{Binding DisplayName}"/>
-                                </DataTemplate>
-                                <TreeDataTemplate DataType="editors:CollisionBlockViewModel"
-                                                  ItemsSource="{Binding VisiblePrims}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <CheckBox IsChecked="{Binding IsVisible}"/>
-                                        <TextBlock Text="{Binding DisplayName}"/>
+            <Border x:Name="Dock" Classes="floating" HorizontalAlignment="Center" IsVisible="{Binding HasStage}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
+                                 IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.Select}}"
+                                 ToolTip.Tip="Click to select. Drag to move; hold Shift to change height only, or hold X, Y or Z to lock an axis.">
+                        <StackPanel Classes="tool"><LucideIcon Kind="MousePointer2"/><TextBlock Text="Select"/></StackPanel>
+                    </RadioButton>
+
+                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsLayoutMode}">
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnAddObject"
+                                IsEnabled="{Binding GcxEditor.HasDocument}"
+                                ToolTip.Tip="{Binding MapEditor.SpawnPositionText}">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Box"/><TextBlock Text="Add object"/></StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnAddEffect"
+                                IsEnabled="{Binding CollisionEditor.CanAddEffect}"
+                                ToolTip.Tip="Add a root effect marker at the camera position">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Sparkles"/><TextBlock Text="Add effect"/></StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCollisionMode}">
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" IsEnabled="{Binding CollisionEditor.HasGeomLoaded}">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Upload"/><TextBlock Text="Import"/></StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="Top">
+                                    <MenuItem Header="Positions from glTF…" Click="OnImportPositions"/>
+                                    <MenuItem Header="Edited mesh from glTF…" Click="OnImportMesh"/>
+                                    <MenuItem Header="Effects from another GEOM…" Click="OnTransportEffects"/>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnExportGltf"
+                                IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
+                                ToolTip.Tip="Export this stage's collision as glTF">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Download"/><TextBlock Text="Export glTF"/></StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnNewGeom" ToolTip.Tip="Create a new GEOM from a glTF file">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="New GEOM"/></StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsLightingMode}">
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnAddLight"
+                                IsEnabled="{Binding MapEditor.CanEditSelectedLightStructure}"
+                                ToolTip.Tip="Add a light to the selected light's group" ToolTip.ShowOnDisabled="True">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Sun"/><TextBlock Text="Add light"/></StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnAddLightGroup"
+                                IsEnabled="{Binding MapEditor.CanAddLightGroup}">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="Add light group"/></StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsNavigationMode}">
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
+                                     IsEnabled="{Binding MapEditor.NavigationEditor.CanEditNode}"
+                                     IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.ConnectNode}}"
+                                     ToolTip.Tip="Link the selected node to the next node you click" ToolTip.ShowOnDisabled="True">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Link"/><TextBlock Text="Connect"/></StackPanel>
+                        </RadioButton>
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
+                                     IsEnabled="{Binding MapEditor.NavigationEditor.CanEditNode}"
+                                     IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.RouteTo}}"
+                                     ToolTip.Tip="Preview the route from the selected node to the next node you click" ToolTip.ShowOnDisabled="True">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Route"/><TextBlock Text="Route to"/></StackPanel>
+                        </RadioButton>
+                        <Button x:Name="GenerateButton" Theme="{StaticResource QuietButtonTheme}" Padding="10,6"
+                                IsEnabled="{Binding MapEditor.NavigationEditor.CanGenerate}"
+                                ToolTip.Tip="Generate ZON and NV2 from the loaded GEOM. Save or discard navigation edits first."
+                                ToolTip.ShowOnDisabled="True">
+                            <StackPanel Classes="tool"><LucideIcon Kind="WandSparkles"/><TextBlock Text="Generate"/></StackPanel>
+                            <Button.Flyout>
+                                <Flyout Placement="Top">
+                                    <StackPanel Width="250" Spacing="9">
+                                        <TextBlock Classes="heading" Text="Generate navigation"/>
+                                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                   Text="Builds new .gen.zon and .gen.nv2 files from the loaded GEOM and opens them. Existing generated files are replaced."/>
+                                        <Grid ColumnDefinitions="*,90">
+                                            <TextBlock Classes="label" Text="Node stride"/>
+                                            <TextBox Grid.Column="1" Watermark="auto" Text="{Binding MapEditor.NavigationEditor.NodeStride}"
+                                                     ToolTip.Tip="Grid cells between generated nodes; higher is sparser. Empty starts at 4 and coarsens to fit the 256-node cap."/>
+                                        </Grid>
+                                        <Button Classes="primary" HorizontalAlignment="Stretch" Content="Generate" Click="OnGenerate"/>
                                     </StackPanel>
-                                </TreeDataTemplate>
-                                <TreeDataTemplate DataType="editors:CollisionPrimViewModel"
-                                                  ItemsSource="{Binding Children}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <CheckBox IsChecked="{Binding IsVisible}"/>
-                                        <TextBlock Text="{Binding DisplayName}"/>
-                                    </StackPanel>
-                                </TreeDataTemplate>
-                                <DataTemplate DataType="editors:CollisionGeoPrimViewModel">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <CheckBox IsChecked="{Binding IsVisible}"/>
-                                        <TextBlock Text="{Binding DisplayName}"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                                <TreeDataTemplate DataType="editors:CollisionEffectViewModel"
-                                                  ItemsSource="{Binding VisibleChildren}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <CheckBox IsChecked="{Binding IsVisible}"/>
-                                        <TextBlock Text="{Binding DisplayName}"/>
-                                    </StackPanel>
-                                </TreeDataTemplate>
-                                <TreeDataTemplate DataType="editors:LightFileOutline"
-                                                  ItemsSource="{Binding Children}">
-                                    <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}"/>
-                                </TreeDataTemplate>
-                                <TreeDataTemplate DataType="editors:LightGroupOutline"
-                                                  ItemsSource="{Binding Children}">
-                                    <TextBlock Text="{Binding DisplayName}"/>
-                                </TreeDataTemplate>
-                                <DataTemplate DataType="editors:LightEntity">
-                                    <TextBlock Text="{Binding DisplayName}"/>
-                                </DataTemplate>
-                            </TreeView.DataTemplates>
-                        </TreeView>
-                    </Grid>
-                </Border>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
 
-                <Border Grid.Column="2"
-                        Background="{DynamicResource PanelBackgroundBrush}"
-                        BorderBrush="{DynamicResource PanelBorderBrush}"
-                        BorderThickness="1"
-                        ToolTip.Tip="Click to select. Drag to move; hold Shift to adjust height only, or hold X, Y, or Z to constrain an axis.">
-                    <ContentControl Content="{Binding ViewportControl}"/>
-                </Border>
-
-                <Border Grid.Column="4"
-                        Width="320"
-                        Background="{DynamicResource AccentSoftBrush}"
-                        BorderBrush="{DynamicResource PanelBorderBrush}"
-                        BorderThickness="1"
-                        Padding="10"
-                        IsVisible="{Binding MapEditor.InspectorExpanded}">
-                    <Grid RowDefinitions="Auto,*" RowSpacing="8">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock FontWeight="SemiBold"
-                                       VerticalAlignment="Center"
-                                       Text="Inspector"/>
-                            <Button Grid.Column="1"
-                                    Width="28"
-                                    Padding="4,0"
-                                    Content="›"
-                                    ToolTip.Tip="Collapse Inspector"
-                                    Click="OnToggleInspector"/>
-                        </Grid>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                            <ContentControl Content="{Binding MapEditor.SelectedEntity}">
-                                <ContentControl.DataTemplates>
-                                    <DataTemplate DataType="editors:PlacementEntity">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding DisplayName}"/>
-                                            <Button Content="Duplicate Placement"
-                                                    HorizontalAlignment="Stretch"
-                                                    IsEnabled="{Binding CanDuplicate}"
-                                                    ToolTip.Tip="{Binding DuplicateToolTip}"
-                                                    Click="OnDuplicatePlacement"/>
-                                            <Grid ColumnDefinitions="Auto,*"
-                                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                                                  RowSpacing="5" ColumnSpacing="10">
-                                                <TextBlock Grid.Row="0" Text="Model hash"/>
-                                                <ComboBox Grid.Row="0" Grid.Column="1"
-                                                          MinWidth="150"
-                                                          IsEnabled="{Binding CanEditModelHash}"
-                                                          ItemsSource="{Binding ProjectModels}"
-                                                          SelectedItem="{Binding SelectedProjectModel, Mode=TwoWay}">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
-                                                <TextBlock Grid.Row="1" Text="Position X"/>
-                                                <TextBox Grid.Row="1" Grid.Column="1"
-                                                         IsEnabled="{Binding CanEditPosition}"
-                                                         Text="{Binding PositionX, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="2" Text="Position Y"/>
-                                                <TextBox Grid.Row="2" Grid.Column="1"
-                                                         IsEnabled="{Binding CanEditPosition}"
-                                                         Text="{Binding PositionY, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="3" Text="Position Z"/>
-                                                <TextBox Grid.Row="3" Grid.Column="1"
-                                                         IsEnabled="{Binding CanEditPosition}"
-                                                         Text="{Binding PositionZ, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="4" Text="Rotation"/>
-                                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding RotationText}" TextWrapping="Wrap"/>
-                                                <TextBlock Grid.Row="5" Text="Effect"/>
-                                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding EffectText}"/>
-                                                <TextBlock Grid.Row="6" Text="Collision mesh" VerticalAlignment="Center"/>
-                                                <ComboBox Grid.Row="6" Grid.Column="1"
-                                                          MinWidth="150"
-                                                          IsEnabled="{Binding CanEditCollisionReference}"
-                                                          ItemsSource="{Binding GeoReferences}"
-                                                          SelectedItem="{Binding SelectedGeoReference, Mode=TwoWay}">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
-                                            </Grid>
-                                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                                       TextWrapping="Wrap"
-                                                       IsVisible="{Binding HasModelEditMessage}"
-                                                       Text="{Binding ModelEditMessage}"/>
-                                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                                       TextWrapping="Wrap"
-                                                       IsVisible="{Binding HasPositionEditMessage}"
-                                                       Text="{Binding PositionEditMessage}"/>
-                                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
-                                                       TextWrapping="Wrap"
-                                                       IsVisible="{Binding HasCollisionReferenceEditMessage}"
-                                                       Text="{Binding CollisionReferenceEditMessage}"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-
-                                    <DataTemplate DataType="editors:LightEntity">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding DisplayName}"/>
-                                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding CanEditStructure}">
-                                                <Button Content="Add Light" Click="OnAddLight"/>
-                                                <Button Content="Delete Light" Click="OnDeleteLight"/>
-                                                <Button Content="Delete Group" Click="OnDeleteLightGroup"/>
-                                            </StackPanel>
-                                            <Border Padding="6"
-                                                    Background="{DynamicResource AccentSoftBrush}"
-                                                    IsVisible="{Binding IsOutsideGroupBounds}">
-                                                <StackPanel Spacing="4">
-                                                    <TextBlock Text="Outside group bounds; the game will cull this light."
-                                                               TextWrapping="Wrap"/>
-                                                    <Button Content="Grow group bounds to fit"
-                                                            Click="OnGrowLightBounds"/>
-                                                </StackPanel>
-                                            </Border>
-                                            <Grid ColumnDefinitions="Auto,*,*,*" ColumnSpacing="5"
-                                                  IsVisible="{Binding CanEditPosition}">
-                                                <TextBlock Text="Position" VerticalAlignment="Center"/>
-                                                <TextBox Grid.Column="1" Text="{Binding PositionX, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="2" Text="{Binding PositionY, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="3" Text="{Binding PositionZ, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*,*,*" ColumnSpacing="5"
-                                                  IsVisible="{Binding CanEditDirection}">
-                                                <TextBlock Text="Direction" VerticalAlignment="Center"/>
-                                                <TextBox Grid.Column="1" Text="{Binding DirectionX, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="2" Text="{Binding DirectionY, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="3" Text="{Binding DirectionZ, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*,*,*,*" ColumnSpacing="5"
-                                                  IsVisible="{Binding CanEditColor}">
-                                                <TextBlock Text="RGBA" VerticalAlignment="Center"/>
-                                                <TextBox Grid.Column="1" Text="{Binding ColorR, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="2" Text="{Binding ColorG, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="3" Text="{Binding ColorB, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="4" Text="{Binding ColorA, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*,*,*,*" ColumnSpacing="5"
-                                                  IsVisible="{Binding CanEditAmbient}">
-                                                <TextBlock Text="Ambient" VerticalAlignment="Center"/>
-                                                <TextBox Grid.Column="1" Text="{Binding AmbientR, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="2" Text="{Binding AmbientG, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="3" Text="{Binding AmbientB, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBox Grid.Column="4" Text="{Binding AmbientA, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding HasRange}">
-                                                <TextBlock Text="Range"/>
-                                                <TextBox Grid.Column="1" Text="{Binding RangeValue, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding HasExtendedRange}">
-                                                <TextBlock Text="Extended range"/>
-                                                <TextBox Grid.Column="1" Text="{Binding ExtendedRangeValue, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding HasUmbra}">
-                                                <TextBlock Text="Umbra"/>
-                                                <TextBox Grid.Column="1" Text="{Binding UmbraValue, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding HasPenumbra}">
-                                                <TextBlock Text="Penumbra"/>
-                                                <TextBox Grid.Column="1" Text="{Binding PenumbraValue, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding HasForce}">
-                                                <TextBlock Text="Force"/>
-                                                <TextBox Grid.Column="1" Text="{Binding ForceValue, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="Auto,*"
-                                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                                                  RowSpacing="5" ColumnSpacing="10">
-                                                <TextBlock Grid.Row="0" Text="File"/>
-                                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding FileName}"/>
-                                                <TextBlock Grid.Row="1" Text="Kind"/>
-                                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Kind}"/>
-                                                <TextBlock Grid.Row="2" Text="Position"/>
-                                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PositionText}" TextWrapping="Wrap"/>
-                                                <TextBlock Grid.Row="3" Text="Direction"/>
-                                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DirectionText}" TextWrapping="Wrap"/>
-                                                <TextBlock Grid.Row="4" Text="Color"/>
-                                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ColorText}"/>
-                                                <TextBlock Grid.Row="5" Text="Ambient"/>
-                                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding AmbientText}"/>
-                                                <TextBlock Grid.Row="6" Text="Parameters"/>
-                                                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding ParametersText}" TextWrapping="Wrap"/>
-                                                <TextBlock Grid.Row="7" Text="Flags/pads"/>
-                                                <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding FlagsText}" TextWrapping="Wrap"/>
-                                                <TextBlock Grid.Row="8" Text="Group bounds"/>
-                                                <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding BoundsText}" TextWrapping="Wrap"/>
-                                                <TextBlock Grid.Row="9" Text="Unknown bytes"/>
-                                                <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding UnknownDataText}" TextWrapping="Wrap"/>
-                                            </Grid>
-                                        </StackPanel>
-                                    </DataTemplate>
-
-                                    <DataTemplate DataType="editors:BlockEntity">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding DisplayName}"/>
-                                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="5" ColumnSpacing="10">
-                                                <TextBlock Grid.Row="0" Text="Flag"/>
-                                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Block.FlagText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="1" Text="Attribute"/>
-                                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Block.AttributeText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="2" Text="Vertex offset"/>
-                                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Block.VertexOffset}"/>
-                                                <TextBlock Grid.Row="3" Text="Face offset"/>
-                                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Block.FaceOffset}"/>
-                                            </Grid>
-                                        </StackPanel>
-                                    </DataTemplate>
-
-                                    <DataTemplate DataType="editors:PrimEntity">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding DisplayName}"/>
-                                            <Grid ColumnDefinitions="Auto,*"
-                                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                                                  RowSpacing="5" ColumnSpacing="10">
-                                                <TextBlock Grid.Row="0" Text="Type"/>
-                                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Prim.TypeText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="1" Text="Field002"/>
-                                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Prim.Field002Text, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="2" Text="Field003"/>
-                                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Prim.Field003Text, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="3" Text="Next"/>
-                                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Prim.NextText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="4" Text="Prev"/>
-                                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Prim.PrevText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="5" Text="Child"/>
-                                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Prim.ChildText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="6" Text="Name"/>
-                                                <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding Prim.NameText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="7" Text="Field014"/>
-                                                <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding Prim.Field014Text, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="8" Text="Attribute"/>
-                                                <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Prim.AttributeText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="9" Text="Data"/>
-                                                <TextBox Grid.Row="9" Grid.Column="1" Text="{Binding Prim.DataText, UpdateSourceTrigger=LostFocus}"/>
-                                            </Grid>
-                                            <StackPanel Spacing="4" IsVisible="{Binding HasGeoPrim}">
-                                                <TextBlock FontWeight="SemiBold" Text="Polygon"/>
-                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                                    <TextBlock Text="Attribute"/>
-                                                    <TextBox Grid.Column="1" Text="{Binding GeoPrim.AttributeText, UpdateSourceTrigger=LostFocus}"/>
-                                                </Grid>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </DataTemplate>
-
-                                    <DataTemplate DataType="editors:EffectEntity">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding DisplayName}"/>
-                                            <Button Content="Snap To Camera" Click="OnSnapEffectToCamera"/>
-                                            <Button Content="Delete Effect"
-                                                    ToolTip.Tip="Delete this effect and all of its child effects."
-                                                    Click="OnDeleteEffect"/>
-                                            <Grid ColumnDefinitions="Auto,*"
-                                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                                                  RowSpacing="5" ColumnSpacing="10">
-                                                <TextBlock Grid.Row="0" Text="Name"/>
-                                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Effect.NameText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="1" Text="Index"/>
-                                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Effect.IndexText, UpdateSourceTrigger=LostFocus}"/>
-                                                <TextBlock Grid.Row="2" Text="X"/>
-                                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Effect.X, UpdateSourceTrigger=PropertyChanged}"/>
-                                                <TextBlock Grid.Row="3" Text="Y"/>
-                                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Effect.Y, UpdateSourceTrigger=PropertyChanged}"/>
-                                                <TextBlock Grid.Row="4" Text="Z"/>
-                                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Effect.Z, UpdateSourceTrigger=PropertyChanged}"/>
-                                                <TextBlock Grid.Row="5" Text="W"/>
-                                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Effect.W, UpdateSourceTrigger=PropertyChanged}"/>
-                                                <TextBlock Grid.Row="6" Text="Rotation X"/>
-                                                <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding Effect.RotationX, UpdateSourceTrigger=PropertyChanged}"/>
-                                                <TextBlock Grid.Row="7" Text="Rotation Y"/>
-                                                <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding Effect.RotationY, UpdateSourceTrigger=PropertyChanged}"/>
-                                                <TextBlock Grid.Row="8" Text="Rotation Z"/>
-                                                <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Effect.RotationZ, UpdateSourceTrigger=PropertyChanged}"/>
-                                            </Grid>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ContentControl.DataTemplates>
-                            </ContentControl>
-                        </ScrollViewer>
-                    </Grid>
-                </Border>
-                <Button Grid.Column="4"
-                        Width="28"
-                        Padding="4,0"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Content="‹"
-                        ToolTip.Tip="Expand Inspector"
-                        IsVisible="{Binding MapEditor.InspectorCollapsed}"
-                        Click="OnToggleInspector"/>
-            </Grid>
-        </Grid>
-    </Border>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="10,6" Click="OnFrame"
+                            IsEnabled="{Binding MapEditor.CanFrameSelection}" ToolTip.Tip="Move the camera to the selection (F)">
+                        <StackPanel Classes="tool"><LucideIcon Kind="Focus"/><TextBlock Text="Frame"/></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Panel>
 </UserControl>

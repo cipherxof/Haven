@@ -3,25 +3,11 @@
         xmlns:local="clr-namespace:HavenStudio"
         x:Class="HavenStudio.Views.FileExplorerView"
         x:DataType="local:MainWindowViewModel">
-        <Border Grid.Row="1" Grid.Column="0"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource PanelBorderBrush}"
-                BorderThickness="0,0,1,0">
-            <DockPanel>
-                <Border DockPanel.Dock="Top"
-                        Background="{DynamicResource AccentSoftBrush}"
-                        BorderBrush="{DynamicResource PanelBorderBrush}"
-                        BorderThickness="0,0,0,1"
-                        Padding="8,6">
-                    <TextBlock Text="File Explorer"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource MutedTextBrush}"/>
-                </Border>
-                <ScrollViewer Margin="0"
-                              HorizontalScrollBarVisibility="Visible"
-                              VerticalScrollBarVisibility="Visible">
+        <Panel>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto">
                     <TreeView ItemsSource="{Binding RootItems}"
+                              Margin="6,0,6,8"
                               DoubleTapped="OnFileTreeDoubleTapped">
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate DataType="local:FileNode"
@@ -98,8 +84,11 @@
                             </TreeDataTemplate>
                         </TreeView.ItemTemplate>
                     </TreeView>
-
                 </ScrollViewer>
-            </DockPanel>
-        </Border>
+                <TextBlock Classes="muted"
+                           Margin="16,8"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding !RootItems.Count}"
+                           Text="Open a stage folder to see its files."/>
+        </Panel>
 </UserControl>

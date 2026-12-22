@@ -73,7 +73,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        _viewModel.SelectedTabIndex = 1;
+        _viewModel.Mode = EditorMode.Scripting;
     }
 
     private async Task OpenGeomAsync(
@@ -92,7 +92,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        _viewModel.SelectedTabIndex = 0;
+        _viewModel.Mode = EditorMode.Collision;
     }
 
     private async Task OpenTxnAsync(
@@ -138,7 +138,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         await _viewModel.LoadLightsFromWorkspacePathAsync(path, catalog, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        _viewModel.SelectedTabIndex = 0;
+        _viewModel.Mode = EditorMode.Lighting;
     }
 
     private async Task OpenNavigationAsync(
@@ -149,7 +149,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         await _viewModel.LoadNavigationFromWorkspacePathAsync(path, catalog, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        _viewModel.SelectedTabIndex = 0;
+        _viewModel.Mode = EditorMode.Navigation;
     }
 
     private async Task OpenTextAsync(

@@ -13,10 +13,7 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource PanelBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
-    <Border Padding="16"
-            Background="{DynamicResource PanelBackgroundBrush}"
-            BorderBrush="{DynamicResource PanelBorderBrush}"
-            BorderThickness="1">
+    <Border Padding="16">
         <Grid RowDefinitions="Auto,*">
             <!-- Tab Control -->
             <TabControl Grid.Row="0"

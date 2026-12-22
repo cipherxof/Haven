@@ -55,14 +55,17 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     public PlacementEntity(
         PlacedModelReference placement,
         IReadOnlyList<Model3D> models,
-        string name,
+        int index,
+        string modelName,
         IReadOnlyList<ProjectModelOption> projectModels,
         IReadOnlyList<GeoReferenceOption> geoReferences,
         Func<PlacedModelReference, Vector3, string?> updatePosition,
         Func<PlacedModelReference, uint, string?> updateModelHash,
         Func<PlacedModelReference, uint?, string?> updateCollisionReference)
-        : base(name)
+        : base($"Placement {index} — {modelName}")
     {
+        Index = index;
+        ModelName = modelName;
         Placement = placement;
         Models = models;
         ProjectModels = projectModels;
@@ -72,6 +75,8 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         _updateCollisionReference = updateCollisionReference;
     }
 
+    public int Index { get; }
+    public string ModelName { get; }
     public PlacedModelReference Placement { get; }
     public IReadOnlyList<Model3D> Models { get; }
     public IReadOnlyList<ProjectModelOption> ProjectModels { get; }
@@ -85,7 +90,6 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         : Placement.SourceEffect != null && Placement.Binding?.TransformSourceSite == null
             ? "This effect-bound placement does not have a writable GCX effect or property hash."
             : "This placement does not have a safely writable GCX command or foreach row.";
-    public bool IsExpanded { get; set; }
     public string ModelHashText => $"0x{Placement.ModelHash:X8}";
     public bool CanEditModelHash => Placement.Binding?.ModelSite != null;
     public string ModelEditMessage => _modelEditStatus ??
@@ -262,27 +266,25 @@ public sealed record PrimEntity(
 public sealed record EffectEntity(CollisionEffectViewModel Effect)
     : MapEntity(Effect.DisplayName);
 
-public sealed class MapOutlineGroup
-{
-    public MapOutlineGroup(string displayName)
-    {
-        DisplayName = displayName;
-    }
-
-    public string DisplayName { get; }
-    public bool IsExpanded { get; set; }
-    public ObservableCollection<object> Children { get; } = [];
-}
-
 public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
 {
+    private sealed record ModeView(
+        bool Models = false,
+        bool Placements = false,
+        bool Collision = false,
+        bool Effects = false,
+        bool Lights = false,
+        bool Navigation = false,
+        ViewportShading Shading = ViewportShading.Shaded);
+
     private readonly SceneHost _sceneHost;
     private readonly CollisionEditorViewModel _collisionEditor;
     private readonly GcxEditorViewModel _gcxEditor;
-    private readonly MapOutlineGroup _placementsGroup = new("Placements");
-    private readonly MapOutlineGroup _collisionGroup = new("Collision");
-    private readonly MapOutlineGroup _effectsGroup = new("Effects");
-    private readonly MapOutlineGroup _lightsGroup = new("Lights");
+    private readonly MapOutlineGroup _placementsGroup;
+    private readonly MapOutlineGroup _collisionGroup;
+    private readonly MapOutlineGroup _effectsGroup;
+    private readonly MapOutlineGroup _lightsGroup;
+    private readonly MapOutlineGroup _navigationGroup;
     private readonly Dictionary<PlacedModelReference, PlacementEntity> _placements =
         new(ReferenceEqualityComparer.Instance);
     private readonly List<LitDocumentSession> _lightDocuments = [];
@@ -293,11 +295,25 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
     private MapEntity? _selectedEntity;
     private object? _selectedOutlineItem;
     private bool _syncingSelection;
-    private bool _inspectorExpanded;
     private Vector3? _spawnPosition;
     private string _addObjectStatus = string.Empty;
     private string _manipulationStatus = string.Empty;
     private bool _gameLightingEnabled;
+    private bool _wireframeModels;
+    private EditorMode _mode = EditorMode.Layout;
+    private readonly Dictionary<EditorMode, ModeView> _modeViews = new()
+    {
+        [EditorMode.Layout] = new(Models: true, Placements: true, Effects: true),
+        [EditorMode.Collision] = new(Models: true, Collision: true),
+        [EditorMode.Lighting] = new(
+            Models: true,
+            Placements: true,
+            Lights: true,
+            Shading: ViewportShading.GameLighting),
+        [EditorMode.Navigation] = new(Models: true, Placements: true, Navigation: true)
+    };
+    private MapTool _activeTool = MapTool.Select;
+    private IReadOnlyList<NavigationOutlineItem> _navigationOutline = [];
     private CancellationTokenSource? _lightingBakeCancellation;
     private Task _lightingUpdateTask = Task.CompletedTask;
     private int _lightingBakeVersion;
@@ -344,9 +360,30 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
                 : null;
         _navigation.Changed += OnNavigationChanged;
         NavigationEditor.FocusRequested += FocusNavigationSelection;
-        NavigationEditor.SelectionChanged += RefreshNavigationSelection;
+        NavigationEditor.SelectionChanged += OnNavigationSelectionChanged;
         NavigationEditor.FilterChanged += RebuildNavigationLayer;
-        Outline = [_placementsGroup, _collisionGroup, _effectsGroup, _lightsGroup];
+        NavigationEditor.RouteChanged += RefreshRouteOverlay;
+        NavigationEditor.PropertyChanged += OnNavigationEditorPropertyChanged;
+        _placementsGroup = new(OutlineLayer.Placements, "Placements",
+            () => PlacementsVisible, value => PlacementsVisible = value);
+        _collisionGroup = new(OutlineLayer.Collision, "Collision",
+            () => CollisionVisible, value => CollisionVisible = value);
+        _effectsGroup = new(OutlineLayer.Effects, "Effects",
+            () => EffectsVisible, value => EffectsVisible = value);
+        _lightsGroup = new(OutlineLayer.Lights, "Lights",
+            () => LightsVisible, value => LightsVisible = value);
+        _navigationGroup = new(OutlineLayer.Navigation, "Navigation",
+            () => NavigationVisible, value => NavigationVisible = value);
+        Outline =
+        [
+            new(OutlineLayer.StageModels, "Stage models",
+                () => VisualModelsVisible, value => VisualModelsVisible = value),
+            _placementsGroup,
+            _collisionGroup,
+            _effectsGroup,
+            _lightsGroup,
+            _navigationGroup
+        ];
         _history.Changed += OnHistoryChanged;
         _sceneHost.LayerChanged += OnLayerChanged;
         _collisionEditor.SelectionChanged += OnCollisionSelectionChanged;
@@ -358,21 +395,139 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<MapOutlineGroup> Outline { get; }
     public MapEntity? SelectedEntity => _selectedEntity;
     public bool HasSelection => _selectedEntity != null;
-    public bool InspectorExpanded
+
+    /// <summary>What the inspector shows: the selected map object, or the navigation editor for a navigation record.</summary>
+    public object? InspectorItem => _selectedEntity ??
+        (NavigationEditor.Selected != null ? NavigationEditor : (object?)null);
+    public bool HasInspectorItem => InspectorItem != null;
+
+    /// <summary>Whether the selection has a place in the scene. Records that are never drawn have none.</summary>
+    public bool CanFrameSelection => _selectedEntity switch
     {
-        get => _inspectorExpanded;
+        PlacementEntity placement => placement.Models.Count > 0,
+        BlockEntity block => _collisionEditor.HasBlockMesh(block.Block),
+        PrimEntity prim => prim.Prim.ParentBlock is { } parent && _collisionEditor.HasBlockMesh(parent),
+        EffectEntity => true,
+        LightEntity light => light.Models.Count > 0,
+        _ => NavigationEditor.CanFocus
+    };
+
+    /// <summary>The selected block's or primitive's attribute mask as named flags.</summary>
+    public CollisionAttributeFlags? SelectedAttributes { get; private set; }
+
+    /// <summary>
+    /// The mode being edited. Each mode keeps its own layer visibility and shading, so switching
+    /// away and back returns to the same view.
+    /// </summary>
+    public EditorMode Mode
+    {
+        get => _mode;
         set
         {
-            if (_inspectorExpanded == value)
+            if (_mode == value || !_modeViews.ContainsKey(value))
             {
                 return;
             }
-            _inspectorExpanded = value;
+            _modeViews[_mode] = CaptureModeView();
+            _mode = value;
+            ActiveTool = MapTool.Select;
+            ApplyModeView(_modeViews[value]);
             OnPropertyChanged();
-            OnPropertyChanged(nameof(InspectorCollapsed));
+            OnPropertyChanged(nameof(IsLayoutMode));
+            OnPropertyChanged(nameof(IsCollisionMode));
+            OnPropertyChanged(nameof(IsLightingMode));
+            OnPropertyChanged(nameof(IsNavigationMode));
+            OnPropertyChanged(nameof(SceneSummary));
+            OnPropertyChanged(nameof(HintText));
         }
     }
-    public bool InspectorCollapsed => !InspectorExpanded;
+    public bool IsLayoutMode => _mode == EditorMode.Layout;
+    public bool IsCollisionMode => _mode == EditorMode.Collision;
+    public bool IsLightingMode => _mode == EditorMode.Lighting;
+    public bool IsNavigationMode => _mode == EditorMode.Navigation;
+
+    public MapTool ActiveTool
+    {
+        get => _activeTool;
+        set
+        {
+            if (_activeTool == value)
+            {
+                return;
+            }
+            _activeTool = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSelectTool));
+            OnPropertyChanged(nameof(IsConnectTool));
+            OnPropertyChanged(nameof(IsRouteTool));
+            OnPropertyChanged(nameof(HintText));
+        }
+    }
+
+    public bool IsSelectTool => _activeTool == MapTool.Select;
+    public bool IsConnectTool => _activeTool == MapTool.ConnectNode;
+    public bool IsRouteTool => _activeTool == MapTool.RouteTo;
+
+    public string HintText => (_activeTool, _mode) switch
+    {
+        (MapTool.ConnectNode, _) =>
+            $"Click a node to connect it to node {NavigationEditor.SelectedSlotText} with distance {NavigationEditor.Distance}. Esc to cancel",
+        (MapTool.RouteTo, _) => $"Click a node to preview the route from node {NavigationEditor.SelectedSlotText}. Esc to cancel",
+        (_, EditorMode.Collision) => "Click to select collision. Double-click to frame it",
+        (_, EditorMode.Navigation) => "Click to select. Drag a movement node to move it; hold Shift for height only, or X, Y or Z to lock an axis",
+        _ => "Click to select. Drag to move; hold Shift for height only, or X, Y or Z to lock an axis"
+    };
+
+    public ViewportShading Shading
+    {
+        get => _gameLightingEnabled ? ViewportShading.GameLighting
+            : _wireframeModels ? ViewportShading.Wireframe
+            : ViewportShading.Shaded;
+        set
+        {
+            if (Shading == value)
+            {
+                return;
+            }
+            var wasWireframe = _wireframeModels;
+            _wireframeModels = value == ViewportShading.Wireframe;
+            if (wasWireframe != _wireframeModels)
+            {
+                _sceneHost.SetLayerRenderMode(
+                    SceneLayer.VisualModels,
+                    _wireframeModels ? Avalonia3DControl.Materials.RenderMode.Line : null);
+                _collisionEditor.WireframeMode = _wireframeModels;
+            }
+            GameLightingEnabled = value == ViewportShading.GameLighting;
+            NotifyShadingChanged();
+        }
+    }
+    public bool IsShaded { get => Shading == ViewportShading.Shaded; set => SetShading(ViewportShading.Shaded, value); }
+    public bool IsWireframe { get => Shading == ViewportShading.Wireframe; set => SetShading(ViewportShading.Wireframe, value); }
+    public bool IsGameLit { get => Shading == ViewportShading.GameLighting; set => SetShading(ViewportShading.GameLighting, value); }
+
+    public string SceneSummary => _mode == EditorMode.Navigation && HasNavigation
+        ? NavigationSummary
+        : $"{_collisionEditor.Blocks.Count:N0} blocks    {_effectsGroup.Count ?? 0:N0} effects    {_lightsGroup.Count ?? 0:N0} lights";
+
+    /// <summary>The latest message worth interrupting for, shown over the viewport until dismissed.</summary>
+    public string Notice => new[] { _manipulationStatus, _addObjectStatus, NavigationEditor.Status }
+        .FirstOrDefault(message => !string.IsNullOrWhiteSpace(message)) ?? string.Empty;
+    public bool HasNotice => Notice.Length > 0;
+
+    public IReadOnlyList<string> UnsavedDocuments
+    {
+        get
+        {
+            var names = new List<string>();
+            if (_navigation.Zon is { IsDirty: true } zon) names.Add(zon.Path.FileName);
+            if (_navigation.Nv2 is { IsDirty: true } nv2) names.Add(nv2.Path.FileName);
+            if (_gcxEditor is { HasDocument: true, IsDirty: true }) names.Add(_gcxEditor.GcxFileName);
+            if (_collisionEditor is { HasGeomLoaded: true, IsDirty: true }) names.Add(_collisionEditor.GeomFileName);
+            names.AddRange(_lightDocuments.Where(session => session.IsDirty).Select(session => session.DisplayName));
+            return names;
+        }
+    }
     public Vector3 SpawnPosition => _spawnPosition ?? _sceneHost.Scene.Camera.Target;
     public string SpawnPositionText =>
         $"Spawn: {SpawnPosition.X:0.##}, {SpawnPosition.Y:0.##}, {SpawnPosition.Z:0.##}";
@@ -400,6 +555,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
             _gameLightingEnabled = value;
             ApplyGameLighting();
             OnPropertyChanged();
+            NotifyShadingChanged();
         }
     }
     public Task LightingUpdateTask => _lightingUpdateTask;
@@ -428,7 +584,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             _sceneHost.SetStageModelsVisible(value);
-            OnPropertyChanged();
+            NotifyLayerVisibility(SceneLayer.VisualModels);
         }
     }
 
@@ -438,7 +594,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             _sceneHost.SetPlacementsVisible(value);
-            OnPropertyChanged();
+            NotifyLayerVisibility(SceneLayer.VisualModels);
         }
     }
 
@@ -482,8 +638,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
                 return;
             }
 
-            SetLayerVisible(SceneLayer.Navigation, value);
-            _sceneHost.SetLayerVisible(SceneLayer.NavigationSelection, value);
+            SetNavigationVisible(value);
             if (value)
             {
                 FocusNavigation();
@@ -503,6 +658,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
 
             _navigationShowNv2 = value;
             RebuildNavigationLayer();
+            OnPropertyChanged();
             OnPropertyChanged(nameof(NavigationSummary));
         }
     }
@@ -640,7 +796,11 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         RebuildNavigationLayer();
         OnPropertyChanged(nameof(HasNavigation));
         OnPropertyChanged(nameof(HasUnsavedNavigation));
-        SetManipulationStatus(_navigation.Status);
+        // Many stages have no navigation files, which only matters while editing navigation.
+        if (IsNavigationMode || _navigation.Candidates.Count > 0)
+        {
+            SetManipulationStatus(_navigation.Status);
+        }
     }
 
     private void RefreshNavigationZoneOptions()
@@ -803,12 +963,179 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         return parts.Count == 0 ? "No navigation data loaded" : string.Join(" — ", parts);
     }
 
-    public void ToggleInspector()
+    public void DismissNotice()
     {
-        if (_selectedEntity != null)
+        _manipulationStatus = string.Empty;
+        _addObjectStatus = string.Empty;
+        NavigationEditor.ClearStatus();
+        OnPropertyChanged(nameof(ManipulationStatus));
+        OnPropertyChanged(nameof(HasManipulationStatus));
+        OnPropertyChanged(nameof(AddObjectStatus));
+        OnPropertyChanged(nameof(HasAddObjectStatus));
+        NotifyNoticeChanged();
+    }
+
+    /// <summary>Changes a collision attribute mask as one undoable edit.</summary>
+    public void SetCollisionAttribute(object target, ulong value)
+    {
+        var before = target switch
         {
-            InspectorExpanded = !InspectorExpanded;
+            CollisionBlockViewModel block => block.Block.Attribute,
+            CollisionPrimViewModel prim => prim.Prim.Attribute,
+            _ => throw new ArgumentException("Collision attributes belong to a block or a primitive.", nameof(target))
+        };
+        if (before == value)
+        {
+            return;
         }
+        _history.Execute("change collision attributes", () => Apply(value), () => Apply(before));
+
+        void Apply(ulong attribute)
+        {
+            var text = $"0x{attribute:X}";
+            if (target is CollisionBlockViewModel block)
+            {
+                block.AttributeText = text;
+            }
+            else if (target is CollisionPrimViewModel prim)
+            {
+                prim.AttributeText = text;
+            }
+        }
+    }
+
+    private ModeView CaptureModeView() => new(
+        VisualModelsVisible,
+        PlacementsVisible,
+        CollisionVisible,
+        EffectsVisible,
+        LightsVisible,
+        NavigationVisible,
+        Shading);
+
+    private void ApplyModeView(ModeView view)
+    {
+        VisualModelsVisible = view.Models;
+        PlacementsVisible = view.Placements;
+        CollisionVisible = view.Collision;
+        EffectsVisible = view.Effects;
+        LightsVisible = view.Lights;
+        // Not the property: changing mode must leave the camera where it is.
+        SetNavigationVisible(view.Navigation);
+        Shading = view.Shading;
+    }
+
+    private void SetNavigationVisible(bool visible)
+    {
+        SetLayerVisible(SceneLayer.Navigation, visible);
+        _sceneHost.SetLayerVisible(SceneLayer.NavigationSelection, visible);
+        _sceneHost.SetLayerVisible(SceneLayer.Overlay, visible);
+    }
+
+    private void SetShading(ViewportShading shading, bool selected)
+    {
+        if (selected)
+        {
+            Shading = shading;
+        }
+        else
+        {
+            NotifyShadingChanged();
+        }
+    }
+
+    private void NotifyShadingChanged()
+    {
+        OnPropertyChanged(nameof(Shading));
+        OnPropertyChanged(nameof(IsShaded));
+        OnPropertyChanged(nameof(IsWireframe));
+        OnPropertyChanged(nameof(IsGameLit));
+    }
+
+    private void NotifyNoticeChanged()
+    {
+        OnPropertyChanged(nameof(Notice));
+        OnPropertyChanged(nameof(HasNotice));
+    }
+
+    private void OnNavigationSelectionChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        RefreshNavigationSelection();
+        var selected = NavigationEditor.Selected;
+        if (selected != null || _selectedOutlineItem is NavigationOutlineItem)
+        {
+            if (selected != null && _selectedEntity != null)
+            {
+                SetSelectedEntity(null, selected);
+            }
+            else if (!ReferenceEquals(_selectedOutlineItem, selected))
+            {
+                SetSelectedOutlineItem(selected);
+            }
+        }
+        if (selected is not { NodeIndex: >= 0 })
+        {
+            ActiveTool = MapTool.Select;
+        }
+        NotifyInspectorChanged();
+        OnPropertyChanged(nameof(HintText));
+    }
+
+    private void OnNavigationEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!ReferenceEquals(_navigationOutline, NavigationEditor.Outline))
+        {
+            _navigationOutline = NavigationEditor.Outline;
+            _navigationGroup.Count = _zonFile?.Zones.Sum(zone => zone.Nodes.Count);
+            ReplaceChildren(_navigationGroup, _navigationOutline);
+            if (NavigationEditor.Selected is { } selected)
+            {
+                SetSelectedOutlineItem(selected);
+            }
+            OnPropertyChanged(nameof(SceneSummary));
+        }
+        NotifyNoticeChanged();
+    }
+
+    private void RefreshRouteOverlay()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        var route = NavigationEditor.RouteNodes;
+        _sceneHost.ReplaceLayer(
+            SceneLayer.Overlay,
+            route.Count > 1 ? [NavigationSceneBuilder.BuildRoute(route)] : Array.Empty<Model3D>());
+    }
+
+    /// <summary>Applies the connect or route tool to a clicked movement node.</summary>
+    private bool TryApplyNodeTool(MapEntity? entity)
+    {
+        if (_activeTool == MapTool.Select)
+        {
+            return false;
+        }
+        if (entity is NavigationEntity { Primitive: { IsNv2: false } primitive } &&
+            NavigationEditor.Selected is { NodeIndex: >= 0 } from &&
+            primitive.ZoneIndex == from.ZoneIndex &&
+            primitive.NodeIndex != from.NodeIndex)
+        {
+            if (_activeTool == MapTool.ConnectNode)
+            {
+                NavigationEditor.ConnectTo(primitive.NodeIndex);
+            }
+            else
+            {
+                NavigationEditor.RouteTo(primitive.NodeIndex);
+            }
+            ActiveTool = MapTool.Select;
+        }
+        return true;
     }
 
     public void AddLightGroup()
@@ -913,8 +1240,11 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
 
     public void PointerPressed(Point point, OpenGL3DControl control)
     {
-        var entity = PickEntityAt(point, control);
-        _manipulationController.PointerPressed(point, CreateManipulationTarget(entity));
+        // The connect and route tools read clicks as targets, so nothing may start moving.
+        var target = _activeTool == MapTool.Select
+            ? CreateManipulationTarget(PickEntityAt(point, control))
+            : null;
+        _manipulationController.PointerPressed(point, target);
     }
 
     public void PointerMoved(Point point, OpenGL3DControl control, bool heightOnly)
@@ -939,6 +1269,10 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         var completion = _manipulationController.PointerReleased();
         if (completion.IsClick)
         {
+            if (_activeTool != MapTool.Select && TryApplyNodeTool(PickEntityAt(point, control)))
+            {
+                return;
+            }
             SelectAt(point, control);
             SetSpawnPoint(point, control);
             return;
@@ -995,6 +1329,9 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         _manipulationController.Cancel();
         _history.CancelCoalesced();
     }
+
+    /// <summary>Leaves the connect or route tool without applying it.</summary>
+    public void CancelTool() => ActiveTool = MapTool.Select;
 
     public void SetAxisConstraint(MapDragAxis axis, bool enabled)
     {
@@ -1154,6 +1491,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         }
         OnPropertyChanged(nameof(AddObjectStatus));
         OnPropertyChanged(nameof(HasAddObjectStatus));
+        NotifyNoticeChanged();
     }
 
     public async Task DuplicatePlacementAsync(
@@ -1207,6 +1545,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         }
         OnPropertyChanged(nameof(AddObjectStatus));
         OnPropertyChanged(nameof(HasAddObjectStatus));
+        NotifyNoticeChanged();
     }
 
     public void ReportAddObjectStatus(string message)
@@ -1214,6 +1553,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         _addObjectStatus = message ?? string.Empty;
         OnPropertyChanged(nameof(AddObjectStatus));
         OnPropertyChanged(nameof(HasAddObjectStatus));
+        NotifyNoticeChanged();
     }
 
     public void FocusSelected()
@@ -1235,6 +1575,9 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
             case LightEntity light:
                 FocusOnModels(light.Models);
                 break;
+            case null when NavigationEditor.Selected != null:
+                NavigationEditor.Focus();
+                break;
         }
     }
 
@@ -1253,7 +1596,9 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         _disposed = true;
         _navigation.Changed -= OnNavigationChanged;
         NavigationEditor.FocusRequested -= FocusNavigationSelection;
-        NavigationEditor.SelectionChanged -= RefreshNavigationSelection;
+        NavigationEditor.SelectionChanged -= OnNavigationSelectionChanged;
+        NavigationEditor.RouteChanged -= RefreshRouteOverlay;
+        NavigationEditor.PropertyChanged -= OnNavigationEditorPropertyChanged;
         NavigationEditor.FilterChanged -= RebuildNavigationLayer;
         NavigationEditor.Dispose();
         _navigation.Dispose();
@@ -1466,6 +1811,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         _manipulationStatus = message ?? string.Empty;
         OnPropertyChanged(nameof(ManipulationStatus));
         OnPropertyChanged(nameof(HasManipulationStatus));
+        NotifyNoticeChanged();
     }
 
     private void OnHistoryChanged()
@@ -1497,6 +1843,10 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
                 break;
             case LightEntity light:
                 SelectLight(light);
+                break;
+            case NavigationOutlineItem navigation:
+                _collisionEditor.ClearSelection();
+                NavigationEditor.Selected = navigation;
                 break;
             case LightFileOutline or LightGroupOutline:
                 _collisionEditor.ClearSelection();
@@ -1553,19 +1903,24 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
     {
         var previousLight = _selectedEntity as LightEntity;
         _selectedEntity = entity;
-        InspectorExpanded = entity != null;
-        _syncingSelection = true;
-        try
+        SelectedAttributes?.Dispose();
+        SelectedAttributes = entity switch
         {
-            _selectedOutlineItem = outlineItem;
-            OnPropertyChanged(nameof(SelectedOutlineItem));
-        }
-        finally
+            BlockEntity { Block: var block } => new CollisionAttributeFlags(
+                block, () => block.Block.Attribute, value => SetCollisionAttribute(block, value)),
+            PrimEntity { Prim: var prim } => new CollisionAttributeFlags(
+                prim, () => prim.Prim.Attribute, value => SetCollisionAttribute(prim, value)),
+            _ => null
+        };
+        OnPropertyChanged(nameof(SelectedAttributes));
+        SetSelectedOutlineItem(outlineItem);
+        if (outlineItem is not NavigationOutlineItem && NavigationEditor.Selected != null)
         {
-            _syncingSelection = false;
+            NavigationEditor.Selected = null;
         }
         OnPropertyChanged(nameof(SelectedEntity));
         OnPropertyChanged(nameof(HasSelection));
+        NotifyInspectorChanged();
         OnPropertyChanged(nameof(CanEditSelectedLightStructure));
         OnPropertyChanged(nameof(LightBoundsWarning));
         OnPropertyChanged(nameof(HasLightBoundsWarning));
@@ -1575,12 +1930,41 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private void SetSelectedOutlineItem(object? item)
+    {
+        _syncingSelection = true;
+        try
+        {
+            _selectedOutlineItem = item;
+            OnPropertyChanged(nameof(SelectedOutlineItem));
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+    }
+
+    private void NotifyInspectorChanged()
+    {
+        OnPropertyChanged(nameof(InspectorItem));
+        OnPropertyChanged(nameof(HasInspectorItem));
+        OnPropertyChanged(nameof(CanFrameSelection));
+    }
+
     private void RefreshOutline()
     {
         RefreshPlacements();
-        ReplaceChildren(_collisionGroup, _collisionEditor.Blocks.Cast<object>());
-        ReplaceChildren(_effectsGroup, _collisionEditor.Effects.Cast<object>());
+        RefreshCollisionOutline();
         RefreshLightOutline();
+    }
+
+    private void RefreshCollisionOutline()
+    {
+        _collisionGroup.Count = _collisionEditor.Blocks.Count;
+        _effectsGroup.Count = TreeTraversal.Flatten(_collisionEditor.Effects, effect => effect.Children).Count();
+        ReplaceChildren(_collisionGroup, _collisionEditor.Blocks);
+        ReplaceChildren(_effectsGroup, _collisionEditor.Effects);
+        OnPropertyChanged(nameof(SceneSummary));
     }
 
     private void RefreshPlacements()
@@ -1608,17 +1992,20 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
 
         var projectModels = BuildProjectModelOptions(modelsByPlacement.Keys);
         var geoReferences = BuildGeoReferenceOptions(modelsByPlacement.Keys);
+        var modelPaths = _gcxEditor.GetProjectModelPaths();
 
         var index = 1;
         foreach (var (placement, models) in modelsByPlacement)
         {
-            var resolved = HavenStudio.Utils.DictionaryFile.GetHashString(placement.ModelHash);
-            var name = string.IsNullOrWhiteSpace(resolved) || resolved.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                ? $"Placement {index} — 0x{placement.ModelHash:X8}"
-                : $"Placement {index} — {resolved}";
+            var name = modelPaths.TryGetValue(placement.ModelHash, out var modelPath)
+                ? Path.GetFileNameWithoutExtension(modelPath.FileName)
+                : HavenStudio.Utils.DictionaryFile.TryGetLookupName(placement.ModelHash, out var knownName)
+                    ? knownName
+                    : $"0x{placement.ModelHash:X6}";
             _placements[placement] = new PlacementEntity(
                 placement,
                 models,
+                index,
                 name,
                 projectModels,
                 geoReferences,
@@ -1628,7 +2015,8 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
             index++;
         }
 
-        ReplaceChildren(_placementsGroup, _placements.Values.Cast<object>());
+        _placementsGroup.Count = _placements.Count;
+        ReplaceChildren(_placementsGroup, _placements.Values);
         if (previousSelection != null && _placements.TryGetValue(previousSelection.Placement, out var replacement))
         {
             SetSelectedEntity(replacement, replacement);
@@ -1812,7 +2200,9 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
             files.Add(fileNode);
         }
 
+        _lightsGroup.Count = _lightEntities.Count(entity => !entity.IsGlobal);
         ReplaceChildren(_lightsGroup, files);
+        OnPropertyChanged(nameof(SceneSummary));
         RebuildLightScene(_selectedEntity as LightEntity);
         OnPropertyChanged(nameof(LightSummary));
     }
@@ -1832,6 +2222,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
             }
         }
         _sceneHost.ReplaceLayer(SceneLayer.Lights, models);
+        OnPropertyChanged(nameof(CanFrameSelection));
     }
 
     private void OnLightDocumentChanged()
@@ -1995,8 +2386,7 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
     {
         if (eventArgs.PropertyName == nameof(CollisionEditorViewModel.BlockSummary))
         {
-            ReplaceChildren(_collisionGroup, _collisionEditor.Blocks.Cast<object>());
-            ReplaceChildren(_effectsGroup, _collisionEditor.Effects.Cast<object>());
+            RefreshCollisionOutline();
             RefreshPlacements();
         }
         else if (eventArgs.PropertyName == nameof(CollisionEditorViewModel.GeomFile))
@@ -2032,6 +2422,10 @@ public sealed class MapEditorViewModel : INotifyPropertyChanged, IDisposable
 
     private void NotifyLayerVisibility(SceneLayer layer)
     {
+        foreach (var group in Outline)
+        {
+            group.NotifyVisibilityChanged();
+        }
         if (layer == SceneLayer.VisualModels)
         {
             OnPropertyChanged(nameof(VisualModelsVisible));

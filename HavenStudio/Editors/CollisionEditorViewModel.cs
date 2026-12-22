@@ -344,6 +344,9 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _sceneController.UpdateEffectVisibility();
     }
 
+    /// <summary>False for blocks that hold only records without vertices, which are not drawn.</summary>
+    public bool HasBlockMesh(CollisionBlockViewModel block) => _sceneController.HasBlockModel(block);
+
     public void FocusOnBlock(CollisionBlockViewModel block) => _sceneController.FocusOnBlock(block);
 
     public void FocusOnPrim(CollisionPrimViewModel prim)

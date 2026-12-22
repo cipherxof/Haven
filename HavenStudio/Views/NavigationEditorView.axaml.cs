@@ -13,25 +13,13 @@ public partial class NavigationEditorView : UserControl
 {
     public NavigationEditorView() => InitializeComponent();
     private NavigationEditorViewModel? ViewModel => DataContext as NavigationEditorViewModel;
-    private void OnApply(object? sender, RoutedEventArgs e) => ViewModel?.ApplyNode();
-    private void OnConnect(object? sender, RoutedEventArgs e) => ViewModel?.SetLink(false);
-    private void OnDisconnect(object? sender, RoutedEventArgs e) => ViewModel?.SetLink(true);
-    private void OnLocate(object? sender, RoutedEventArgs e) => ViewModel?.LocateInNv2();
-    private void OnRoute(object? sender, RoutedEventArgs e) => ViewModel?.PreviewRoute();
-    private void OnIsolate(object? sender, RoutedEventArgs e) => ViewModel?.IsolateSelection();
     private void OnAll(object? sender, RoutedEventArgs e) => ViewModel?.ClearFilter();
     private void OnFilter(object? sender, RoutedEventArgs e) => ViewModel?.ApplyHeightFilter();
-    private void OnFocus(object? sender, RoutedEventArgs e) => ViewModel?.Focus();
     private void OnDiscard(object? sender, RoutedEventArgs e) => ViewModel?.Discard();
     private async void OnOpen(object? sender, RoutedEventArgs e)
     {
         try { if (ViewModel is { } vm) await vm.OpenCandidateAsync(); }
         catch (Exception exception) { MessageDialog.Error("Navigation Open", exception.Message); }
-    }
-    private async void OnGenerate(object? sender, RoutedEventArgs e)
-    {
-        try { if (ViewModel is { } vm) await vm.GenerateNavigationAsync(); }
-        catch (Exception exception) { MessageDialog.Error("Navigation Generate", exception.Message); }
     }
     private async void OnSave(object? sender, RoutedEventArgs e)
     {

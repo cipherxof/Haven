@@ -42,7 +42,10 @@ public sealed class SceneHost
         Enum.GetValues<SceneLayer>().ToDictionary(layer => layer, _ => (RenderMode?)null);
     private readonly Dictionary<Model3D, PlacedModelReference> _placementByModel = new();
     private bool _stageModelsVisible = true;
+    private static readonly Vector3 ViewportBackground = new(0.102f, 0.110f, 0.125f);
+
     private bool _placementsVisible = true;
+    private (Vector3 Position, Vector3 Target)? _viewBeforeOverhead;
 
     public OpenGL3DControl ViewportControl { get; } = new();
     public Scene3D Scene => ViewportControl.Scene;
@@ -53,6 +56,35 @@ public sealed class SceneHost
     {
         ViewportControl.CameraMode = CameraMode.Editor;
         ViewportControl.CameraSpeedScale = 10f;
+        ViewportControl.Scene.BackgroundColor = ViewportBackground;
+    }
+
+    /// <summary>True while the camera looks straight down.</summary>
+    public bool IsOverhead => ViewportControl.EditorCamera is { } camera &&
+        camera.Pitch < -MathHelper.DegreesToRadians(89.5f);
+
+    /// <summary>Looks straight down on the whole stage, or returns to the view from before.</summary>
+    public void SetOverhead(bool overhead)
+    {
+        if (overhead == IsOverhead || ViewportControl.EditorCamera is not { } camera)
+        {
+            return;
+        }
+        if (overhead)
+        {
+            _viewBeforeOverhead = (Scene.Camera.Position, Scene.Camera.Target);
+            ViewportControl.ShowOverheadView();
+        }
+        else if (_viewBeforeOverhead is { } view)
+        {
+            camera.SetPosition(view.Position);
+            camera.LookAt(view.Target);
+        }
+        else
+        {
+            camera.Reset();
+        }
+        ViewportControl.RequestNextFrameRendering();
     }
 
     public void AddModel(string modelType)

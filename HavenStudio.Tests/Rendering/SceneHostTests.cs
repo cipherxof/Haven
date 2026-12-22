@@ -217,9 +217,7 @@ public sealed class SceneHostTests
         var collisionEditor = new CollisionEditorViewModel(host);
         using var gcxEditor = new GcxEditorViewModel(host);
         using var mapEditor = new MapEditorViewModel(host, collisionEditor, gcxEditor);
-        Assert.False(mapEditor.InspectorExpanded);
-        mapEditor.ToggleInspector();
-        Assert.False(mapEditor.InspectorExpanded);
+        Assert.Null(mapEditor.InspectorItem);
         var placement = new PlacedModelReference { ModelHash = 0x12345678 };
         var model = new Model3D();
         var batch = new MdnSceneBatch(
@@ -230,18 +228,18 @@ public sealed class SceneHostTests
 
         host.ReplaceModels([batch]);
 
-        var entity = Assert.IsType<PlacementEntity>(Assert.Single(mapEditor.Outline[0].Children));
+        var entity = Assert.IsType<PlacementEntity>(Assert.Single(mapEditor.Outline.Single(group => group.Layer == OutlineLayer.Placements).Children));
         Assert.Same(placement, entity.Placement);
         mapEditor.SelectedOutlineItem = entity;
         Assert.Same(entity, mapEditor.SelectedEntity);
-        Assert.True(mapEditor.InspectorExpanded);
+        Assert.Same(entity, mapEditor.InspectorItem);
 
         mapEditor.SelectAt(new Avalonia.Point(0, 0), host.ViewportControl);
         Assert.Same(entity, mapEditor.SelectedEntity);
-        Assert.True(mapEditor.InspectorExpanded);
+        Assert.Same(entity, mapEditor.InspectorItem);
 
         mapEditor.SelectedOutlineItem = null;
         Assert.Null(mapEditor.SelectedEntity);
-        Assert.False(mapEditor.InspectorExpanded);
+        Assert.Null(mapEditor.InspectorItem);
     }
 }

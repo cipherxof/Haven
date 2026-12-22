@@ -62,13 +62,19 @@ public partial class MainWindow : Window
         _viewModel = new MainWindowViewModel();
         _fileOpenCoordinator = new FileOpenCoordinator(new MainWindowFileOpenActions(this, _viewModel));
         DataContext = _viewModel;
-        _fileExplorerView = this.FindControl<FileExplorerView>("FileExplorerView");
-        _gcxEditorView = this.FindControl<GcxEditorView>("GcxEditorView");
-        _fileExplorerView?.InitializeOperations(new FileExplorerOperations(
+        _fileExplorerView = ScenePanelView.FileExplorer;
+        _gcxEditorView = GcxEditorView;
+        var operations = new FileExplorerOperations(
             this,
             _viewModel,
             _fileOpenCoordinator,
-            _lifetimeCancellation.Token));
+            _lifetimeCancellation.Token);
+        _fileExplorerView?.InitializeOperations(operations);
+        MapEditorView.InitializeOperations(operations);
+        MapEditorView.MinimapCard.OpenRequested += OpenMinimapWindow;
+        ConfigureWindowChrome();
+        AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        _viewModel.Palette.SetCommands(BuildPaletteCommands());
         _viewModel.SceneHost.ViewportControl.IsHitTestVisible = true;
         _viewModel.SceneHost.ViewportControl.Focusable = true;
         ConfigureHexEditor();
@@ -183,7 +189,7 @@ public partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainWindowViewModel.SelectedTabIndex))
+        if (e.PropertyName == nameof(MainWindowViewModel.Mode))
         {
             UpdateViewportHotkeys();
         }
@@ -199,11 +205,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnOpenFolder(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private async void OnOpenFolder(object? sender, RoutedEventArgs e) => await OpenFolderAsync();
+
+    internal async Task OpenFolderAsync()
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Open Level Folder",
+            Title = "Open Stage Folder",
             AllowMultiple = false
         });
 
@@ -222,7 +230,9 @@ public partial class MainWindow : Window
         await _viewModel.LoadFromFolderAsync(path);
     }
 
-    private async void OnOpenFile(object? sender, RoutedEventArgs e)
+    private async void OnOpenFile(object? sender, RoutedEventArgs e) => await OpenFileAsync();
+
+    private async Task OpenFileAsync()
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -250,7 +260,7 @@ public partial class MainWindow : Window
         PreferencesWindow.ShowSingleton(this);
     }
 
-    private void OnMinimapDoubleTapped(object? sender, TappedEventArgs e)
+    private void OpenMinimapWindow()
     {
         var level = _viewModel.Minimap.CurrentLevel;
         var geom = _viewModel.CollisionEditor.GeomFile;
@@ -364,31 +374,22 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        // Letters typed into a field are text, not viewport shortcuts.
+        if (e.Source is TextBox || _viewModel.Palette.IsOpen ||
+            e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift))
         {
-            if (e.Key == Key.Z && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
-            {
-                _viewModel.MapEditor.Redo();
-                e.Handled = true;
-                return;
-            }
-            if (e.Key == Key.Z)
-            {
-                _viewModel.MapEditor.Undo();
-                e.Handled = true;
-                return;
-            }
-            if (e.Key == Key.Y)
-            {
-                _viewModel.MapEditor.Redo();
-                e.Handled = true;
-                return;
-            }
+            return;
         }
 
         if (e.Key == Key.V)
         {
-            _viewModel.SceneHost.ViewportControl.ShowOverheadView();
+            _viewModel.IsOverhead = !_viewModel.IsOverhead;
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.F)
+        {
+            _viewModel.MapEditor.FocusSelected();
             e.Handled = true;
             return;
         }
@@ -401,6 +402,7 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Escape)
         {
             _viewModel.MapEditor.CancelManipulation();
+            _viewModel.MapEditor.CancelTool();
         }
     }
 
@@ -712,7 +714,6 @@ public partial class MainWindow : Window
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             CanResize = false,
-            Background = Brushes.Black,
             Content = panel
         };
 
@@ -1011,7 +1012,7 @@ public partial class MainWindow : Window
     {
         if (!_viewModel.MapEditor.HasUnsavedNavigation) return;
         e.Cancel = true;
-        MessageDialog.Error("Unsaved Navigation", "Save Map or use Navigation's Discard & close before closing Haven.");
+        MessageDialog.Error("Unsaved Navigation", "Save the map first, or use Files > Discard and close in Navigation mode.");
     }
 
     private void OnWindowClosed(object? sender, EventArgs e)
@@ -1042,6 +1043,7 @@ public partial class MainWindow : Window
         _findWindow = null;
         _findTextBox = null;
         _fileExplorerView?.ClearOperations();
+        MapEditorView.ClearOperations();
         _lifetimeCancellation.Dispose();
         _viewModel.Dispose();
         DataContext = null;

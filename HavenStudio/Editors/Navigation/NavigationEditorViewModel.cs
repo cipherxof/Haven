@@ -25,6 +25,13 @@ public sealed record NavigationOutlineItem(string Key, string Label, object? Ent
     public IReadOnlyList<NavigationOutlineItem> Children => Items ?? [];
 }
 
+/// <summary>An outgoing link of the selected movement node.</summary>
+public sealed record NavigationLinkItem(int Slot, int Distance, ushort Flags)
+{
+    public string Name => $"Node {Slot}";
+    public string DistanceText => Distance.ToString("N0", CultureInfo.InvariantCulture);
+}
+
 public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly NavigationSceneController _controller;
@@ -43,7 +50,9 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     public event Action<IReadOnlyList<Model3D>>? FocusRequested;
     public event Action? SelectionChanged;
     public event Action? FilterChanged;
+    public event Action? RouteChanged;
     public NavigationSceneFilter Filter { get; private set; } = new();
+    public bool IsFiltered => Filter != new NavigationSceneFilter();
     public string MinimumY { get; set; } = string.Empty;
     public string MaximumY { get; set; } = string.Empty;
     public IReadOnlyList<NavigationOutlineItem> Outline { get; private set; } = [];
@@ -65,6 +74,26 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
         set { _selected = value; RefreshInspector(); }
     }
     public bool CanEditNode => _selected?.NodeIndex >= 0 && _selected.Entity is ZonNode;
+    public string SelectedSlotText => _selected is { NodeIndex: >= 0 } item ? item.NodeIndex.ToString(CultureInfo.InvariantCulture) : string.Empty;
+    public string Title => SceneTreeText.Describe(_selected ?? (object)string.Empty).Title;
+    public string Subtitle => _selected is { ZoneIndex: >= 0 } item && _controller.Zon is { } zon
+        ? item.NodeIndex >= 0 ? $"Zone {zon.Document.Zones[item.ZoneIndex].ZoneId} in {zon.Path.FileName}" : $"Movement zone in {zon.Path.FileName}"
+        : _selected?.Entity is ZonDocumentSession ? "Movement graph"
+        : _selected?.Entity is Nv2DocumentSession ? "Fine navigation"
+        : _controller.Nv2?.Path.FileName ?? string.Empty;
+    public IReadOnlyList<NavigationLinkItem> Links => _selected?.Entity is ZonNode node && CanEditNode
+        ? node.Links.Take(node.LinkCount).Select(link => new NavigationLinkItem(link.LinkId, link.Distance, link.Flags)).ToArray()
+        : [];
+    public bool HasLinks => Links.Count > 0;
+    public bool HasNoLinks => CanEditNode && !HasLinks;
+
+    /// <summary>The previewed route as node array slots, empty when none is shown.</summary>
+    public IReadOnlyList<int> Route { get; private set; } = [];
+    public bool HasRoute => Route.Count > 0;
+    public string RouteText => string.Join(" › ", Route);
+    public IReadOnlyList<ZonNode> RouteNodes => HasRoute && _selected is { ZoneIndex: >= 0 } item && _controller.Zon is { } zon
+        ? Route.Select(slot => zon.Document.Zones[item.ZoneIndex].Nodes[slot]).ToArray()
+        : [];
     public string Inspector { get; private set; } = "Select a navigation document, zone, cell or link.";
     public string Status { get; private set; } = string.Empty;
     public string X { get; set; } = "0";
@@ -74,7 +103,8 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     public string SizeY { get; set; } = "0";
     public string SizeZ { get; set; } = "0";
     public string TargetNode { get; set; } = "0";
-    public string Distance { get; set; } = "100";
+    /// <summary>Distance for a new link; when empty, the distance between the two nodes.</summary>
+    public string Distance { get; set; } = string.Empty;
     public bool Reciprocal { get; set; } = true;
     public string NodeStride { get; set; } = "";
 
@@ -124,6 +154,7 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     }
     private void RefreshInspector()
     {
+        SetRoute([]);
         Inspector = _selected?.Entity switch
         {
             ZonDocumentSession s => $"{s.Path}\n{s.Document.Endianness} · version {s.Document.Version:X8}\n{ZonGraphValidator.Validate(s.Document).Count} diagnostics\nPosition edits preserve authored distances. Node/zone creation and deletion await relocation and reference verification.",
@@ -135,11 +166,7 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
             Nv2Portal p => $"Link @0x{p.SourceOffset:X} → 0x{p.DestinationId:X8}\nFlags 0x{p.Flags:X8} · attributes 0x{p.Attributes:X8}\nPosition {p.Position}\nDirection {p.Direction}\nHalf width {p.HalfWidth:R} · height {p.Height:R}\n{(Nv2Geometry.TryGetQuad(p, out _, out _, out _, out _) ? "Finite portal extent decoded." : "Finite portal quad unsupported / invalid; raw fields retained.")}\nEditing blocked until spatial/route/safety dependencies are verified.",
             _ => "Select a navigation document, zone, cell or link."
         };
-        if (_selected?.Entity is ZonNode node)
-        {
-            X = F(node.Position.X); Y = F(node.Position.Y); Z = F(node.Position.Z);
-            SizeX = F(node.Size.X); SizeY = F(node.Size.Y); SizeZ = F(node.Size.Z);
-        }
+        if (_selected?.Entity is ZonNode node) LoadNodeFields(node);
         Notify();
         SelectionChanged?.Invoke();
     }
@@ -188,12 +215,98 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
         _controller.Zon!.EditNode(_selected!.ZoneIndex, _selected.NodeIndex,
             new(Parse(X), Parse(Y), Parse(Z)), new(Parse(SizeX), Parse(SizeY), Parse(SizeZ)), _history);
     });
+    /// <summary>Applies typed position and size values, if any of them changed.</summary>
+    public void ApplyNodeEdits()
+    {
+        if (_selected?.Entity is ZonNode node && CanEditNode &&
+            (X != F(node.Position.X) || Y != F(node.Position.Y) || Z != F(node.Position.Z) ||
+             SizeX != F(node.Size.X) || SizeY != F(node.Size.Y) || SizeZ != F(node.Size.Z)))
+        {
+            ApplyNode();
+        }
+    }
+    public void RevertNodeEdits()
+    {
+        if (_selected?.Entity is ZonNode node) LoadNodeFields(node);
+        Notify();
+    }
+    private void LoadNodeFields(ZonNode node)
+    {
+        X = F(node.Position.X); Y = F(node.Position.Y); Z = F(node.Position.Z);
+        SizeX = F(node.Size.X); SizeY = F(node.Size.Y); SizeZ = F(node.Size.Z);
+    }
     public void SetLink(bool disconnect) => Run(() =>
     {
         if (!CanEditNode) return;
-        _controller.Zon!.SetLink(_selected!.ZoneIndex, _selected.NodeIndex,
-            int.Parse(TargetNode, CultureInfo.InvariantCulture), disconnect ? null : int.Parse(Distance, CultureInfo.InvariantCulture), Reciprocal, _history);
+        int target = int.Parse(TargetNode, CultureInfo.InvariantCulture);
+        int? distance = disconnect ? null
+            : string.IsNullOrWhiteSpace(Distance) ? MeasureNewLink(target)
+            : int.Parse(Distance, CultureInfo.InvariantCulture);
+        _controller.Zon!.SetLink(_selected!.ZoneIndex, _selected.NodeIndex, target, distance, Reciprocal, _history);
     });
+    /// <summary>
+    /// Every link in the shipped files stores the straight distance between its nodes, rounded down.
+    /// An existing link may have been tuned by hand, so it is never measured again.
+    /// </summary>
+    private int MeasureNewLink(int target)
+    {
+        var nodes = _controller.Zon!.Document.Zones[_selected!.ZoneIndex].Nodes;
+        if (target < 0 || target >= nodes.Count)
+            throw new InvalidDataException($"This zone has no node {target}.");
+        var from = nodes[_selected.NodeIndex];
+        var to = nodes[target];
+        if (from.Links.Take(from.LinkCount).Any(link => link.LinkId == to.NodeId))
+            throw new InvalidDataException($"Node {_selected.NodeIndex} is already linked to node {target}. Change the distance in its list of links.");
+        double x = from.Position.X - to.Position.X, y = from.Position.Y - to.Position.Y, z = from.Position.Z - to.Position.Z;
+        return Math.Max(1, checked((int)Math.Sqrt(x * x + y * y + z * z)));
+    }
+    /// <summary>Links the selected node to another one with the distance between them.</summary>
+    public void ConnectTo(int slot)
+    {
+        var typed = Distance;
+        (TargetNode, Distance) = (slot.ToString(CultureInfo.InvariantCulture), string.Empty);
+        SetLink(false);
+        Distance = typed;
+        Notify();
+    }
+    /// <summary>Changes the authored distance of an existing link and leaves the fields for new links alone.</summary>
+    public void SetLinkDistance(int slot, string distance)
+    {
+        if (!CanEditNode) return;
+        var (target, authored, reciprocal) = (TargetNode, Distance, Reciprocal);
+        var node = _controller.Zon!.Document.Zones[_selected!.ZoneIndex].Nodes[slot];
+        var linksBack = node.Links.Take(node.LinkCount).Any(link => link.LinkId == _selected.NodeIndex);
+        // Reweighting a one-way link must not create the way back.
+        (TargetNode, Distance, Reciprocal) = (slot.ToString(CultureInfo.InvariantCulture), distance, reciprocal && linksBack);
+        SetLink(false);
+        (TargetNode, Distance, Reciprocal) = (target, authored, reciprocal);
+        Notify();
+    }
+    public void DisconnectFrom(int slot)
+    {
+        TargetNode = slot.ToString(CultureInfo.InvariantCulture);
+        SetLink(true);
+    }
+    public void RouteTo(int slot)
+    {
+        TargetNode = slot.ToString(CultureInfo.InvariantCulture);
+        PreviewRoute();
+    }
+    public void SelectSlot(int slot)
+    {
+        if (_selected is { ZoneIndex: >= 0 } item) SelectPrimitive(new NavigationPrimitive(false, item.ZoneIndex, slot, 0));
+    }
+    public void ClearStatus()
+    {
+        Status = string.Empty;
+        Notify();
+    }
+    private void SetRoute(IReadOnlyList<int> route)
+    {
+        if (Route.Count == 0 && route.Count == 0) return;
+        Route = route;
+        RouteChanged?.Invoke();
+    }
     public void LocateInNv2() => Run(() =>
     {
         if (_selected?.Entity is not ZonNode node || _controller.Nv2 is not { } session) return;
@@ -211,9 +324,10 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
     public void PreviewRoute() => Run(() =>
     {
         if (!CanEditNode) return;
+        SetRoute([]);
         var zone = _controller.Zon!.Document.Zones[_selected!.ZoneIndex];
         var route = ZonCostBuilder.PreviewRoute(zone, _selected.NodeIndex, int.Parse(TargetNode, CultureInfo.InvariantCulture));
-        Inspector = "Stored-cost route (node array slots): " + string.Join(" → ", route) + "\nThis does not test physical clearance.";
+        SetRoute(route);
     });
     public async Task OpenCandidateAsync()
     {
@@ -302,19 +416,18 @@ public sealed class NavigationEditorViewModel : INotifyPropertyChanged, IDisposa
             $"{_controller.Zon?.Id}/{primitive.ZoneIndex}/{primitive.NodeIndex}";
         Selected = Walk(Outline).FirstOrDefault(item => item.Key == key);
     }
-    public void Focus()
+    /// <summary>File rows and empty zones, cells and groups have no place to move the camera to.</summary>
+    public bool CanFocus => SelectionBounds().Count > 0;
+    public void Focus() => FocusRequested?.Invoke(SelectionBounds());
+    private IReadOnlyList<Model3D> SelectionBounds() => _selected?.Entity switch
     {
-        IReadOnlyList<Model3D> models = _selected?.Entity switch
-        {
-            ZonNode node => NodeBoundsModels([node]),
-            ZonZone zone => NodeBoundsModels(zone.Nodes),
-            Nv2Portal portal => PortalBoundsModels([portal]),
-            Nv2Cell cell => PortalBoundsModels(cell.Portals),
-            Nv2GroupView group => group.PortalBounds is { } bounds ? BoundsModel(bounds.Min, bounds.Max) : [],
-            _ => []
-        };
-        FocusRequested?.Invoke(models);
-    }
+        ZonNode node => NodeBoundsModels([node]),
+        ZonZone zone => NodeBoundsModels(zone.Nodes),
+        Nv2Portal portal => PortalBoundsModels([portal]),
+        Nv2Cell cell => PortalBoundsModels(cell.Portals),
+        Nv2GroupView group => group.PortalBounds is { } bounds ? BoundsModel(bounds.Min, bounds.Max) : [],
+        _ => []
+    };
     public static IReadOnlyList<Model3D> NodeBoundsModels(IEnumerable<ZonNode> nodes)
     {
         var points = nodes.Select(n => new Nv2Vector(n.Position.X, n.Position.Y, n.Position.Z)).Where(Nv2Geometry.IsFinite).ToArray();

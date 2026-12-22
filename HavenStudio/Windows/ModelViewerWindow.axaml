@@ -11,7 +11,7 @@
         MinHeight="300"
         Title="Model Viewer"
         WindowStartupLocation="CenterScreen"
-        Background="#1E1E1E">
+        Background="{DynamicResource AppBackgroundBrush}">
     <Grid>
         <ogl:OpenGL3DControl x:Name="ViewportControl"/>
     </Grid>

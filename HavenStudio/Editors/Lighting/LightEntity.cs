@@ -36,7 +36,17 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
     public LitLight? Light => Group != null && RecordIndex is { } index ? Group.Lights[index] : null;
     public IReadOnlyList<Model3D> Models { get; internal set; } = [];
     public string FileName => Session.DisplayName;
-    public string Kind => IsGlobal ? "Global" : Group?.Type switch
+    public string Title => IsGlobal ? DisplayName : $"Light {RecordIndex}";
+    public string Subtitle => IsGlobal ? FileName : $"{Kind} light in {FileName}";
+    public string Kind => IsGlobal ? "Global" : Group is { } group ? KindName(group.Type) : "Unknown";
+    public Avalonia.Media.Color SwatchColor => GetColor() is { } color
+        ? Avalonia.Media.Color.FromRgb(color.R, color.G, color.B)
+        : Avalonia.Media.Colors.Transparent;
+    public Avalonia.Media.Color AmbientSwatchColor => GetAmbient() is { } ambient
+        ? Avalonia.Media.Color.FromRgb(ambient.R, ambient.G, ambient.B)
+        : Avalonia.Media.Colors.Transparent;
+
+    internal static string KindName(uint type) => type switch
     {
         1 => "Point",
         2 => "Spot",
@@ -44,8 +54,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         8 or 16 => "Black point",
         32 => "Parallel",
         64 => "Projection (raw)",
-        { } type => $"Unknown ({type})",
-        _ => "Unknown"
+        _ => $"Unknown ({type})"
     };
     public string PositionText => GetPosition() is { } position
         ? $"{position.X:0.###}, {position.Y:0.###}, {position.Z:0.###}"
@@ -93,6 +102,8 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
     public bool CanEditDirection => IsGlobal || Light is LitSpotLight or LitLineLight or LitParallelLight;
     public bool CanEditColor => IsGlobal || Light is LitPointLight or LitSpotLight or LitLineLight or LitParallelLight;
     public bool CanEditAmbient => IsGlobal || Light is LitParallelLight;
+    public bool HasTransform => CanEditPosition || CanEditDirection;
+    public float RangeMaximum => Math.Max(20000, RangeValue);
     public bool HasRange => Light is LitPointLight or LitLineLight or LitBlackPoint;
     public bool HasExtendedRange => Light is LitPointLight;
     public bool HasUmbra => Light is LitSpotLight;
@@ -365,7 +376,6 @@ public sealed class LightFileOutline
 
     public Lighting.LitDocumentSession Session { get; }
     public string DisplayName => Session.DisplayName;
-    public bool IsExpanded { get; set; }
     public ObservableCollection<object> Children { get; } = [];
 }
 
@@ -379,7 +389,7 @@ public sealed class LightGroupOutline
 
     public int Index { get; }
     public LitGroup Group { get; }
+    public string Kind => LightEntity.KindName(Group.Type).ToLowerInvariant();
     public string DisplayName => $"Group {Index} — type {Group.Type} ({Group.Lights.Count})";
-    public bool IsExpanded { get; set; }
     public ObservableCollection<object> Children { get; } = [];
 }

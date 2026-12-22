@@ -20,11 +20,11 @@ public sealed class CollisionGeoPrimViewModel : INotifyPropertyChanged
         _attributeText = poly == null ? string.Empty : $"0x{poly.Attribute:X}";
     }
 
+    public string ShortName => _name;
     public string DisplayName => BuildDisplayName();
     public CollisionPrimViewModel ParentPrim { get; }
     public GeoPrimPoly? Poly { get; }
     public bool HasAttribute => Poly != null;
-    public bool IsExpanded { get; set; }
     public bool IsVisible
     {
         get => _isVisible;

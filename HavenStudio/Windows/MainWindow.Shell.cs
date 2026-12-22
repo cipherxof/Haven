@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform;
+using HavenStudio.Editors;
+using HavenStudio.Utils;
+
+namespace HavenStudio.Windows;
+
+/// <summary>Window frame, menus, shortcuts and command palette.</summary>
+public partial class MainWindow
+{
+    private const double MinimumPanelWidth = 230;
+    private const double MaximumPanelWidth = 460;
+    private const double MacTrafficLightWidth = 78;
+    private const double SearchLabelWidth = 1320;
+
+    private void ConfigureWindowChrome()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            // Avalonia cannot extend into the title bar on X11, so the window has no system frame.
+            SystemDecorations = SystemDecorations.None;
+        }
+        else
+        {
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaTitleBarHeightHint = TitleBar.Height;
+            if (OperatingSystem.IsMacOS())
+            {
+                WindowButtons.IsVisible = false;
+                TitleLeft.Margin = new Thickness(MacTrafficLightWidth, 0, 0, 0);
+            }
+            else
+            {
+                ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome;
+            }
+        }
+        UpdateWindowState();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty || change.Property == OffScreenMarginProperty)
+        {
+            UpdateWindowState();
+        }
+        else if (change.Property == ClientSizeProperty && SearchLabel != null)
+        {
+            SearchLabel.IsVisible = SearchKeys.IsVisible = ClientSize.Width >= SearchLabelWidth;
+        }
+    }
+
+    private void UpdateWindowState()
+    {
+        if (Shell == null)
+        {
+            return;
+        }
+        var restored = WindowState == WindowState.Normal;
+        MaximizeIcon.IsVisible = restored;
+        RestoreIcon.IsVisible = !restored;
+        WindowEdgeLayer.IsVisible = restored && OperatingSystem.IsLinux();
+        // Windows places the edges of a maximized window outside the screen.
+        Shell.Margin = OffScreenMargin;
+    }
+
+    private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+        if (e.ClickCount == 2)
+        {
+            ToggleMaximize();
+        }
+        else
+        {
+            BeginMoveDrag(e);
+        }
+    }
+
+    private void OnResizeGripPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { Tag: WindowEdge edge } && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            BeginResizeDrag(edge, e);
+        }
+    }
+
+    private void ToggleMaximize() =>
+        WindowState = WindowState == WindowState.Normal ? WindowState.Maximized : WindowState.Normal;
+
+    private void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnToggleMaximize(object? sender, RoutedEventArgs e) => ToggleMaximize();
+    private void OnQuit(object? sender, RoutedEventArgs e) => Close();
+
+    private void OnScenePanelResize(object? sender, VectorEventArgs e) =>
+        ScenePanel.Width = Math.Clamp(ScenePanel.Width + e.Vector.X, MinimumPanelWidth, MaximumPanelWidth);
+
+    private void OnInspectorResize(object? sender, VectorEventArgs e) =>
+        InspectorPanel.Width = Math.Clamp(InspectorPanel.Width - e.Vector.X, MinimumPanelWidth, MaximumPanelWidth);
+
+    private void OnUndo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Undo();
+    private void OnRedo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Redo();
+    private void OnFrameSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.FocusSelected();
+    private void OnOpenPalette(object? sender, RoutedEventArgs e) => _viewModel.Palette.Open();
+    private void OnFilterScene(object? sender, RoutedEventArgs e) => FilterScene();
+    private async void OnSaveMap(object? sender, RoutedEventArgs e) => await SaveMapAsync();
+
+    private void OnShowFiles(object? sender, RoutedEventArgs e)
+    {
+        _viewModel.IsScenePanelVisible = true;
+        ScenePanelView.ShowFiles();
+    }
+
+    private void FilterScene()
+    {
+        _viewModel.IsScenePanelVisible = true;
+        ScenePanelView.FocusFilter();
+    }
+
+    private async Task SaveMapAsync()
+    {
+        // Leaving the field first applies a value that is still being typed.
+        if (FocusManager?.GetFocusedElement() is TextBox)
+        {
+            (_viewModel.IsMapSelected ? _viewModel.SceneHost.ViewportControl : (Control)this).Focus();
+            FocusManager.ClearFocus();
+        }
+
+        try
+        {
+            await _viewModel.MapEditor.SaveAsync();
+        }
+        catch (Exception exception)
+        {
+            MessageDialog.Error("Map Save Error", exception.Message);
+        }
+        _viewModel.RefreshUnsaved();
+    }
+
+    /// <summary>Handles Ctrl shortcuts before the viewport, which reads bare letters as camera movement.</summary>
+    private async void OnShortcut(object? sender, KeyEventArgs e)
+    {
+        // Some window managers leave the keyboard with the main window while a dialog waits for an answer.
+        if (OwnedWindows.LastOrDefault(window => window is { IsVisible: true, IsDialog: true }) is { } dialog)
+        {
+            dialog.Activate();
+            e.Handled = true;
+            return;
+        }
+
+        var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        var shift = e.KeyModifiers == (command | KeyModifiers.Shift);
+        if (e.KeyModifiers != command && !shift)
+        {
+            return;
+        }
+
+        Func<Task>? run = (e.Key, shift) switch
+        {
+            (Key.K, false) => () => Run(_viewModel.Palette.Open),
+            (Key.O, false) => OpenFolderAsync,
+            (Key.O, true) => OpenFileAsync,
+            (Key.B, false) => () => Run(() => _viewModel.IsScenePanelVisible = !_viewModel.IsScenePanelVisible),
+            (>= Key.D1 and <= Key.D5, false) => () => Run(() => _viewModel.SelectedModeIndex = e.Key - Key.D1),
+            (Key.S, false) when _viewModel.IsScriptingSelected && _viewModel.GcxEditor.HasSelectedScript => SaveGcxScriptAsync,
+            (Key.S, false) => SaveMapAsync,
+            (Key.I, false) when _viewModel.IsMapSelected => () => Run(() => _viewModel.IsInspectorVisible = !_viewModel.IsInspectorVisible),
+            (Key.F, false) when _viewModel.IsMapSelected => () => Run(FilterScene),
+            // A text field keeps its own undo.
+            (Key.Z, false) when CanUseHistory(e) => () => Run(_viewModel.MapEditor.Undo),
+            (Key.Z, true) or (Key.Y, false) when CanUseHistory(e) => () => Run(_viewModel.MapEditor.Redo),
+            _ => null
+        };
+        if (run == null)
+        {
+            return;
+        }
+        e.Handled = true;
+        if (_viewModel.Palette.IsOpen)
+        {
+            _viewModel.Palette.Close();
+            if (e.Key == Key.K)
+            {
+                return;
+            }
+        }
+        await run();
+
+        static Task Run(Action action)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+    }
+
+    private bool CanUseHistory(KeyEventArgs e) => _viewModel.IsMapSelected && e.Source is not TextBox;
+
+    private IReadOnlyList<PaletteEntry> BuildPaletteCommands()
+    {
+        var map = _viewModel.MapEditor;
+        var commands = new List<PaletteEntry>();
+        foreach (var mode in Enum.GetValues<EditorMode>())
+        {
+            commands.Add(new($"Go to {mode}", $"Ctrl+{(int)mode + 1}", () => _viewModel.Mode = mode));
+        }
+        commands.AddRange(
+        [
+            new("Open stage folder", "Ctrl+O", () => _ = OpenFolderAsync()),
+            new("Open file", "Ctrl+Shift+O", () => _ = OpenFileAsync()),
+            new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),
+            new("Frame selection", "F", map.FocusSelected),
+            new("Toggle overhead view", "V", () => _viewModel.IsOverhead = !_viewModel.IsOverhead),
+            new("Shaded view", string.Empty, () => map.Shading = ViewportShading.Shaded),
+            new("Wireframe view", string.Empty, () => map.Shading = ViewportShading.Wireframe),
+            new("Game lighting view", string.Empty, () =>
+            {
+                if (map.HasLights)
+                {
+                    map.Shading = ViewportShading.GameLighting;
+                }
+            }),
+            new("Toggle grid", string.Empty, () => map.GridVisible = !map.GridVisible)
+        ]);
+        commands.AddRange(map.Outline.Select(group => new PaletteEntry(
+            $"Show or hide {group.DisplayName.ToLowerInvariant()}",
+            string.Empty,
+            () => group.IsVisible = !group.IsVisible)));
+        commands.AddRange(
+        [
+            new("Preferences", string.Empty, () => OnOpenPreferences(this, new RoutedEventArgs())),
+            new("Encrypt or decrypt a file", string.Empty, () => OnEncryptDecryptFile(this, new RoutedEventArgs())),
+            new("Encrypt or decrypt a folder", string.Empty, () => OnEncryptDecryptFolder(this, new RoutedEventArgs())),
+            new("String hashing", string.Empty, () => OnStringHashing(this, new RoutedEventArgs()))
+        ]);
+        return commands;
+    }
+}

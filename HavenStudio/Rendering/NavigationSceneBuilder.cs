@@ -20,6 +20,7 @@ public static class NavigationSceneBuilder
     public const float Nv2PortalAlpha = 0.3f;
     public const float ZonNodeRadius = 100.0f;
     public const float ZonLinkWidth = 15.0f;
+    public const float RouteWidth = 45.0f;
 
     private const float ZonDimmedFactor = 0.3f;
 
@@ -183,7 +184,8 @@ public static class NavigationSceneBuilder
         List<uint> indices,
         ZonVector a,
         ZonVector b,
-        Vector3 color)
+        Vector3 color,
+        float width = ZonLinkWidth)
     {
         if (!Finite(a) || !Finite(b)) return;
         Vector3 start = new(a.X, a.Y, a.Z);
@@ -203,7 +205,7 @@ public static class NavigationSceneBuilder
         }
 
         side /= side.Length;
-        Vector3 halfWidth = side * (ZonLinkWidth * 0.5f);
+        Vector3 halfWidth = side * (width * 0.5f);
 
         int baseVertex = positions.Count / 3;
         AddVertex(positions, start - halfWidth);
@@ -358,6 +360,22 @@ public static class NavigationSceneBuilder
             Indices = [.. indices], VertexCount = 6, IndexCount = indices.Count,
             Position = new Vector3(node.Position.X, node.Position.Y, node.Position.Z),
             Color = new Vector3(1, 0.85f, 0.15f), MaterialIndex = -1, RenderModeOverride = RenderMode.Line
+        };
+    }
+
+    /// <summary>A bright path through the given nodes, drawn over the movement links.</summary>
+    public static Model3D BuildRoute(IReadOnlyList<ZonNode> nodes)
+    {
+        var positions = new List<float>();
+        var colors = new List<float>();
+        var indices = new List<uint>();
+        for (int i = 1; i < nodes.Count; i++)
+            AddLinkQuad(positions, colors, indices, nodes[i - 1].Position, nodes[i].Position, Vector3.One, RouteWidth);
+        return new Model3D
+        {
+            Name = "NavigationRoute", Positions = [.. positions], Colors = [.. colors], Indices = [.. indices],
+            VertexCount = positions.Count / 3, IndexCount = indices.Count, MaterialIndex = -1,
+            Position = new Vector3(0, ZonLinkWidth * 0.5f, 0)
         };
     }
 

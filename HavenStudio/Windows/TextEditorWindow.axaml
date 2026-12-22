@@ -13,8 +13,7 @@
         Background="{DynamicResource PanelBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
     <Grid RowDefinitions="Auto,*">
-        <Border Background="{DynamicResource AccentSoftBrush}"
-                BorderBrush="{DynamicResource PanelBorderBrush}"
+        <Border BorderBrush="{DynamicResource PanelBorderBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="12,8">
             <DockPanel>
@@ -22,6 +21,7 @@
                            Text="Text Editor"
                            FontWeight="SemiBold"/>
                 <Button DockPanel.Dock="Right"
+                        Classes="primary"
                         Content="Save"
                         Click="OnSave"/>
             </DockPanel>
@@ -31,8 +31,8 @@
                  x:Name="EditorTextBox"
                  AcceptsReturn="True"
                  TextWrapping="NoWrap"
-                 FontFamily="DejaVu Sans Mono, Consolas, monospace"
-                 FontSize="14"
+                 FontFamily="{DynamicResource MonoFont}"
+                 FontSize="13"
                  Background="{DynamicResource PanelBackgroundBrush}"
                  BorderThickness="0">
             <TextBox.Styles>

@@ -1,71 +1,34 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:HavenStudio"
-        x:Class="HavenStudio.Views.MinimapView"
-        x:DataType="local:MinimapViewModel"
-        IsVisible="{Binding IsVisible}">
-    <Border Background="{DynamicResource PanelBackgroundBrush}"
-            BorderBrush="{DynamicResource PanelBorderBrush}"
-            BorderThickness="0,1,1,0">
-        <DockPanel>
-            <Border DockPanel.Dock="Top"
-                    Background="{DynamicResource AccentSoftBrush}"
-                    BorderBrush="{DynamicResource PanelBorderBrush}"
-                    BorderThickness="0,0,0,1"
-                    Padding="8,6">
-                <TextBlock Text="Minimap"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource MutedTextBrush}"/>
-            </Border>
-
-            <Grid DockPanel.Dock="Bottom"
-                  ColumnDefinitions="Auto,*,Auto"
-                  Margin="8,6"
-                  IsVisible="{Binding HasLevels}">
-                <Button Grid.Column="0"
-                        Content="◀"
-                        Padding="8,2"
-                        FontWeight="Normal"
-                        IsVisible="{Binding CanNavigate}"
-                        Click="OnPrevious"/>
-                <StackPanel Grid.Column="1"
-                            VerticalAlignment="Center"
-                            HorizontalAlignment="Center">
-                    <TextBlock Text="{Binding CurrentLabel}"
-                               HorizontalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource AppTextBrush}"/>
-                    <TextBlock Text="{Binding CounterText}"
-                               HorizontalAlignment="Center"
-                               FontSize="11"
-                               IsVisible="{Binding CanNavigate}"
-                               Foreground="{DynamicResource MutedTextBrush}"/>
-                </StackPanel>
-                <Button Grid.Column="2"
-                        Content="▶"
-                        Padding="8,2"
-                        FontWeight="Normal"
-                        IsVisible="{Binding CanNavigate}"
-                        Click="OnNext"/>
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:HavenStudio"
+             x:Class="HavenStudio.Views.MinimapView"
+             x:DataType="local:MinimapViewModel"
+             IsVisible="{Binding IsVisible}">
+    <Border Classes="floating" Width="196">
+        <StackPanel>
+            <Panel x:Name="MapImage" Height="150" Margin="0,0,0,2" Background="Transparent" IsVisible="{Binding #OpenToggle.IsChecked}"
+                   ToolTip.Tip="Double-click to open the large map with spawn groups">
+                <Image Source="{Binding CurrentImage}" Stretch="Uniform" Margin="4"/>
+                <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Text="{Binding StatusText}" IsVisible="{Binding IsLoading}"/>
+            </Panel>
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+                <TextBlock Margin="7,0,4,0" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Text="{Binding CurrentLabel, TargetNullValue=Minimap}"/>
+                <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="5" IsVisible="{Binding CanNavigate}" Click="OnPrevious" ToolTip.Tip="Previous map">
+                    <LucideIcon Kind="ChevronLeft" Size="13"/>
+                </Button>
+                <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding CanNavigate}" Text="{Binding CounterText}"/>
+                <Button Grid.Column="3" Theme="{StaticResource QuietButtonTheme}" Padding="5" IsVisible="{Binding CanNavigate}" Click="OnNext" ToolTip.Tip="Next map">
+                    <LucideIcon Kind="ChevronRight" Size="13"/>
+                </Button>
+                <ToggleButton Grid.Column="4" x:Name="OpenToggle" Theme="{StaticResource ChipTheme}" Classes="bare" Padding="6" IsChecked="True" ToolTip.Tip="Show or hide the minimap">
+                    <Panel>
+                        <LucideIcon Kind="ChevronDown" Size="14" IsVisible="{Binding #OpenToggle.IsChecked}"/>
+                        <LucideIcon Kind="ChevronUp" Size="14" IsVisible="{Binding !#OpenToggle.IsChecked}"/>
+                    </Panel>
+                </ToggleButton>
             </Grid>
-
-            <Border Height="200"
-                    Margin="8"
-                    Background="#12151A"
-                    BorderBrush="{DynamicResource PanelBorderBrush}"
-                    BorderThickness="1">
-                <Panel>
-                    <Image Source="{Binding CurrentImage}"
-                           Stretch="Uniform"
-                           Margin="4"/>
-                    <TextBlock Text="{Binding StatusText}"
-                               IsVisible="{Binding IsLoading}"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               Foreground="{DynamicResource MutedTextBrush}"/>
-                </Panel>
-            </Border>
-        </DockPanel>
+        </StackPanel>
     </Border>
 </UserControl>

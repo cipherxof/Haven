@@ -30,8 +30,9 @@ public sealed class LightingMapIntegrationTests
         Assert.True(map.HasLights);
         Assert.Equal("mo_st01_d.lt2", map.PrimaryLightDocument!.DisplayName);
         Assert.Equal(2, map.LightDocuments.Count);
-        Assert.Equal(2, map.Outline[3].Children.Count);
-        var stage = Assert.IsType<LightFileOutline>(map.Outline[3].Children[0]);
+        var lights = map.Outline.Single(group => group.Layer == OutlineLayer.Lights);
+        Assert.Equal(2, lights.Children.Count);
+        var stage = Assert.IsType<LightFileOutline>(lights.Children[0]);
         Assert.Equal(82, stage.Children.Count);
         Assert.NotEmpty(host.GetLayerModels(SceneLayer.Lights));
 

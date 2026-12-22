@@ -300,6 +300,8 @@ public sealed class CollisionSceneController
         }
     }
 
+    public bool HasBlockModel(CollisionBlockViewModel block) => _blockModels.ContainsKey(block);
+
     public void FocusOnBlock(CollisionBlockViewModel block)
     {
         if (_blockModels.TryGetValue(block, out var model))

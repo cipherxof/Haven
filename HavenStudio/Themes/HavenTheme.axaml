@@ -1,0 +1,435 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <!-- Surfaces -->
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0E0F11"/>
+        <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#141518"/>
+        <SolidColorBrush x:Key="FloatingBackgroundBrush" Color="#17181B"/>
+        <SolidColorBrush x:Key="InputBackgroundBrush" Color="#1A1C20"/>
+        <SolidColorBrush x:Key="ChipBackgroundBrush" Color="#1E2025"/>
+        <SolidColorBrush x:Key="HoverBackgroundBrush" Color="#26282E"/>
+        <SolidColorBrush x:Key="ActiveBackgroundBrush" Color="#33363E"/>
+        <SolidColorBrush x:Key="SelectionBackgroundBrush" Color="#22407A"/>
+        <!-- Lines -->
+        <SolidColorBrush x:Key="PanelBorderBrush" Color="#1F2125"/>
+        <SolidColorBrush x:Key="InputBorderBrush" Color="#2B2E34"/>
+        <SolidColorBrush x:Key="InputBorderHoverBrush" Color="#3C4048"/>
+        <!-- Text -->
+        <SolidColorBrush x:Key="AppTextBrush" Color="#ECEDEF"/>
+        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#C3C6CC"/>
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#8D919A"/>
+        <!-- Accents -->
+        <SolidColorBrush x:Key="FocusBrush" Color="#4C8DFF"/>
+        <SolidColorBrush x:Key="PrimaryBackgroundBrush" Color="#F2F3F5"/>
+        <SolidColorBrush x:Key="PrimaryTextBrush" Color="#111214"/>
+        <SolidColorBrush x:Key="FlagBackgroundBrush" Color="#3A3163"/>
+        <SolidColorBrush x:Key="FlagTextBrush" Color="#E4DDFF"/>
+        <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#33290F"/>
+        <SolidColorBrush x:Key="WarningTextBrush" Color="#FFE3A0"/>
+        <!-- Names used by the older dialogs -->
+        <SolidColorBrush x:Key="AccentBrush" Color="#33363E"/>
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#1E2025"/>
+        <!-- Scene layers and axes -->
+        <SolidColorBrush x:Key="ModelsBrush" Color="#A6A9B0"/>
+        <SolidColorBrush x:Key="PlacementsBrush" Color="#FF9F5A"/>
+        <SolidColorBrush x:Key="CollisionBrush" Color="#B09AFF"/>
+        <SolidColorBrush x:Key="EffectsBrush" Color="#45D6AC"/>
+        <SolidColorBrush x:Key="LightsBrush" Color="#FFD25C"/>
+        <SolidColorBrush x:Key="NavigationBrush" Color="#FF86B8"/>
+        <SolidColorBrush x:Key="AxisXBrush" Color="#FF7B72"/>
+        <SolidColorBrush x:Key="AxisYBrush" Color="#7EE081"/>
+        <SolidColorBrush x:Key="AxisZBrush" Color="#7DB2FF"/>
+
+        <FontFamily x:Key="MonoFont">JetBrains Mono, Cascadia Mono, SF Mono, Menlo, Consolas, Adwaita Mono, DejaVu Sans Mono, monospace</FontFamily>
+        <BoxShadows x:Key="FloatingShadow">0 6 20 0 #66000000</BoxShadows>
+
+        <!-- Fluent theme overrides -->
+        <FontFamily x:Key="ContentControlThemeFontFamily">fonts:Inter#Inter</FontFamily>
+        <x:Double x:Key="ControlContentThemeFontSize">12.5</x:Double>
+        <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+        <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+
+        <Thickness x:Key="ButtonBorderThemeThickness">0</Thickness>
+        <Thickness x:Key="ButtonPadding">10,6</Thickness>
+        <StaticResource x:Key="ButtonBackground" ResourceKey="ChipBackgroundBrush"/>
+        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="HoverBackgroundBrush"/>
+        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="ActiveBackgroundBrush"/>
+        <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#17181B"/>
+        <StaticResource x:Key="ButtonForeground" ResourceKey="SecondaryTextBrush"/>
+        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="AppTextBrush"/>
+        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="AppTextBrush"/>
+        <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#595D66"/>
+
+        <x:Double x:Key="TextControlThemeMinHeight">28</x:Double>
+        <x:Double x:Key="TextControlThemeMinWidth">0</x:Double>
+        <GridLength x:Key="SliderPreContentMargin">6</GridLength>
+        <GridLength x:Key="SliderPostContentMargin">6</GridLength>
+        <x:Double x:Key="SliderHorizontalThumbWidth">14</x:Double>
+        <x:Double x:Key="SliderHorizontalThumbHeight">14</x:Double>
+        <Thickness x:Key="TextControlThemePadding">9,5,8,5</Thickness>
+        <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
+        <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+        <StaticResource x:Key="TextControlBackground" ResourceKey="InputBackgroundBrush"/>
+        <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="InputBackgroundBrush"/>
+        <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="InputBackgroundBrush"/>
+        <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#17181B"/>
+        <StaticResource x:Key="TextControlBorderBrush" ResourceKey="InputBorderBrush"/>
+        <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="InputBorderHoverBrush"/>
+        <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="FocusBrush"/>
+        <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#1F2125"/>
+        <StaticResource x:Key="TextControlForeground" ResourceKey="AppTextBrush"/>
+        <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="AppTextBrush"/>
+        <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="AppTextBrush"/>
+        <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="MutedTextBrush"/>
+        <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#7D818A"/>
+        <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#7D818A"/>
+        <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#7D818A"/>
+        <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#2F5FB8"/>
+
+        <x:Double x:Key="ComboBoxMinHeight">28</x:Double>
+        <Thickness x:Key="ComboBoxPadding">9,4,0,4</Thickness>
+        <StaticResource x:Key="ComboBoxBackground" ResourceKey="InputBackgroundBrush"/>
+        <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="InputBackgroundBrush"/>
+        <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="InputBackgroundBrush"/>
+        <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="#17181B"/>
+        <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="InputBorderBrush"/>
+        <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="InputBorderHoverBrush"/>
+        <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="InputBorderHoverBrush"/>
+        <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="#1F2125"/>
+        <StaticResource x:Key="ComboBoxForeground" ResourceKey="AppTextBrush"/>
+        <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="MutedTextBrush"/>
+        <StaticResource x:Key="ComboBoxDropDownGlyphForeground" ResourceKey="MutedTextBrush"/>
+        <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="FloatingBackgroundBrush"/>
+        <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="InputBorderBrush"/>
+        <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="HoverBackgroundBrush"/>
+        <StaticResource x:Key="ComboBoxItemBackgroundPressed" ResourceKey="ActiveBackgroundBrush"/>
+        <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="SelectionBackgroundBrush"/>
+        <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="SelectionBackgroundBrush"/>
+        <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="SelectionBackgroundBrush"/>
+        <StaticResource x:Key="ComboBoxItemBackgroundSelectedUnfocused" ResourceKey="SelectionBackgroundBrush"/>
+
+        <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="FloatingBackgroundBrush"/>
+        <StaticResource x:Key="MenuFlyoutPresenterBorderBrush" ResourceKey="InputBorderBrush"/>
+        <Thickness x:Key="MenuFlyoutPresenterThemePadding">4</Thickness>
+        <Thickness x:Key="MenuFlyoutItemThemePadding">10,6</Thickness>
+        <x:Double x:Key="MenuFlyoutThemeMinHeight">0</x:Double>
+        <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="HoverBackgroundBrush"/>
+        <StaticResource x:Key="MenuFlyoutItemBackgroundPressed" ResourceKey="ActiveBackgroundBrush"/>
+        <StaticResource x:Key="MenuFlyoutItemForeground" ResourceKey="AppTextBrush"/>
+        <StaticResource x:Key="MenuFlyoutItemForegroundPointerOver" ResourceKey="AppTextBrush"/>
+        <StaticResource x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" ResourceKey="MutedTextBrush"/>
+        <x:Double x:Key="MenuBarHeight">28</x:Double>
+        <Thickness x:Key="MenuBarItemPadding">9,5</Thickness>
+        <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="FloatingBackgroundBrush"/>
+        <StaticResource x:Key="FlyoutBorderThemeBrush" ResourceKey="InputBorderBrush"/>
+        <Thickness x:Key="FlyoutContentThemePadding">14</Thickness>
+        <StaticResource x:Key="ToolTipBackground" ResourceKey="HoverBackgroundBrush"/>
+        <StaticResource x:Key="ToolTipBorderBrush" ResourceKey="InputBorderHoverBrush"/>
+        <StaticResource x:Key="ToolTipForeground" ResourceKey="AppTextBrush"/>
+        <x:Double x:Key="ToolTipContentThemeFontSize">12</x:Double>
+
+        <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="ChipBackgroundBrush"/>
+        <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="HoverBackgroundBrush"/>
+        <StaticResource x:Key="TreeViewItemBackgroundSelected" ResourceKey="SelectionBackgroundBrush"/>
+        <StaticResource x:Key="TreeViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionBackgroundBrush"/>
+        <StaticResource x:Key="TreeViewItemBackgroundSelectedPressed" ResourceKey="SelectionBackgroundBrush"/>
+        <StaticResource x:Key="TreeViewItemForeground" ResourceKey="SecondaryTextBrush"/>
+        <StaticResource x:Key="TreeViewItemForegroundPointerOver" ResourceKey="AppTextBrush"/>
+        <StaticResource x:Key="TreeViewItemForegroundSelected" ResourceKey="AppTextBrush"/>
+        <x:Double x:Key="TreeViewItemMinHeight">24</x:Double>
+        <x:Double x:Key="TreeViewItemIndent">14</x:Double>
+
+        <!-- Segmented choice: one of several, inside a Border.segments -->
+        <ControlTheme x:Key="SegmentTheme" TargetType="RadioButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#A6A9B0"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/></Style>
+            <Style Selector="^:checked">
+                <Setter Property="Background" Value="{DynamicResource ActiveBackgroundBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+            </Style>
+            <Style Selector="^:disabled"><Setter Property="Foreground" Value="#595D66"/></Style>
+        </ControlTheme>
+
+        <!-- On/off chip -->
+        <ControlTheme x:Key="ChipTheme" TargetType="ToggleButton">
+            <Setter Property="Background" Value="{DynamicResource ChipBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="#A6A9B0"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover"><Setter Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/></Style>
+            <Style Selector="^:checked">
+                <Setter Property="Background" Value="{DynamicResource ActiveBackgroundBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+            </Style>
+            <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
+            <Style Selector="^.flag:checked">
+                <Setter Property="Background" Value="{DynamicResource FlagBackgroundBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource FlagTextBrush}"/>
+            </Style>
+            <Style Selector="^.icon">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Padding" Value="7"/>
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/></Style>
+                <Style Selector="^:checked">
+                    <Setter Property="Background" Value="{DynamicResource ActiveBackgroundBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+                </Style>
+            </Style>
+            <!-- A bare glyph that swaps with its state, such as a row's eye -->
+            <Style Selector="^.bare">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Padding" Value="4"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Foreground" Value="#6E727B"/>
+                <Style Selector="^:pointerover">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+                </Style>
+                <Style Selector="^:checked">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="#A6A9B0"/>
+                </Style>
+            </Style>
+        </ControlTheme>
+
+        <!-- Quiet button that only shows its shape on hover: icon buttons, dock tools, window controls -->
+        <ControlTheme x:Key="QuietButtonTheme" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#A6A9B0"/>
+            <Setter Property="Padding" Value="7"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+            </Style>
+            <Style Selector="^:pressed"><Setter Property="Background" Value="{DynamicResource ActiveBackgroundBrush}"/></Style>
+            <Style Selector="^:disabled"><Setter Property="Foreground" Value="#4A4D55"/></Style>
+            <Style Selector="^.close:pointerover">
+                <Setter Property="Background" Value="#C93C37"/>
+                <Setter Property="Foreground" Value="White"/>
+            </Style>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <Style Selector="Window">
+        <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}"/>
+        <Setter Property="FontSize" Value="12.5"/>
+    </Style>
+
+    <Style Selector="Button">
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.primary">
+        <Setter Property="Background" Value="{DynamicResource PrimaryBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#D5D7DB"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+    </Style>
+
+    <!-- Text -->
+    <Style Selector="TextBlock.heading">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.label">
+        <Setter Property="Foreground" Value="#A6A9B0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="TextBlock.muted">
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+        <Setter Property="FontSize" Value="11.5"/>
+    </Style>
+    <Style Selector="TextBlock.value, SelectableTextBlock.value">
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="TextAlignment" Value="Right"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.mono, SelectableTextBlock.mono, TextBox.mono">
+        <Setter Property="TextElement.FontFamily" Value="{DynamicResource MonoFont}"/>
+        <Setter Property="TextElement.FontSize" Value="11.5"/>
+    </Style>
+
+    <!-- Fields -->
+    <Style Selector="TextBox">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource AppTextBrush}"/>
+    </Style>
+    <Style Selector="TextBox.x">
+        <Setter Property="InnerLeftContent">
+            <Template><TextBlock Text="X" FontSize="11" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource AxisXBrush}"/></Template>
+        </Setter>
+    </Style>
+    <Style Selector="TextBox.y">
+        <Setter Property="InnerLeftContent">
+            <Template><TextBlock Text="Y" FontSize="11" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource AxisYBrush}"/></Template>
+        </Setter>
+    </Style>
+    <Style Selector="TextBox.z">
+        <Setter Property="InnerLeftContent">
+            <Template><TextBlock Text="Z" FontSize="11" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource AxisZBrush}"/></Template>
+        </Setter>
+    </Style>
+    <Style Selector="TextBox.w">
+        <Setter Property="InnerLeftContent">
+            <Template><TextBlock Text="W" FontSize="11" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"/></Template>
+        </Setter>
+    </Style>
+    <Style Selector="ComboBox">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="ComboBoxItem">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Padding" Value="9,5"/>
+        <Setter Property="CornerRadius" Value="5"/>
+    </Style>
+    <Style Selector="CheckBox">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="MinHeight" Value="26"/>
+    </Style>
+
+    <!-- Lists and trees -->
+    <Style Selector="ListBox">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="ListBoxItem">
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="CornerRadius" Value="5"/>
+        <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ChipBackgroundBrush}"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SelectionBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SelectionBackgroundBrush}"/>
+    </Style>
+    <Style Selector="TreeViewItem">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="CornerRadius" Value="5"/>
+        <Setter Property="Padding" Value="2,3"/>
+    </Style>
+
+    <!-- Menus -->
+    <Style Selector="MenuItem">
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="CornerRadius" Value="5"/>
+    </Style>
+    <Style Selector="Menu">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- Tabs -->
+    <Style Selector="TabItem">
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Padding" Value="10,4"/>
+    </Style>
+
+    <!-- Panels -->
+    <Style Selector="Border.floating">
+        <Setter Property="Background" Value="{DynamicResource FloatingBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="#26282D"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Padding" Value="3"/>
+        <Setter Property="BoxShadow" Value="{DynamicResource FloatingShadow}"/>
+    </Style>
+    <Style Selector="Border.segments">
+        <Setter Property="Background" Value="{DynamicResource FloatingBackgroundBrush}"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Padding" Value="3"/>
+    </Style>
+    <Style Selector="Border.section">
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="0,1,0,0"/>
+        <Setter Property="Padding" Value="14,14,14,16"/>
+    </Style>
+    <Style Selector="Border.warning">
+        <Setter Property="Background" Value="{DynamicResource WarningBackgroundBrush}"/>
+        <Setter Property="CornerRadius" Value="7"/>
+        <Setter Property="Padding" Value="11,10"/>
+    </Style>
+    <Style Selector="Border.warning TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
+    </Style>
+    <Style Selector="LucideIcon">
+        <Setter Property="Size" Value="15"/>
+        <Setter Property="StrokeWidth" Value="1.6"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+</Styles>
