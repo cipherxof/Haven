@@ -272,6 +272,21 @@
                         <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnNewGeom" ToolTip.Tip="Create a new GEOM from a glTF file">
                             <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="New GEOM"/></StackPanel>
                         </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnHideCollision"
+                                IsEnabled="{Binding CollisionEditor.CanHideSelection}"
+                                ToolTip.Tip="Hide the selected primitive or block from the view (H)">
+                            <StackPanel Classes="tool"><LucideIcon Kind="EyeOff"/><TextBlock Text="Hide"/></StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnIsolateCollision"
+                                IsEnabled="{Binding CollisionEditor.CanHideSelection}"
+                                ToolTip.Tip="Show only the selected primitive or block (Shift+H)">
+                            <StackPanel Classes="tool"><LucideIcon Kind="ScanEye"/><TextBlock Text="Isolate"/></StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnShowAllCollision"
+                                IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
+                                ToolTip.Tip="Show all collision again (Alt+H)">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Eye"/><TextBlock Text="Show all"/></StackPanel>
+                        </Button>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsLightingMode}">

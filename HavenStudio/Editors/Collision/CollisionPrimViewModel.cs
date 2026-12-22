@@ -370,6 +370,16 @@ public sealed class CollisionPrimViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsVisible));
     }
 
+    /// <summary>Shows the primitive with all its polygons. The block is not told, it asks for this.</summary>
+    internal void ShowAll()
+    {
+        foreach (var child in Children)
+        {
+            child.SetVisibilityFromParent(true);
+        }
+        SetVisibilityFromParent(true);
+    }
+
     internal void UpdateVisibilityFromChildren()
     {
         if (Children.Count == 0)

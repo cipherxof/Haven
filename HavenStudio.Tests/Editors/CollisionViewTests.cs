@@ -75,6 +75,36 @@ public sealed class CollisionViewTests
         Assert.Equal(0, Choose(surfaces[1].GeoPrim, isBehind: true));
     });
 
+    [Fact]
+    public void Isolating_shows_only_the_selection_and_show_all_undoes_every_kind_of_hiding() => Run(collision =>
+    {
+        var block = collision.Blocks.First(candidate => Polygons(candidate).Count > 1);
+        var face = Polygons(block)[0];
+        int DrawnIndices() => collision.Blocks
+            .Where(candidate => candidate.IsVisible)
+            .Sum(candidate => collision.FindBlockModel(candidate)?.Indices.Length ?? 0);
+        var all = DrawnIndices();
+
+        collision.Select(new CollisionSceneSelection(block, face.ParentPrim, face, null));
+        collision.IsolateSelected();
+        Assert.Equal(6 * face.ParentPrim.Children.Count, DrawnIndices());
+        Assert.Same(face.ParentPrim, collision.SelectedPrim);
+
+        collision.HideSelected();
+        Assert.Equal(0, DrawnIndices());
+        Assert.Null(collision.SelectedPrim);
+
+        collision.ShowAll();
+        Assert.Equal(all, DrawnIndices());
+
+        // A single polygon that was switched off, and a kind that was, come back as well.
+        face.IsVisible = false;
+        collision.Legend[0].IsShown = false;
+        collision.ShowAll();
+        Assert.Equal(all, DrawnIndices());
+        Assert.True(face.IsVisible);
+    });
+
     private static List<CollisionGeoPrimViewModel> Polygons(CollisionBlockViewModel block) =>
         block.Prims.SelectMany(prim => prim.Children).Where(child => child.Poly != null).ToList();
 

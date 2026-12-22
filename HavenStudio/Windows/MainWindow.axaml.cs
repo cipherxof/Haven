@@ -297,8 +297,18 @@ public partial class MainWindow : Window
         }
 
         // Letters typed into a field are text, not viewport shortcuts.
-        if (e.Source is TextBox || _viewModel.Palette.IsOpen ||
-            e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift))
+        if (e.Source is TextBox || _viewModel.Palette.IsOpen)
+        {
+            return;
+        }
+
+        if (e.Key == Key.H && _viewModel.MapEditor.IsCollisionMode && TryChangeCollisionView(e.KeyModifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift))
         {
             return;
         }
@@ -399,6 +409,25 @@ public partial class MainWindow : Window
             viewport,
             buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed,
             e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+    }
+
+    /// <summary>H hides the selected collision, Shift+H shows only it and Alt+H shows everything.</summary>
+    private bool TryChangeCollisionView(KeyModifiers modifiers)
+    {
+        switch (modifiers)
+        {
+            case KeyModifiers.None:
+                _viewModel.CollisionEditor.HideSelected();
+                return true;
+            case KeyModifiers.Shift:
+                _viewModel.CollisionEditor.IsolateSelected();
+                return true;
+            case KeyModifiers.Alt:
+                _viewModel.CollisionEditor.ShowAll();
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void OnViewportPointerPressed(object? sender, PointerPressedEventArgs e)

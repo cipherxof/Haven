@@ -166,6 +166,12 @@ public partial class MapEditorView : UserControl
         }
     }
 
+    private void OnHideCollision(object? sender, RoutedEventArgs e) => ViewModel?.CollisionEditor.HideSelected();
+
+    private void OnIsolateCollision(object? sender, RoutedEventArgs e) => ViewModel?.CollisionEditor.IsolateSelected();
+
+    private void OnShowAllCollision(object? sender, RoutedEventArgs e) => ViewModel?.CollisionEditor.ShowAll();
+
     private void OnToggleKind(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { DataContext: CollisionLegendEntry entry })

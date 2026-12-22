@@ -482,6 +482,62 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool CanHideSelection => _selectedPrim != null || _selectedBlock != null;
+
+    /// <summary>Takes the selected primitive, or block, out of the view. Nothing in the file changes.</summary>
+    public void HideSelected()
+    {
+        if (_selectedPrim is { } prim)
+        {
+            prim.IsVisible = false;
+        }
+        else if (_selectedBlock is { } block)
+        {
+            block.IsVisible = false;
+        }
+    }
+
+    /// <summary>Shows only the selected primitive, or block.</summary>
+    public void IsolateSelected()
+    {
+        var selectedPrim = _selectedPrim;
+        var selectedBlock = selectedPrim?.ParentBlock ?? _selectedBlock;
+        if (selectedBlock == null)
+        {
+            return;
+        }
+
+        foreach (var block in Blocks.Where(block => block != selectedBlock))
+        {
+            block.IsVisible = false;
+        }
+        if (selectedPrim != null)
+        {
+            foreach (var prim in selectedBlock.Prims.Where(prim => prim != selectedPrim))
+            {
+                prim.IsVisible = false;
+            }
+        }
+    }
+
+    /// <summary>Shows all collision again, whatever hid it.</summary>
+    public void ShowAll()
+    {
+        foreach (var block in Blocks)
+        {
+            block.ShowAll();
+        }
+        _hiddenCategories.Clear();
+        ChangeLegend(() =>
+        {
+            foreach (var entry in Legend)
+            {
+                entry.IsShown = true;
+            }
+        });
+        SelectedCollisionFlagFilter = CollisionFlagFilters[0];
+    }
+
     public void SetAllEffectsVisible(bool isVisible)
     {
         foreach (var effect in TreeTraversal.Flatten(Effects, effect => effect.Children))
@@ -998,6 +1054,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedPrim));
         OnPropertyChanged(nameof(SelectedGeoPrim));
         OnPropertyChanged(nameof(SelectedEffect));
+        OnPropertyChanged(nameof(CanHideSelection));
         OnPropertyChanged(nameof(HasSelectedBlock));
         OnPropertyChanged(nameof(HasSelectedPrim));
         OnPropertyChanged(nameof(HasSelectedGeoPrim));

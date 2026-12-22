@@ -131,6 +131,23 @@ public sealed class CollisionBlockViewModel : INotifyPropertyChanged
         VisiblePrims = new ObservableCollection<CollisionPrimViewModel>(prims);
     }
 
+    /// <summary>Shows every primitive and polygon of the block again, including single ones that were hidden.</summary>
+    internal void ShowAll()
+    {
+        if (_isVisible && Prims.All(prim => prim.IsVisible && prim.Children.All(child => child.IsVisible)))
+        {
+            return;
+        }
+
+        _isVisible = true;
+        foreach (var prim in Prims)
+        {
+            prim.ShowAll();
+        }
+        _onVisibilityChanged(this);
+        OnPropertyChanged(nameof(IsVisible));
+    }
+
     internal bool ApplyPrimFilter(string filter)
     {
         VisiblePrims.Clear();
