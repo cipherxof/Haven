@@ -19,45 +19,6 @@ public static class GeomSceneBuilder
     private const float GridMinLineWidth = 1.0f;
     private const float GridMaxLineWidth = 200.0f;
 
-    private static readonly Vector3 DefaultCollisionColor = new(0.62f, 0.66f, 0.72f);
-
-    private static readonly (ulong Mask, Vector3 Color)[] CollisionAttributeStyles =
-    [
-        (GeoCollisionAttributes.Water, new(0.20f, 0.58f, 1.00f)),
-        (GeoCollisionAttributes.Stairway, new(1.00f, 0.80f, 0.20f)),
-        (GeoCollisionAttributes.Cliff, new(1.00f, 0.38f, 0.28f)),
-        (GeoCollisionAttributes.Rail, new(1.00f, 0.58f, 0.18f)),
-        (GeoCollisionAttributes.HeightLimit, new(0.90f, 0.40f, 1.00f)),
-        (GeoCollisionAttributes.TypeThrough, new(0.18f, 0.86f, 0.88f)),
-        (GeoCollisionAttributes.BehindThrough, new(0.20f, 0.72f, 0.62f)),
-        (GeoCollisionAttributes.NoBehind, new(0.62f, 0.50f, 1.00f)),
-        (GeoCollisionAttributes.DontFall, new(1.00f, 0.46f, 0.72f)),
-        (GeoCollisionAttributes.Camera, new(0.66f, 0.42f, 0.94f)),
-        (GeoCollisionAttributes.AttackGuard, new(1.00f, 0.28f, 0.34f)),
-        (GeoCollisionAttributes.Floor, new(0.30f, 0.86f, 0.42f)),
-        (GeoCollisionAttributes.TypeRecoil, new(1.00f, 0.48f, 0.30f)),
-        (GeoCollisionAttributes.Player, new(0.28f, 0.68f, 1.00f)),
-        (GeoCollisionAttributes.Enemy, new(0.94f, 0.30f, 0.38f)),
-        (GeoCollisionAttributes.Bullet, new(1.00f, 0.84f, 0.28f)),
-        (GeoCollisionAttributes.Missile, new(1.00f, 0.62f, 0.22f)),
-        (GeoCollisionAttributes.Bomb, new(1.00f, 0.40f, 0.22f)),
-        (GeoCollisionAttributes.Radar, new(0.22f, 0.82f, 0.82f)),
-        (GeoCollisionAttributes.Blood, new(0.78f, 0.16f, 0.28f)),
-        (GeoCollisionAttributes.Ik, new(0.72f, 0.54f, 1.00f)),
-        (GeoCollisionAttributes.StopEye, new(0.78f, 0.42f, 0.88f)),
-        (GeoCollisionAttributes.Lean, new(0.66f, 0.88f, 0.24f)),
-        (GeoCollisionAttributes.Shadow, new(0.52f, 0.56f, 0.72f)),
-        (GeoCollisionAttributes.Intrude, new(0.92f, 0.42f, 0.72f)),
-        (GeoCollisionAttributes.BulletMark, new(0.86f, 0.72f, 0.26f)),
-        (GeoCollisionAttributes.Sound, new(0.30f, 0.78f, 0.62f)),
-        (GeoCollisionAttributes.Unknown27, new(0.78f, 0.58f, 0.36f)),
-        (GeoCollisionAttributes.Unknown28, new(0.48f, 0.78f, 0.32f)),
-        (GeoCollisionAttributes.Unknown29, new(0.82f, 0.44f, 0.52f)),
-        (GeoCollisionAttributes.Unknown31, new(0.46f, 0.66f, 0.88f)),
-        (GeoCollisionAttributes.Unknown32, new(0.82f, 0.58f, 0.86f)),
-        (GeoCollisionAttributes.Unknown33, new(0.54f, 0.78f, 0.76f))
-    ];
-
     public static List<Model3D> BuildBlockModels(
         GeomFile geomFile,
         out Dictionary<Model3D, GeoBlock> modelToBlock,
@@ -366,18 +327,7 @@ public static class GeomSceneBuilder
         return colors;
     }
 
-    public static Vector3 GetCollisionAttributeColor(ulong attributes)
-    {
-        foreach (var style in CollisionAttributeStyles)
-        {
-            if ((attributes & style.Mask) != 0)
-            {
-                return style.Color;
-            }
-        }
-
-        return DefaultCollisionColor;
-    }
+    public static Vector3 GetCollisionAttributeColor(ulong attributes) => CollisionCategory.Of(attributes).Color;
 
     public static CollisionTriangleFilterResult FilterCollisionTriangles(
         IReadOnlyList<uint> indices,

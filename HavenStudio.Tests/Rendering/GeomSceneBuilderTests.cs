@@ -22,6 +22,14 @@ public sealed class GeomSceneBuilderTests
     }
 
     [Fact]
+    public void A_flag_that_most_polygons_carry_does_not_decide_the_colour()
+    {
+        Assert.Equal(
+            GeomSceneBuilder.GetCollisionAttributeColor(GeoCollisionAttributes.Floor),
+            GeomSceneBuilder.GetCollisionAttributeColor(GeoCollisionAttributes.Floor | GeoCollisionAttributes.Camera));
+    }
+
+    [Fact]
     public void Collision_vertex_colors_follow_each_triangles_primitive_type()
     {
         float[] positions =
