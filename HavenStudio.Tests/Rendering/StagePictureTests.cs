@@ -104,6 +104,22 @@ public sealed class StagePictureTests
     }
 
     [Fact]
+    public void Shadows_end_with_the_stage()
+    {
+        var camera = new Camera
+        {
+            Mode = ProjectionMode.Perspective, Position = new Vector3(0, 0, -300), Target = Vector3.Zero, AspectRatio = 2
+        };
+
+        var small = StageRenderer.GetShadowSpheres(camera, [(new Vector3(-50), new Vector3(50))], 1000).ToArray();
+        var large = StageRenderer.GetShadowSpheres(camera, [(new Vector3(-9000), new Vector3(9000))], 1000).ToArray();
+
+        Assert.Equal((Vector3.Zero, new Vector3(50).Length), Assert.Single(small));
+        Assert.Equal(4, large.Length);
+        Assert.Equal((Vector3.Zero, new Vector3(9000).Length), large[^1]);
+    }
+
+    [Fact]
     public void Sphere_around_a_view_holds_its_corners()
     {
         var camera = new Camera { Position = new Vector3(1, 2, 3), Target = new Vector3(1, 2, 13), AspectRatio = 2 };

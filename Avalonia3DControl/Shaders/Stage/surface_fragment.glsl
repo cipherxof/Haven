@@ -61,12 +61,12 @@ uniform vec3 uHemisphereBack;
 uniform vec4 uFog;
 uniform vec3 uFogColor;
 
-// One part of the shadow map is for what is near, the other for the rest.
+// The shadow map has 2 x 2 parts. Each one ends farther away than the one before.
+const int SHADOW_PARTS = 4;
 uniform bool uHasShadow;
-uniform mat4 uShadowMatrix[2];
-uniform float uShadowTexel[2];
-uniform float uShadowSplit;
-uniform vec2 uShadowFade;
+uniform mat4 uShadowMatrix[SHADOW_PARTS];
+uniform float uShadowTexel[SHADOW_PARTS];
+uniform float uShadowEnd[SHADOW_PARTS];
 
 float shadowTap(ivec2 texel, ivec2 low, ivec2 high, float depth)
 {
@@ -76,14 +76,15 @@ float shadowTap(ivec2 texel, ivec2 low, ivec2 high, float depth)
 float getShadow(vec3 normal)
 {
     if (!uHasShadow) return 1.0;
-    int part = vDistance < uShadowSplit ? 0 : 1;
+    int part = 0;
+    while (part < SHADOW_PARTS - 1 && vDistance >= uShadowEnd[part]) part++;
     // Without a step along the normal a surface would put its own shadow on itself.
     vec3 position = vPosition + normal * (uShadowTexel[part] * 1.5);
-    vec4 place = part == 0 ? uShadowMatrix[0] * vec4(position, 1.0) : uShadowMatrix[1] * vec4(position, 1.0);
+    vec4 place = uShadowMatrix[part] * vec4(position, 1.0);
     if (any(lessThan(place.xyz, vec3(0.0))) || any(greaterThan(place.xyz, vec3(1.0)))) return 1.0;
 
-    int size = textureSize(uShadowMap, 0).y;
-    ivec2 low = ivec2(part * size, 0);
+    int size = textureSize(uShadowMap, 0).y / 2;
+    ivec2 low = ivec2(part % 2, part / 2) * size;
     ivec2 high = low + ivec2(size - 1);
     ivec2 texel = low + ivec2(place.xy * float(size));
     float lit = 0.0;
@@ -94,7 +95,7 @@ float getShadow(vec3 normal)
             if (abs(x) + abs(y) <= 2) lit += shadowTap(texel + ivec2(x, y), low, high, place.z);
         }
     }
-    return mix(lit / 13.0, 1.0, clamp(vDistance * uShadowFade.x + uShadowFade.y, 0.0, 1.0));
+    return lit / 13.0;
 }
 
 vec3 addFog(vec3 color)

@@ -17,10 +17,16 @@ namespace Avalonia3DControl.Rendering
     internal sealed class StageRenderer : IDisposable
     {
         private const int ShadowSize = 2048;
-        private const int ShadowParts = 2;
 
-        /// <summary>The first part of the shadow map ends here, as a part of the whole distance.</summary>
-        private const float NearShadowShare = 0.2f;
+        /// <summary>The shadow map is a square of 2 x 2 parts. Every part shows more of the stage than the one before.</summary>
+        private const int ShadowColumns = 2;
+        private const int ShadowParts = ShadowColumns * ShadowColumns;
+
+        /// <summary>
+        /// The parts end here, as shares of the distance where the shadows of the game end. In the editor the camera is
+        /// often farther away than a player would be, so the last part has the whole stage.
+        /// </summary>
+        private static readonly float[] ShadowShares = [0.2f, 1, 4];
 
         private const int ShadowUnit = 7;
 
@@ -138,7 +144,8 @@ namespace Avalonia3DControl.Rendering
                 _surface = new StageProgram("surface_vertex", "surface_fragment");
                 _shadow = new StageProgram("shadow_vertex", "shadow_fragment");
                 _resources = new StageResources();
-                _shadowMap = StageTarget.Create(ShadowSize * ShadowParts, ShadowSize, color: null, hasDepth: true);
+                _shadowMap = StageTarget.Create(
+                    ShadowSize * ShadowColumns, ShadowSize * ShadowColumns, color: null, hasDepth: true);
                 using var test = StageTarget.Create(4, 4, PixelInternalFormat.Rgba16f, hasDepth: false);
                 _hasFloats = test != null;
                 _picture = new StagePicture(_hasFloats);
@@ -250,11 +257,10 @@ namespace Avalonia3DControl.Rendering
                 var fit = fits[Math.Min(index, fits.Count - 1)];
                 _surface.Set($"uShadowMatrix[{index}]", fit.Matrix * toTexture);
                 _surface.Set($"uShadowTexel[{index}]", fit.TexelSize);
+                _surface.Set(
+                    $"uShadowEnd[{index}]",
+                    index < fits.Count - 1 ? look.Sun.ShadowDistance * ShadowShares[index] : float.MaxValue);
             }
-            // Shadows fade in the last tenth of their distance.
-            var distance = MathF.Max(look.Sun.ShadowDistance, 1);
-            _surface.Set("uShadowSplit", fits.Count > 1 ? distance * NearShadowShare : float.MaxValue);
-            _surface.Set("uShadowFade", isPerspective ? new Vector2(10 / distance, -9) : Vector2.Zero);
         }
 
         private void DrawPart(Part part, StageSky sky, ref StageMaterial? lastMaterial)
@@ -361,7 +367,8 @@ namespace Avalonia3DControl.Rendering
             _shadow.Set("uBase", 0);
             for (var index = 0; index < fits.Length; index++)
             {
-                GL.Viewport(index * ShadowSize, 0, ShadowSize, ShadowSize);
+                GL.Viewport(
+                    index % ShadowColumns * ShadowSize, index / ShadowColumns * ShadowSize, ShadowSize, ShadowSize);
                 _shadow.Set("uShadow", fits[index].Matrix);
                 foreach (var part in casters)
                 {
@@ -387,22 +394,31 @@ namespace Avalonia3DControl.Rendering
             return fits;
         }
 
-        private static IEnumerable<(Vector3 Center, float Radius)> GetShadowSpheres(
+        internal static IEnumerable<(Vector3 Center, float Radius)> GetShadowSpheres(
             Camera camera,
             IReadOnlyList<(Vector3 Min, Vector3 Max)> casters,
             float distance)
         {
-            if (camera.Mode == ProjectionMode.Perspective)
-            {
-                yield return StageShadowFit.GetViewSphere(camera, camera.NearPlane, distance * NearShadowShare);
-                yield return StageShadowFit.GetViewSphere(camera, distance * NearShadowShare, distance);
-                yield break;
-            }
-
-            // Seen from above there is no distance, so the whole stage has shadows.
             var min = casters.Aggregate(new Vector3(float.MaxValue), (value, box) => Vector3.ComponentMin(value, box.Min));
             var max = casters.Aggregate(new Vector3(float.MinValue), (value, box) => Vector3.ComponentMax(value, box.Max));
-            yield return ((min + max) * 0.5f, (max - min).Length * 0.5f);
+            var stage = (Center: (min + max) * 0.5f, Radius: (max - min).Length * 0.5f);
+
+            // Seen from above there is no distance.
+            if (camera.Mode == ProjectionMode.Perspective)
+            {
+                var near = camera.NearPlane;
+                foreach (var share in ShadowShares)
+                {
+                    var view = StageShadowFit.GetViewSphere(camera, near, distance * share);
+                    if (view.Radius >= stage.Radius)
+                    {
+                        break;
+                    }
+                    yield return view;
+                    near = distance * share;
+                }
+            }
+            yield return stage;
         }
 
         private static bool IsInPicture(Model3D model) =>
