@@ -313,6 +313,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.Delete)
+        {
+            _viewModel.MapEditor.DeleteSelected();
+            e.Handled = true;
+            return;
+        }
 
         var axis = ToDragAxis(e.Key);
         if (axis != MapDragAxis.None)

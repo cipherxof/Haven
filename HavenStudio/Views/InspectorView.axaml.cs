@@ -118,22 +118,10 @@ public partial class InspectorView : UserControl
     }
 
     private void OnAddLight(object? sender, RoutedEventArgs e) => Map?.AddLightToSelectedGroup();
-    private void OnDeleteLight(object? sender, RoutedEventArgs e) => Map?.DeleteSelectedLight();
+    private void OnDelete(object? sender, RoutedEventArgs e) => Map?.DeleteSelected();
     private void OnDeleteLightGroup(object? sender, RoutedEventArgs e) => Map?.DeleteSelectedLightGroup();
     private void OnGrowLightBounds(object? sender, RoutedEventArgs e) => Map?.GrowSelectedLightBounds();
     private void OnSnapEffectToCamera(object? sender, RoutedEventArgs e) => ViewModel?.CollisionEditor.SnapSelectedEffectToCamera();
-
-    private void OnDeleteEffect(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            Map?.DeleteSelectedEffect();
-        }
-        catch (Exception exception)
-        {
-            MessageDialog.Error("Delete Effect Error", exception.Message);
-        }
-    }
 
     private void OnIsolate(object? sender, RoutedEventArgs e) => Navigation?.IsolateSelection();
     private void OnShowAllNavigation(object? sender, RoutedEventArgs e) => Navigation?.ClearFilter();

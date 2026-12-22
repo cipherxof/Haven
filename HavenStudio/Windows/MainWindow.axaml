@@ -62,6 +62,7 @@
                             <MenuItem Header="Edit">
                                 <MenuItem Header="Undo" InputGesture="Ctrl+Z" IsEnabled="{Binding MapEditor.CanUndo}" Click="OnUndo"/>
                                 <MenuItem Header="Redo" InputGesture="Ctrl+Shift+Z" IsEnabled="{Binding MapEditor.CanRedo}" Click="OnRedo"/>
+                                <MenuItem Header="Delete selection" InputGesture="Delete" IsEnabled="{Binding MapEditor.CanDeleteSelection}" Click="OnDeleteSelection"/>
                                 <MenuItem Header="-"/>
                                 <MenuItem Header="Filter the scene list" InputGesture="Ctrl+F" Click="OnFilterScene"/>
                                 <MenuItem Header="Search or run a command" InputGesture="Ctrl+K" Click="OnOpenPalette"/>

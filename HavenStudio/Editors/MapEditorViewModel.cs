@@ -41,10 +41,12 @@ public sealed record GeoReferenceOption(uint Hash, string DisplayName)
 public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
 {
     private readonly Func<PlacedModelReference, Vector3, string?> _updatePosition;
+    private readonly Func<PlacedModelReference, Vector3, string?> _updateRotation;
     private readonly Func<PlacedModelReference, uint, string?> _updateModelHash;
     private readonly Func<PlacedModelReference, uint?, string?> _updateCollisionReference;
     private string? _modelEditStatus;
     private string? _positionEditStatus;
+    private string? _rotationEditStatus;
     private string? _collisionReferenceEditStatus;
 
     public PlacementEntity(
@@ -55,6 +57,7 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         IReadOnlyList<ProjectModelOption> projectModels,
         IReadOnlyList<GeoReferenceOption> geoReferences,
         Func<PlacedModelReference, Vector3, string?> updatePosition,
+        Func<PlacedModelReference, Vector3, string?> updateRotation,
         Func<PlacedModelReference, uint, string?> updateModelHash,
         Func<PlacedModelReference, uint?, string?> updateCollisionReference)
         : base($"Placement {index} — {modelName}")
@@ -66,6 +69,7 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         ProjectModels = projectModels;
         GeoReferences = geoReferences;
         _updatePosition = updatePosition;
+        _updateRotation = updateRotation;
         _updateModelHash = updateModelHash;
         _updateCollisionReference = updateCollisionReference;
     }
@@ -111,9 +115,6 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     }
     public string PositionText => Placement.Position is { } value
         ? $"{value.X:0.###}, {value.Y:0.###}, {value.Z:0.###}"
-        : "Not specified";
-    public string RotationText => Placement.Rotation is { } value
-        ? $"{RadiansToDegrees(value.X):0.###}, {RadiansToDegrees(value.Y):0.###}, {RadiansToDegrees(value.Z):0.###}°"
         : "Not specified";
     public string EffectText => Placement.EffectHash is { } hash ? $"0x{hash:X8}" : "None";
     public bool CanEditPosition => Placement.Binding?.Site.Editable == true || Placement.SourceEffect != null;
@@ -180,7 +181,55 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         set => SetPosition(PositionX, PositionY, value);
     }
 
+    /// <summary>In a command with a position, a missing direction is added.</summary>
+    public bool CanEditRotation => Placement.Binding?.Site is { Editable: true } site
+        ? site.Direction?.HasThreeLiteralComponents != false
+        : Placement.SourceEffect is { } marker && GeoEffectLayout.GetPositionSlot(marker.Index) != 0;
+    public string RotationEditMessage => _rotationEditStatus ??
+        (CanEditRotation
+            ? string.Empty
+            : Placement.Binding?.Site.Editable == true
+                ? "The rotation is calculated by the script. Edit it in Scripting."
+                : "This object has no position of its own that it could turn around.");
+    public bool HasRotationEditMessage => !string.IsNullOrWhiteSpace(RotationEditMessage);
+
+    /// <summary>In degrees. The game stores steps of about 0.005°.</summary>
+    public float RotationX
+    {
+        get => ToDegrees(Rotation.X);
+        set => TryUpdateRotation(Rotation with { X = MathHelper.DegreesToRadians(value) });
+    }
+    public float RotationY
+    {
+        get => ToDegrees(Rotation.Y);
+        set => TryUpdateRotation(Rotation with { Y = MathHelper.DegreesToRadians(value) });
+    }
+    public float RotationZ
+    {
+        get => ToDegrees(Rotation.Z);
+        set => TryUpdateRotation(Rotation with { Z = MathHelper.DegreesToRadians(value) });
+    }
+    private Vector3 Rotation => Placement.Rotation ?? Vector3.Zero;
+
+    /// <summary>The game stores half a turn as a negative angle.</summary>
+    private static float ToDegrees(float radians) =>
+        MathF.Round(MathHelper.RadiansToDegrees(radians), 2) is var degrees && degrees == -180 ? 180 : degrees;
+
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <param name="rotation">In radians.</param>
+    public bool TryUpdateRotation(Vector3 rotation)
+    {
+        // Leaving a field writes its rounded text back, which must not change anything.
+        if (!CanEditRotation ||
+            (ToDegrees(rotation.X), ToDegrees(rotation.Y), ToDegrees(rotation.Z)) == (RotationX, RotationY, RotationZ))
+        {
+            return CanEditRotation;
+        }
+        _rotationEditStatus = _updateRotation(Placement, rotation);
+        RefreshTransformFromSource();
+        return _rotationEditStatus == null;
+    }
 
     private void SetPosition(float x, float y, float z)
     {
@@ -201,7 +250,7 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         _positionEditStatus = _updatePosition(Placement, position);
         if (_positionEditStatus == null)
         {
-            RefreshPositionFromSource();
+            RefreshTransformFromSource();
             return true;
         }
 
@@ -209,16 +258,32 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         return false;
     }
 
-    public void RefreshPositionFromSource()
+    /// <summary>Shows the object where the map data has it now.</summary>
+    public void RefreshTransformFromSource()
     {
-        if (Placement.Position is { } position)
+        foreach (var model in Models)
         {
-            foreach (var model in Models)
-            {
-                model.Position = position;
-            }
+            model.Position = Placement.Position ?? model.Position;
+            model.Rotation = Rotation;
         }
         NotifyPositionChanged();
+        foreach (var name in (string[])
+                 [
+                     nameof(RotationX), nameof(RotationY), nameof(RotationZ), nameof(CanEditRotation),
+                     nameof(RotationEditMessage), nameof(HasRotationEditMessage)
+                 ])
+        {
+            OnPropertyChanged(name);
+        }
+    }
+
+    /// <summary>Shows everything that undoing an edit can change.</summary>
+    public void RefreshFromSource()
+    {
+        RefreshTransformFromSource();
+        NotifyCollisionReferenceChanged();
+        OnPropertyChanged(nameof(SelectedProjectModel));
+        OnPropertyChanged(nameof(ModelHashText));
     }
 
     private void NotifyPositionChanged()
@@ -244,7 +309,6 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
-    private static float RadiansToDegrees(float value) => value * 180f / MathF.PI;
 }
 
 public sealed record BlockEntity(CollisionBlockViewModel Block)
@@ -1249,6 +1313,18 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             }
             return;
         }
+        if (entity is PlacementEntity { Placement: var placement } && !UsesEffectPosition(placement))
+        {
+            _history.CancelCoalesced();
+            var problem = EditScript(
+                $"move {entity.DisplayName}",
+                placement,
+                () => _gcxEditor.UpdatePlacementPosition(placement, completion.EndPosition));
+            _manipulationController.PreviewPosition(completion.Target, placement.Position ?? completion.StartPosition);
+            _placements.GetValueOrDefault(placement)?.RefreshTransformFromSource();
+            SetManipulationStatus(problem ?? string.Empty);
+            return;
+        }
         if (!TryApplyEntityPosition(entity, completion.EndPosition, out var error))
         {
             _manipulationController.PreviewPosition(completion.Target, completion.StartPosition);
@@ -1306,19 +1382,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             "add effect",
             () => _collisionEditor.RemoveEffect(change, change.PreviousSelection),
             () => _collisionEditor.RestoreEffect(change, change.Effect));
-    }
-
-    public void DeleteSelectedEffect()
-    {
-        if (_collisionEditor.DeleteSelectedEffect() is not { } change)
-        {
-            return;
-        }
-
-        _history.RecordApplied(
-            "delete effect",
-            () => _collisionEditor.RestoreEffect(change, change.Effect),
-            () => _collisionEditor.RemoveEffect(change, null));
     }
 
     public async Task SaveAsync(CancellationToken cancellationToken = default)
@@ -1549,7 +1612,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             {
                 var models = placement.Models.ToList();
                 if (UsesEffectPosition(placement.Placement) &&
-                    FindEffectViewModel(placement.Placement.SourceEffect!) is { } effect &&
+                    _collisionEditor.FindEffect(placement.Placement.SourceEffect!) is { } effect &&
                     _collisionEditor.TryGetEffectModel(effect, out var effectModel))
                 {
                     models.Add(effectModel);
@@ -1589,17 +1652,22 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         switch (entity)
         {
-            case PlacementEntity placement:
-                error = UpdatePlacementPositionCore(placement.Placement, position);
-                placement.RefreshPositionFromSource();
-                return error == null;
+            case PlacementEntity { Placement.SourceEffect: { } marker }:
+                if (!_collisionEditor.TrySetEffectPosition(marker, position))
+                {
+                    error = "The placement's GEOM effect is not loaded in the collision editor.";
+                    return false;
+                }
+                SynchronizePlacementsFromEffect(marker);
+                error = null;
+                return true;
             case EffectEntity effect:
                 if (!_collisionEditor.TrySetEffectPosition(effect.Effect.Effect, position))
                 {
                     error = "The selected GEOM effect is no longer loaded.";
                     return false;
                 }
-                SynchronizePlacementsFromEffect(effect.Effect.Effect, position);
+                SynchronizePlacementsFromEffect(effect.Effect.Effect);
                 error = null;
                 return true;
             case LightEntity light:
@@ -1667,18 +1735,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
-    private CollisionEffectViewModel? FindEffectViewModel(GeoEffect effect)
-    {
-        return TreeTraversal.Flatten(_collisionEditor.Effects, effect => effect.Children)
-            .FirstOrDefault(candidate => ReferenceEquals(candidate.Effect, effect));
-    }
-
     private static bool UsesEffectPosition(PlacedModelReference placement)
     {
         return placement.Binding?.Site.Editable != true && placement.SourceEffect != null;
     }
 
-    private void SynchronizePlacementsFromEffect(GeoEffect effect, Vector3 position)
+    private void SynchronizePlacementsFromEffect(GeoEffect effect)
     {
         foreach (var (candidate, entity) in _placements)
         {
@@ -1687,8 +1749,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 continue;
             }
 
-            candidate.Position = position;
-            entity.RefreshPositionFromSource();
+            candidate.Position = new Vector3(effect.X, effect.Y, effect.Z);
+            candidate.Rotation = new Vector3(effect.RotationX, effect.RotationY, effect.RotationZ);
+            entity.RefreshTransformFromSource();
         }
     }
 
@@ -1701,7 +1764,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 SetManipulationStatus(string.Empty);
             }
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException)
         {
             SetManipulationStatus(exception.Message);
         }
@@ -1850,6 +1913,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(InspectorItem));
         OnPropertyChanged(nameof(HasInspectorItem));
         OnPropertyChanged(nameof(CanFrameSelection));
+        OnPropertyChanged(nameof(CanDeleteSelection));
     }
 
     private void RefreshOutline()
@@ -1911,9 +1975,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 name,
                 projectModels,
                 geoReferences,
-                UpdatePlacementPositionFromInspector,
-                _gcxEditor.UpdatePlacementModelHash,
-                _gcxEditor.UpdatePlacementCollisionReference);
+                MovePlacement,
+                RotatePlacement,
+                (changed, hash) => EditScript(
+                    "change model", changed, () => _gcxEditor.UpdatePlacementModelHash(changed, hash)),
+                (changed, hash) => EditScript(
+                    "change collision mesh", changed, () => _gcxEditor.UpdatePlacementCollisionReference(changed, hash)));
             index++;
         }
 
@@ -1980,56 +2047,85 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         return options;
     }
 
-    private string? UpdatePlacementPositionFromInspector(
-        PlacedModelReference placement,
-        Vector3 position)
+    private string? MovePlacement(PlacedModelReference placement, Vector3 position) =>
+        UsesEffectPosition(placement)
+            ? EditEffect("move placement", placement.SourceEffect!, effect => effect.SetPosition(position.X, position.Y, position.Z))
+            : EditScript("move placement", placement, () => _gcxEditor.UpdatePlacementPosition(placement, position));
+
+    private string? RotatePlacement(PlacedModelReference placement, Vector3 rotation) =>
+        UsesEffectPosition(placement)
+            ? EditEffect("rotate placement", placement.SourceEffect!, effect => effect.SetRotation(rotation.X, rotation.Y, rotation.Z))
+            : EditScript("rotate placement", placement, () => _gcxEditor.UpdatePlacementRotation(placement, rotation));
+
+    /// <summary>Changes the command of an object as one undoable edit. Returns why it was not possible.</summary>
+    private string? EditScript(string description, PlacedModelReference placement, Func<string?> edit)
     {
-        var before = placement.Position;
-        var error = UpdatePlacementPositionCore(placement, position);
-        if (error != null || before == null || placement.Position == null || before == placement.Position)
+        if (placement.Binding is not { } source)
+        {
+            return "The command that places this object was not found.";
+        }
+        var before = _gcxEditor.CaptureScript(source);
+        if (edit() is { } error)
         {
             return error;
         }
-
-        var after = placement.Position.Value;
-        _history.RecordApplied(
-            "move placement",
-            () => ApplyPlacementHistoryPosition(placement, before.Value),
-            () => ApplyPlacementHistoryPosition(placement, after));
+        var after = _gcxEditor.CaptureScript(source);
+        if (!after.Bytes.AsSpan().SequenceEqual(before.Bytes))
+        {
+            _history.RecordApplied(description, () => ReturnToScript(after, before), () => ReturnToScript(before, after));
+        }
         return null;
     }
 
-    private string? UpdatePlacementPositionCore(PlacedModelReference placement, Vector3 position)
+    private void ReturnToScript(ScriptState expected, ScriptState state)
     {
-        if (placement.Binding?.Site.Editable == true)
+        _gcxEditor.RestoreScript(expected, state);
+        foreach (var item in state.Placements)
         {
-            return _gcxEditor.UpdatePlacementPosition(placement, position);
+            if (_placements.TryGetValue(item.Placement, out var entity))
+            {
+                entity.RefreshFromSource();
+            }
         }
+    }
 
-        if (placement.SourceEffect == null)
-        {
-            return "No direct writable position or GEOM effect was found.";
-        }
-        if (!_collisionEditor.TrySetEffectPosition(placement.SourceEffect, position))
+    /// <summary>Changes the marker that objects stand on as one undoable edit. Returns why it was not possible.</summary>
+    private string? EditEffect(string description, GeoEffect effect, Action<CollisionEffectViewModel> edit)
+    {
+        if (_collisionEditor.FindEffect(effect) is not { } viewModel)
         {
             return "The placement's GEOM effect is not loaded in the collision editor.";
         }
-
-        SynchronizePlacementsFromEffect(placement.SourceEffect, position);
+        var before = MarkerState.Of(effect);
+        edit(viewModel);
+        SynchronizePlacementsFromEffect(effect);
+        var after = MarkerState.Of(effect);
+        if (after != before)
+        {
+            _history.RecordApplied(description, () => ReturnTo(before), () => ReturnTo(after));
+        }
         return null;
+
+        void ReturnTo(MarkerState state)
+        {
+            if (!ReferenceEquals(_collisionEditor.FindEffect(effect), viewModel))
+            {
+                throw new InvalidOperationException("The placement's GEOM effect is no longer loaded.");
+            }
+            viewModel.SetPosition(state.Position.X, state.Position.Y, state.Position.Z);
+            viewModel.SetRotation(state.Rotation.X, state.Rotation.Y, state.Rotation.Z);
+            _collisionEditor.SetEffectIndex(viewModel, state.Index);
+            SynchronizePlacementsFromEffect(effect);
+        }
     }
 
-    private void ApplyPlacementHistoryPosition(PlacedModelReference placement, Vector3 position)
+    /// <param name="Index">Changes when a marker gets its first rotation.</param>
+    private sealed record MarkerState(Vector3 Position, Vector3 Rotation, int Index)
     {
-        var error = UpdatePlacementPositionCore(placement, position);
-        if (error != null)
-        {
-            throw new InvalidOperationException(error);
-        }
-        if (_placements.TryGetValue(placement, out var entity))
-        {
-            entity.RefreshPositionFromSource();
-        }
+        public static MarkerState Of(GeoEffect effect) => new(
+            new(effect.X, effect.Y, effect.Z),
+            new(effect.RotationX, effect.RotationY, effect.RotationZ),
+            effect.Index);
     }
 
     private string ResolveGeoReferenceName(uint hash)
@@ -2280,7 +2376,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             var placements = _sceneHost.GetPlacements();
             var placementSetChanged = placements.Count != _placements.Count ||
                 placements.Any(placement => !_placements.ContainsKey(placement));
-            if (placementSetChanged)
+            if (placementSetChanged && !_keepsHistory)
             {
                 CancelManipulation();
                 _history.Clear();

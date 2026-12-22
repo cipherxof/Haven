@@ -25,6 +25,15 @@ public enum SceneLayer
     Overlay
 }
 
+/// <summary>A model of an object that was taken out of the scene.</summary>
+/// <param name="Index">Its place in the list of visual models.</param>
+public sealed record RemovedPlacementModel(
+    Model3D Model,
+    PlacedModelReference Placement,
+    int Index,
+    bool IsVisible,
+    RenderMode? RenderMode);
+
 public sealed class SceneHost
 {
     private readonly Dictionary<SceneLayer, List<Model3D>> _layers =
@@ -343,22 +352,8 @@ public sealed class SceneHost
                 nameof(batches));
         }
 
+        TakePlacements(targets);
         var models = _layers[SceneLayer.VisualModels];
-        for (var index = models.Count - 1; index >= 0; index--)
-        {
-            var model = models[index];
-            if (!_placementByModel.TryGetValue(model, out var placement) || !targets.Contains(placement))
-            {
-                continue;
-            }
-
-            models.RemoveAt(index);
-            Scene.Models.Remove(model);
-            _modelVisibility.Remove(model);
-            _modelRenderModes.Remove(model);
-            _placementByModel.Remove(model);
-        }
-
         foreach (var batch in batches)
         {
             foreach (var model in batch.Models)
@@ -383,6 +378,62 @@ public sealed class SceneHost
 
         ViewportControl.RequestNextFrameRendering();
         LayerChanged?.Invoke(SceneLayer.VisualModels);
+    }
+
+    /// <summary>Takes objects out of the scene. <see cref="RestorePlacements"/> puts them back with their textures.</summary>
+    public IReadOnlyList<RemovedPlacementModel> RemovePlacements(IReadOnlySet<PlacedModelReference> placements)
+    {
+        ArgumentNullException.ThrowIfNull(placements);
+        var removed = TakePlacements(placements);
+        ViewportControl.RequestNextFrameRendering();
+        LayerChanged?.Invoke(SceneLayer.VisualModels);
+        return removed;
+    }
+
+    public void RestorePlacements(IReadOnlyList<RemovedPlacementModel> removed)
+    {
+        ArgumentNullException.ThrowIfNull(removed);
+        var models = _layers[SceneLayer.VisualModels];
+        foreach (var item in removed.OrderBy(item => item.Index))
+        {
+            models.Insert(Math.Min(item.Index, models.Count), item.Model);
+            Scene.Models.Add(item.Model);
+            _modelVisibility[item.Model] = item.IsVisible;
+            _modelRenderModes[item.Model] = item.RenderMode;
+            _placementByModel[item.Model] = item.Placement;
+            ApplyModelVisibility(SceneLayer.VisualModels, item.Model);
+            ApplyModelRenderMode(SceneLayer.VisualModels, item.Model);
+            item.Model.Mute = _visualModelsMute;
+        }
+        ViewportControl.RequestNextFrameRendering();
+        LayerChanged?.Invoke(SceneLayer.VisualModels);
+    }
+
+    private List<RemovedPlacementModel> TakePlacements(IReadOnlySet<PlacedModelReference> placements)
+    {
+        var removed = new List<RemovedPlacementModel>();
+        var models = _layers[SceneLayer.VisualModels];
+        for (var index = models.Count - 1; index >= 0; index--)
+        {
+            var model = models[index];
+            if (!_placementByModel.TryGetValue(model, out var placement) || !placements.Contains(placement))
+            {
+                continue;
+            }
+
+            removed.Add(new(
+                model,
+                placement,
+                index,
+                _modelVisibility.GetValueOrDefault(model, true),
+                _modelRenderModes.GetValueOrDefault(model)));
+            models.RemoveAt(index);
+            Scene.Models.Remove(model);
+            _modelVisibility.Remove(model);
+            _modelRenderModes.Remove(model);
+            _placementByModel.Remove(model);
+        }
+        return removed;
     }
 
     private void ApplyModelVisibility(SceneLayer layer, Model3D model)

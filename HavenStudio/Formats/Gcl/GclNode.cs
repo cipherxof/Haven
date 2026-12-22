@@ -92,6 +92,24 @@ public sealed class GclNode
     public static GclNode Literal(int type, long value, GclProcMark mark = GclProcMark.Number) =>
         new() { Kind = GclKind.Literal, Type = type, Value = value, Mark = mark };
 
+    /// <summary>A container with other contents.</summary>
+    public GclNode With(List<GclNode> arguments, List<GclNode> body) => new()
+    {
+        Kind = Kind,
+        Value = Value,
+        Type = Type,
+        Data = Data,
+        Letter = Letter,
+        HasCode = HasCode,
+        Mark = Mark,
+        Arguments = arguments,
+        Body = body,
+        SizeWidth = SizeWidth,
+        Shortfall = Shortfall,
+        ArgumentsWide = ArgumentsWide,
+        ArgumentShortfall = ArgumentShortfall
+    };
+
     /// <summary>The shortest form the original compiler uses for a number.</summary>
     public static GclNode Number(long value) => value switch
     {

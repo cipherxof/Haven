@@ -169,6 +169,28 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(Z));
     }
 
+    /// <summary>Whether the record of the marker has no room for the rotation that it has now.</summary>
+    public bool NeedsRotationSlot =>
+        (_rotationX, _rotationY, _rotationZ) != (0, 0, 0) &&
+        GeoEffectLayout.WithRotationSlot(Effect.Index) != Effect.Index;
+
+    /// <param name="index">Describes which values the record has and where they are.</param>
+    public void SetIndex(int index)
+    {
+        Effect.Index = index;
+        _indexText = FormatHex((ulong)index);
+        OnPropertyChanged(nameof(IndexText));
+        OnPropertyChanged(nameof(DisplayName));
+    }
+
+    /// <param name="x">In radians, like the others.</param>
+    public void SetRotation(float x, float y, float z)
+    {
+        SetRotation(ref _rotationX, x, axis: 0);
+        SetRotation(ref _rotationY, y, axis: 1);
+        SetRotation(ref _rotationZ, z, axis: 2);
+    }
+
     public float W
     {
         get => _w;

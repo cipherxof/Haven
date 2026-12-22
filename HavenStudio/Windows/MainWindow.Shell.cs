@@ -138,6 +138,7 @@ public partial class MainWindow
 
     private void OnUndo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Undo();
     private void OnRedo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Redo();
+    private void OnDeleteSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.DeleteSelected();
     private void OnFrameSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.FocusSelected();
     private void OnOpenPalette(object? sender, RoutedEventArgs e) => _viewModel.Palette.Open();
     private void OnFilterScene(object? sender, RoutedEventArgs e) => FilterScene();
@@ -270,6 +271,7 @@ public partial class MainWindow
             new("Restore original files", string.Empty, () => OnRestoreOriginals(this, new RoutedEventArgs())),
             new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),
             new("Frame selection", "F", map.FocusSelected),
+            new("Delete selection", "Del", map.DeleteSelected),
             new("Toggle overhead view", "V", () => _viewModel.IsOverhead = !_viewModel.IsOverhead),
             new("Shaded view", string.Empty, () => map.Shading = ViewportShading.Shaded),
             new("Wireframe view", string.Empty, () => map.Shading = ViewportShading.Wireframe),

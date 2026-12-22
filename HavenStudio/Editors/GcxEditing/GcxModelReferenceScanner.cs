@@ -26,6 +26,7 @@ public sealed class PlacedModelReference
     internal int? ForeachGroupIndex { get; set; }
 }
 
+/// <summary>Where a script places an object. A change of the script needs a new one.</summary>
 public sealed class GcxPlacementBinding
 {
     public GcxPlacementBinding(
@@ -48,11 +49,30 @@ public sealed class GcxPlacementBinding
 
     public GcxScript Script { get; }
     public string ScriptName { get; }
-    public GcxPlacementSite Site { get; set; }
-    public GcxStringCodeSite? ModelSite { get; set; }
-    public GcxStringCodeSite? TransformSourceSite { get; set; }
-    public GcxStringCodeSite? CollisionReferenceSite { get; set; }
+    public GcxPlacementSite Site { get; }
+    public GcxStringCodeSite? ModelSite { get; }
+    public GcxStringCodeSite? TransformSourceSite { get; }
+    public GcxStringCodeSite? CollisionReferenceSite { get; }
+
+    /// <summary>The row of data that a loop places the object with.</summary>
     public int? ForeachRowIndex { get; }
+
+    public static GcxPlacementBinding ForRow(GcxScript script, string scriptName, GcxPlacementSite site, int row) => new(
+        script,
+        scriptName,
+        site,
+        site.ForeachModelSites.ElementAtOrDefault(row),
+        site.ForeachTransformSites.ElementAtOrDefault(row),
+        site.ForeachCollisionReferenceSites.ElementAtOrDefault(row),
+        row);
+
+    /// <summary>One command, or one row of a loop, can place several objects.</summary>
+    public bool SharesSource(GcxPlacementBinding other) =>
+        ReferenceEquals(Script, other.Script) &&
+        ForeachRowIndex == other.ForeachRowIndex &&
+        (ForeachRowIndex != null && Site.Foreach is { } loop
+            ? loop.CommandOffset == other.Site.Foreach?.CommandOffset
+            : Site.CommandOffset == other.Site.CommandOffset);
 }
 
 public sealed class GcxModelReferences
@@ -693,30 +713,26 @@ public sealed class GcxModelReferenceScanner
 
             for (var row = 0; row < site.ForeachRowCount; row++)
             {
-                var modelSite = row < site.ForeachModelSites.Count
-                    ? site.ForeachModelSites[row]
-                    : null;
-                var transformSourceSite = row < site.ForeachTransformSites.Count
-                    ? site.ForeachTransformSites[row]
-                    : null;
-                var collisionReferenceSite = row < site.ForeachCollisionReferenceSites.Count
-                    ? site.ForeachCollisionReferenceSites[row]
-                    : null;
-                var modelHash = site.ModelHash ?? modelSite?.Value;
+                var modelHash = site.ModelHash ?? site.ForeachModelSites.ElementAtOrDefault(row)?.Value;
                 if (modelHash is not > 0)
                 {
                     continue;
                 }
 
+                var binding = GcxPlacementBinding.ForRow(script, scriptName, site, row);
+                var transform = binding.TransformSourceSite?.Value;
+                var collision = binding.CollisionReferenceSite?.Value;
+                // Many rows place the same model, so everything else that is known has to be the same, too.
                 var group = placements
                     .Where(candidate =>
                         candidate.Binding == null &&
                         candidate.ForeachGroupIndex is { } groupIndex &&
                         !claimedForeachGroups.Contains(groupIndex) &&
                         candidate.ModelHash == modelHash &&
-                        (site.EffectHash == null || candidate.EffectHash == site.EffectHash) &&
-                        (site.CollisionReferenceHash == null ||
-                         candidate.CollisionReferenceHash == site.CollisionReferenceHash))
+                        // A row with the marker 0 places nothing.
+                        (transform == null ||
+                         (candidate.EffectHash ?? candidate.PropertyPositionHash ?? 0) == transform) &&
+                        (collision == null || (candidate.CollisionReferenceHash ?? 0) == collision))
                     .Select(candidate => candidate.ForeachGroupIndex!.Value)
                     .FirstOrDefault(-1);
                 if (group < 0)
@@ -728,14 +744,7 @@ public sealed class GcxModelReferenceScanner
                 foreach (var placement in placements.Where(candidate =>
                     candidate.Binding == null && candidate.ForeachGroupIndex == group))
                 {
-                    placement.Binding = new GcxPlacementBinding(
-                        script,
-                        scriptName,
-                        site,
-                        modelSite ?? site.Model,
-                        transformSourceSite,
-                        collisionReferenceSite,
-                        row);
+                    placement.Binding = binding;
                 }
             }
         }

@@ -20,7 +20,7 @@ using Serilog;
 
 namespace HavenStudio.Editors;
 
-public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
+public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
 {
     private static readonly ILogger Log = Serilog.Log.ForContext<GcxEditorViewModel>();
 
@@ -257,235 +257,6 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(IsDirty));
     }
 
-    public string? UpdatePlacementPosition(PlacedModelReference placement, OpenTK.Mathematics.Vector3 position)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        var binding = placement.Binding;
-        if (binding == null)
-        {
-            return "This placement has no writable GCX source site.";
-        }
-
-        try
-        {
-            var storedPosition = new OpenTK.Mathematics.Vector3(
-                MathF.Round(position.X),
-                MathF.Round(position.Y),
-                MathF.Round(position.Z));
-            var previousSite = binding.Site;
-            var result = GcxPlacementWriter.WritePosition(binding.Script.Bytes, previousSite, storedPosition);
-            var refreshedSites = new List<GcxPlacementSite>();
-            var text = GcxDecompiler.Decompile(result.Bytes, binding.ScriptName, SettingsStore.Current.IsMgs3, refreshedSites);
-            var refreshedSite = refreshedSites
-                .Where(site => site.CommandHash == previousSite.CommandHash &&
-                    site.ModelHash == previousSite.ModelHash)
-                .OrderBy(site => Math.Abs(site.CommandOffset - previousSite.CommandOffset))
-                .FirstOrDefault();
-            if (refreshedSite == null)
-            {
-                throw new InvalidDataException("The rewritten placement could not be found in the GCX script.");
-            }
-
-            _scriptEditor.ReplaceScriptBytes(binding.Script, result.Bytes);
-            binding.Site = refreshedSite;
-            placement.Position = storedPosition;
-            _decompiledScripts[binding.ScriptName] = text;
-            _documentSession.MarkDirty();
-            UpdateMetadata();
-            PublishSelection();
-            OnPropertyChanged(nameof(IsDirty));
-            return null;
-        }
-        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
-        {
-            return exception.Message;
-        }
-    }
-
-    public string? UpdatePlacementModelHash(PlacedModelReference placement, uint modelHash)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        var binding = placement.Binding;
-        if (binding == null)
-        {
-            return "This placement has no writable GCX source site.";
-        }
-
-        try
-        {
-            var previousSite = binding.Site;
-            var previousModelSite = binding.ModelSite;
-            var affectedPlacements = _projectReferences.PlacedModels
-                .Where(candidate => SharesModelSite(candidate, binding.Script, previousModelSite))
-                .Distinct()
-                .ToList();
-            if (!affectedPlacements.Contains(placement))
-            {
-                affectedPlacements.Add(placement);
-            }
-            var result = GcxPlacementWriter.WriteModelHash(
-                binding.Script.Bytes,
-                previousModelSite,
-                modelHash);
-            var refreshedSites = new List<GcxPlacementSite>();
-            var text = GcxDecompiler.Decompile(result.Bytes, binding.ScriptName, SettingsStore.Current.IsMgs3, refreshedSites);
-            var refreshedSite = refreshedSites
-                .Where(site => site.CommandHash == previousSite.CommandHash)
-                .OrderBy(site => Math.Abs(site.CommandOffset - previousSite.CommandOffset))
-                .FirstOrDefault();
-            if (refreshedSite == null)
-            {
-                throw new InvalidDataException("The rewritten placement could not be found in the GCX script.");
-            }
-
-            _scriptEditor.ReplaceScriptBytes(binding.Script, result.Bytes);
-            foreach (var affected in affectedPlacements)
-            {
-                var affectedBinding = affected.Binding;
-                if (affectedBinding == null)
-                {
-                    continue;
-                }
-
-                var oldModelSite = affectedBinding.ModelSite;
-                affectedBinding.Site = refreshedSite;
-                affectedBinding.ModelSite = refreshedSite.Model ??
-                    refreshedSite.ForeachModelSites.FirstOrDefault(site =>
-                        site?.ValueOffset == oldModelSite?.ValueOffset) ??
-                    (oldModelSite is { } site
-                        ? site with { Value = modelHash }
-                        : null);
-                affected.ModelHash = modelHash;
-            }
-            _decompiledScripts[binding.ScriptName] = text;
-            _documentSession.MarkDirty();
-            UpdateMetadata();
-            PublishSelection();
-            OnPropertyChanged(nameof(IsDirty));
-            _ = RefreshPlacementModelsSafelyAsync(affectedPlacements);
-            return null;
-        }
-        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
-        {
-            return exception.Message;
-        }
-    }
-
-    public string? UpdatePlacementCollisionReference(
-        PlacedModelReference placement,
-        uint? collisionReferenceHash)
-    {
-        ArgumentNullException.ThrowIfNull(placement);
-        var binding = placement.Binding;
-        if (binding == null)
-        {
-            return "This placement has no writable GCX source site.";
-        }
-
-        try
-        {
-            var previousSite = binding.Site;
-            var collisionSite = binding.CollisionReferenceSite;
-            var isForeachDataSite = collisionSite != null &&
-                previousSite.CollisionReference?.ValueOffset != collisionSite.ValueOffset;
-            if (isForeachDataSite)
-            {
-                if (collisionReferenceHash is not { } nestedHash || nestedHash == 0)
-                {
-                    throw new InvalidOperationException(
-                        "A foreach collision reference can be changed, but it cannot be removed safely.");
-                }
-
-                var affectedRows = _projectReferences.PlacedModels
-                    .Where(candidate => SharesCollisionReferenceSite(
-                        candidate,
-                        binding.Script,
-                        collisionSite))
-                    .Distinct()
-                    .ToList();
-                if (!affectedRows.Contains(placement))
-                {
-                    affectedRows.Add(placement);
-                }
-                var nestedResult = GcxPlacementWriter.WriteCollisionReference(
-                    binding.Script.Bytes,
-                    collisionSite!,
-                    nestedHash);
-                var nestedText = GcxDecompiler.Decompile(
-                    nestedResult.Bytes,
-                    binding.ScriptName,
-                    SettingsStore.Current.IsMgs3);
-                _scriptEditor.ReplaceScriptBytes(binding.Script, nestedResult.Bytes);
-                foreach (var affected in affectedRows)
-                {
-                    affected.CollisionReferenceHash = nestedHash;
-                    if (affected.Binding?.CollisionReferenceSite is { } affectedSite)
-                    {
-                        affected.Binding.CollisionReferenceSite = affectedSite with { Value = nestedHash };
-                    }
-                }
-                _decompiledScripts[binding.ScriptName] = nestedText;
-                _documentSession.MarkDirty();
-                UpdateMetadata();
-                PublishSelection();
-                OnPropertyChanged(nameof(IsDirty));
-                return null;
-            }
-
-            var affectedPlacements = _projectReferences.PlacedModels
-                .Where(candidate => SharesCollisionReferenceSite(
-                    candidate,
-                    binding.Script,
-                    previousSite.CollisionReference))
-                .Distinct()
-                .ToList();
-            if (!affectedPlacements.Contains(placement))
-            {
-                affectedPlacements.Add(placement);
-            }
-            var result = GcxPlacementWriter.WriteCollisionReference(
-                binding.Script.Bytes,
-                previousSite,
-                collisionReferenceHash);
-            var refreshedSites = new List<GcxPlacementSite>();
-            var text = GcxDecompiler.Decompile(result.Bytes, binding.ScriptName, SettingsStore.Current.IsMgs3, refreshedSites);
-            var refreshedSite = refreshedSites
-                .Where(site => site.CommandHash == previousSite.CommandHash &&
-                    site.ModelHash == previousSite.ModelHash)
-                .OrderBy(site => Math.Abs(site.CommandOffset - previousSite.CommandOffset))
-                .FirstOrDefault();
-            if (refreshedSite == null)
-            {
-                throw new InvalidDataException("The rewritten placement could not be found in the GCX script.");
-            }
-
-            _scriptEditor.ReplaceScriptBytes(binding.Script, result.Bytes);
-            foreach (var affected in affectedPlacements)
-            {
-                if (affected.Binding != null)
-                {
-                    affected.Binding.Site = refreshedSite;
-                    affected.Binding.CollisionReferenceSite = refreshedSite.CollisionReference;
-                    affected.Binding.TransformSourceSite = refreshedSite.Effect ??
-                        refreshedSite.PropertyPosition;
-                }
-                affected.CollisionReferenceHash = collisionReferenceHash is > 0
-                    ? collisionReferenceHash
-                    : null;
-            }
-            _decompiledScripts[binding.ScriptName] = text;
-            _documentSession.MarkDirty();
-            UpdateMetadata();
-            PublishSelection();
-            OnPropertyChanged(nameof(IsDirty));
-            return null;
-        }
-        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
-        {
-            return exception.Message;
-        }
-    }
-
     /// <summary>Takes over edits of the script text, so that a change on the map does not conflict with them.</summary>
     /// <exception cref="InvalidDataException">The text has errors.</exception>
     public async Task ApplyTextAsync(CancellationToken cancellationToken = default)
@@ -509,8 +280,7 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
     {
         if (Text.HasPendingEdits || !CopyDocument().AsSpan().SequenceEqual(expected))
         {
-            throw new InvalidOperationException(
-                "The script was changed in the meantime. Remove or add the object in Scripting instead.");
+            throw new InvalidOperationException(ChangedScript);
         }
         ApplyCompiled(bytes);
     }
@@ -903,26 +673,6 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(HasDocument));
         OnPropertyChanged(nameof(ProcedureNames));
         OnPropertyChanged(nameof(DefaultPlacementProcedureName));
-    }
-
-    private static bool SharesModelSite(
-        PlacedModelReference placement,
-        GcxScript script,
-        GcxStringCodeSite? modelSite)
-    {
-        return modelSite != null &&
-            ReferenceEquals(placement.Binding?.Script, script) &&
-            placement.Binding.ModelSite?.ValueOffset == modelSite.ValueOffset;
-    }
-
-    private static bool SharesCollisionReferenceSite(
-        PlacedModelReference placement,
-        GcxScript script,
-        GcxStringCodeSite? collisionReference)
-    {
-        return collisionReference != null &&
-            ReferenceEquals(placement.Binding?.Script, script) &&
-            placement.Binding.CollisionReferenceSite?.ValueOffset == collisionReference.ValueOffset;
     }
 
     private void PublishLoadedDocument()

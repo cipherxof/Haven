@@ -77,6 +77,26 @@ internal static class GeomFixtures
     public static GeomFile Load(byte[] data, Endianness endianness) =>
         new(new MemoryStream(data, writable: false), endianness);
 
+    /// <summary>A GEOM without collision meshes for objects, but with markers.</summary>
+    public static byte[] BuildWithMarkers(Endianness endianness, params GeoEffect[] markers)
+    {
+        var geometry = Load(Build(endianness, 0x111111), endianness);
+        geometry.GeoEffects.AddRange(markers);
+        geometry.GeomChunk6 = GeoEffectChunkBuilder.Capture([], [], endianness).Rebuild(markers);
+        return Save(geometry, endianness);
+    }
+
+    /// <param name="index">Tells which values the marker has: 2 is only a position, 4098 also a rotation.</param>
+    public static GeoEffect Marker(uint name, int index, Vector3 position, params GeoEffect[] children)
+    {
+        var marker = new GeoEffect
+        {
+            Name = (int)name, Index = index, X = position.X, Y = position.Y, Z = position.Z, W = 1
+        };
+        marker.Children.AddRange(children);
+        return marker;
+    }
+
     public static byte[] Save(GeomFile geometry, Endianness endianness)
     {
         using var stream = new MemoryStream();

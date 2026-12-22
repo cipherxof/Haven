@@ -1,13 +1,9 @@
-using Avalonia.Threading;
 using HavenStudio.Editors;
 using HavenStudio.Extensions;
-using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Geo;
-using HavenStudio.Formats.Mdn;
-using HavenStudio.Rendering;
-using HavenStudio.Services.Workspace;
 using HavenStudio.Tests.TestSupport;
 using OpenTK.Mathematics;
+using static HavenStudio.Tests.TestSupport.MapFixture;
 
 namespace HavenStudio.Tests.Editors;
 
@@ -130,49 +126,11 @@ public sealed class PlacingTests
         Assert.True(map.HasCollisionMesh(hash));
     });
 
-    private static async Task<T> Pump<T>(Task<T> task)
-    {
-        await Pump((Task)task);
-        return await task;
-    }
-
-    private static async Task Pump(Task task)
-    {
-        while (!task.IsCompleted)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(2);
-        }
-        Dispatcher.UIThread.RunJobs();
-        await task;
-    }
-
     private static void Run(Func<MapEditorViewModel, GcxEditorViewModel, Task> test) =>
         Run((map, gcx, _) => test(map, gcx));
 
-    private static void Run(Func<MapEditorViewModel, GcxEditorViewModel, CollisionEditorViewModel, Task> test) => SingleThreadPump.Run(async () =>
-    {
-        using var temp = new TempDirectory();
-        File.WriteAllBytes(temp.GetPath("scenerio.gcx"), GclCompiler.Compile(new GclSource(
-            "#gcl mgo2\n\nproc 1 {\n    chara 1\n}\nmain {\n    @proc1\n}\n", string.Empty, [])).Container.Build());
-        using (var file = File.Create(temp.GetPath("crate.mdn")))
-        {
-            MdnFile.Write(file, GameFixtures.Square(0x77), EndianBinaryReader.DefaultEndianness);
-        }
-        File.WriteAllBytes(
-            temp.GetPath("stage.geom"), GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111, 0x222222));
-        var workspace = new WorkspaceCatalog(temp.Path, EndianBinaryReader.DefaultEndianness);
-        var snapshot = await workspace.ScanAsync();
-
-        var host = new SceneHost();
-        using var gcx = new GcxEditorViewModel(host);
-        var collision = new CollisionEditorViewModel(host);
-        using var map = new MapEditorViewModel(host, collision, gcx);
-        collision.SetWorkspace(workspace);
-        await Pump(collision.LoadFromWorkspacePathAsync(snapshot.WithExtension(".geom").Single().Path));
-        gcx.SetWorkspace(workspace, snapshot);
-        await Pump(gcx.LoadFromWorkspacePathAsync(snapshot.WithExtension(".gcx").Single().Path));
-        Assert.True(gcx.HasDocument);
-        await test(map, gcx, collision);
-    });
+    private static void Run(Func<MapEditorViewModel, GcxEditorViewModel, CollisionEditorViewModel, Task> test) => MapFixture.Run(
+        "proc 1 {\n    chara 1\n}\nmain {\n    @proc1\n}\n",
+        GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111, 0x222222),
+        test);
 }

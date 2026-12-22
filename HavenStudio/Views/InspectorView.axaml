@@ -43,6 +43,7 @@
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
                             <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to this (F)"/>
                             <Button Content="Duplicate" Click="OnDuplicatePlacement" IsEnabled="{Binding CanDuplicate}" ToolTip.Tip="{Binding DuplicateToolTip}" ToolTip.ShowOnDisabled="True"/>
+                            <Button Content="Delete" Click="OnDelete" ToolTip.Tip="Delete this object (Del)"/>
                         </WrapPanel>
                     </views:InspectorHeader>
                     <Border Classes="section">
@@ -57,13 +58,14 @@
                                 </StackPanel>
                             </Grid>
                             <Grid ColumnDefinitions="88,*">
-                                <TextBlock Classes="label" Text="Rotation"/>
-                                <TextBox Grid.Column="1" IsReadOnly="True" IsEnabled="False" Text="{Binding RotationText, Mode=OneWay}" ToolTip.Tip="Rotation cannot be edited here" ToolTip.ShowOnDisabled="True">
-                                    <TextBox.InnerRightContent>
-                                        <LucideIcon Kind="Lock" Size="14" Margin="0,0,10,0" Foreground="{DynamicResource MutedTextBrush}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Rotation °"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
+                                    <TextBox Classes="x" Text="{Binding RotationX, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditRotation}"/>
+                                    <TextBox Classes="y" Text="{Binding RotationY, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditRotation}"/>
+                                    <TextBox Classes="z" Text="{Binding RotationZ, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditRotation}"/>
+                                </StackPanel>
                             </Grid>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasRotationEditMessage}" Text="{Binding RotationEditMessage}"/>
                         </StackPanel>
                     </Border>
                     <Border Classes="section">
@@ -110,7 +112,7 @@
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
                             <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to this (F)"/>
                             <Button Content="Add light" Click="OnAddLight" IsVisible="{Binding CanEditStructure}" ToolTip.Tip="Add a light to this group"/>
-                            <Button Content="Delete" Click="OnDeleteLight" IsVisible="{Binding CanEditStructure}"/>
+                            <Button Content="Delete" Click="OnDelete" IsVisible="{Binding CanEditStructure}" ToolTip.Tip="Delete this light (Del)"/>
                             <Button Content="Delete group" Click="OnDeleteLightGroup" IsVisible="{Binding CanEditStructure}" ToolTip.Tip="Delete this light's whole group"/>
                         </WrapPanel>
                     </views:InspectorHeader>
@@ -380,7 +382,7 @@
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
                             <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to this (F)"/>
                             <Button Content="Snap to camera" Click="OnSnapEffectToCamera" ToolTip.Tip="Move this effect to the camera position"/>
-                            <Button Content="Delete" Click="OnDeleteEffect" ToolTip.Tip="Delete this effect and all of its child effects"/>
+                            <Button Content="Delete" Click="OnDelete" ToolTip.Tip="Delete this effect and all of its child effects (Del)"/>
                         </WrapPanel>
                     </views:InspectorHeader>
                     <Border Classes="section">
