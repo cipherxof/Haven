@@ -244,7 +244,8 @@ public sealed class GameBrowserViewModel : INotifyPropertyChanged, IDisposable
         WorkspacePath.Physical(IoPath.Combine(_index!.Root, file.Path)),
         stage: null,
         isFolder: false,
-        detail ?? FileSize.Format(file.Length),
+        // A stage can have a file in two folders.
+        _index.IsUsed(file) ? detail ?? FileSize.Format(file.Length) : "not used by the game",
         file.Entries is { Count: > 0 } entries
             ? () => entries
                 .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)

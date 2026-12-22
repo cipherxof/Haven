@@ -100,7 +100,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         IWorkspaceCatalog? workspace,
         CancellationToken cancellationToken)
     {
-        var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
+        (path, var catalog) = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         var window = new TxnEditorWindow(path, catalog);
         await window.ShowDialog(_owner);
     }
@@ -125,7 +125,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         IWorkspaceCatalog? workspace,
         CancellationToken cancellationToken)
     {
-        var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
+        (path, var catalog) = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         ModelViewerWindow.Open(_owner, path, catalog);
     }
@@ -135,7 +135,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         IWorkspaceCatalog? workspace,
         CancellationToken cancellationToken)
     {
-        var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
+        (path, var catalog) = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         await _viewModel.LoadLightsFromWorkspacePathAsync(path, catalog, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         _viewModel.Mode = EditorMode.Lighting;
@@ -146,7 +146,7 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         IWorkspaceCatalog? workspace,
         CancellationToken cancellationToken)
     {
-        var catalog = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
+        (path, var catalog) = await ResolveWorkspaceAsync(path, workspace, cancellationToken);
         await _viewModel.LoadNavigationFromWorkspacePathAsync(path, catalog, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         _viewModel.Mode = EditorMode.Navigation;
@@ -175,19 +175,20 @@ public sealed class MainWindowFileOpenActions : IFileOpenActions
         return workspace?.Snapshot?.TryGetFile(path, out _) == true;
     }
 
-    private static async Task<IWorkspaceCatalog> ResolveWorkspaceAsync(
+    private async Task<(WorkspacePath Path, IWorkspaceCatalog Workspace)> ResolveWorkspaceAsync(
         WorkspacePath path,
         IWorkspaceCatalog? workspace,
         CancellationToken cancellationToken)
     {
         if (IsIndexedBy(workspace, path))
         {
-            return workspace!;
+            return (path, workspace!);
         }
 
         var root = Path.GetDirectoryName(path.PhysicalPath) ?? Directory.GetCurrentDirectory();
-        var externalWorkspace = new WorkspaceCatalog(root, EndianBinaryReader.DefaultEndianness);
+        var externalWorkspace = new WorkspaceCatalog(
+            root, EndianBinaryReader.DefaultEndianness, () => _viewModel.Library.Originals);
         await externalWorkspace.ScanAsync(cancellationToken);
-        return externalWorkspace;
+        return (FileOpenCoordinator.FindUsed(path, externalWorkspace), externalWorkspace);
     }
 }

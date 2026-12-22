@@ -55,6 +55,15 @@ public sealed class FileOpenCoordinator
             return FileOpenResult.Failed(exception.Message, exception);
         }
 
+        var used = FindUsed(path, workspace);
+        if (used != path && !workspace!.Snapshot!.TryGetFile(used, out _))
+        {
+            var exception = new FileNotFoundException(
+                $"The game uses another {Path.GetFileName(path.PhysicalPath)} for this stage, and there is no {path.FileName} in it.");
+            return FileOpenResult.Failed(exception.Message, exception);
+        }
+        path = used;
+
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -71,5 +80,21 @@ public sealed class FileOpenCoordinator
             Log.Error(ex, "Failed to open {FileKind} file {FilePath}", kind, path);
             return FileOpenResult.Failed($"Failed to open '{path.FileName}': {ex.Message}", ex);
         }
+    }
+
+    /// <summary>
+    /// A stage can have a file twice, see <see cref="StageFolders"/>. Changes to the one that the game does not use would
+    /// do nothing, so the other one is opened.
+    /// </summary>
+    public static WorkspacePath FindUsed(WorkspacePath path, IWorkspaceCatalog? workspace)
+    {
+        if (workspace?.Snapshot is not { } snapshot || snapshot.TryGetFile(path, out _) || !workspace.Contains(path.PhysicalPath))
+        {
+            return path;
+        }
+        var file = workspace.GetPhysicalPath(workspace.GetRelativePath(path.PhysicalPath));
+        return file == path.PhysicalPath ? path
+            : path.IsArchiveEntry ? WorkspacePath.ArchiveEntry(file, path.ArchiveEntryName!)
+            : WorkspacePath.Physical(file);
     }
 }

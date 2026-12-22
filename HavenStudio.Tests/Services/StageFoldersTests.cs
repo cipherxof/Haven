@@ -5,6 +5,7 @@ using HavenStudio.Formats.Dlt;
 using HavenStudio.Mcp.Tools;
 using HavenStudio.Rendering;
 using HavenStudio.Services;
+using HavenStudio.Services.FileOpening;
 using HavenStudio.Services.Game;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Tests.TestSupport;
@@ -160,6 +161,37 @@ public sealed class StageFoldersTests
 
         Assert.Equal(
             "my script"u8.ToArray(), new CryptoService().TryDecrypt(File.ReadAllBytes(script.PhysicalPath), $"stage/{Name}"));
+    }
+
+    [Fact]
+    public async Task Opening_a_replaced_file_opens_the_one_that_the_game_uses()
+    {
+        using var temp = new TempDirectory();
+        WriteStages(temp);
+        WriteStage(temp, Updated, Encrypt(("cache.dar", Dar(("b.mdn", [1])))));
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+        var stage = await library.OpenAsync(library.Stages.Single(), Endianness.Big);
+        var actions = new FileOpenCoordinatorTests.RecordingFileOpenActions();
+        var coordinator = new FileOpenCoordinator(actions);
+        Task<FileOpenResult> Open(WorkspacePath path) => coordinator.OpenAsync(path, stage);
+
+        await Open(WorkspacePath.Physical(temp.GetPath($"{Released}/scenerio.gcx")));
+        Assert.Equal(temp.GetPath($"{Updated}/scenerio.gcx"), actions.Path?.PhysicalPath);
+        await Open(WorkspacePath.Physical(temp.GetPath($"{Released}/n002a.geom")));
+        Assert.Equal(temp.GetPath($"{Released}/n002a.geom"), actions.Path?.PhysicalPath);
+        await Open(WorkspacePath.ArchiveEntry(temp.GetPath($"{Released}/cache.dar"), "b.mdn"));
+        Assert.Equal(WorkspacePath.ArchiveEntry(temp.GetPath($"{Updated}/cache.dar"), "b.mdn"), actions.Path);
+
+        // The archive of the update does not have this one any more.
+        var gone = await Open(WorkspacePath.ArchiveEntry(temp.GetPath($"{Released}/cache.dar"), "a.mdn"));
+        Assert.Equal(FileOpenStatus.Failed, gone.Status);
+        Assert.Equal(3, actions.CallCount);
+
+        using var browser = new GameBrowserViewModel(library);
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+        browser.Filter = "scenerio";
+        Assert.Equal([Name, "not used by the game"], browser.Nodes.Select(node => node.Detail).Order(StringComparer.Ordinal));
     }
 
     [Theory]

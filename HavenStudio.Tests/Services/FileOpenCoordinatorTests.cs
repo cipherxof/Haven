@@ -108,7 +108,7 @@ public sealed class FileOpenCoordinatorTests
         Assert.Equal(1, actions.CallCount);
     }
 
-    private sealed class RecordingFileOpenActions : IFileOpenActions
+    internal sealed class RecordingFileOpenActions : IFileOpenActions
     {
         public int CallCount { get; private set; }
         public FileOpenKind? Kind { get; private set; }
