@@ -11,12 +11,14 @@ namespace HavenStudio.Editors.GcxEditing;
 /// <summary>A model that is built in the coordinates of the stage, so its command names no place.</summary>
 /// <param name="Script">The script with the command that loads the model.</param>
 /// <param name="IsSolid">False for water, rain, light and the sky.</param>
+/// <param name="IsLight">A beam of light, which only makes brighter what is behind it.</param>
 /// <param name="Ways">The conditions of every command that loads it. A way without conditions always loads it.</param>
 public sealed record StageModelReference(
     uint Hash,
     string Script,
     bool IsSky,
     bool IsSolid,
+    bool IsLight,
     IReadOnlyList<IReadOnlyList<ScriptBranch>> Ways)
 {
     public bool IsConditional => Ways.All(way => way.Count > 0);
@@ -31,6 +33,7 @@ public sealed class StageScript
 {
     public const uint SkyCommand = 0xCE2D24;
     private const uint SolidCommand = 0x7E641F;
+    private static readonly uint AddOption = GclNames.Hash("add_blend");
     private const int MostDecisions = 6;
     private const int NoChoice = -1;
 
@@ -104,6 +107,7 @@ public sealed class StageScript
                 pair.Value.First.Script,
                 pair.Value.First.Kind == SkyCommand,
                 pair.Value.First.Kind == SolidCommand,
+                pair.Value.First.Has(AddOption),
                 pair.Value.Ways))
             .ToArray();
     }

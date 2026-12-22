@@ -271,6 +271,9 @@ namespace Avalonia3DControl.Rendering
             program.Set("uModel", part.Matrix);
             program.Set("uAlphaTest", model.AlphaTestRef);
             program.Set("uAlpha", GetOpacity(model));
+            // The texture of a beam of light says in its alpha where the beam is.
+            var isLight = model is { BlendEnabled: true, BlendMode: ModelBlendMode.Additive };
+            program.Set("uIsOpaque", material.IsOpaque && !isLight);
             // A layer that multiplies what is behind it would darken a muted surface a second time.
             program.Set("uMute", model is { BlendEnabled: true, BlendMode: ModelBlendMode.Multiply } ? 0 : model.Mute);
 
@@ -321,7 +324,6 @@ namespace Avalonia3DControl.Rendering
             }
             program.Set("uShader", (int)material.Shader);
             program.Set("uLayer", material[StageTextureSlot.Layer] == null ? 0 : (int)material.Layer);
-            program.Set("uIsOpaque", material.IsOpaque);
             program.Set("uReflectsThroughLayer", material.ReflectsThroughLayer);
             program.Set("uHasNormal", material[StageTextureSlot.Normal] != null);
             program.Set("uHasDetail", material[StageTextureSlot.DetailNormal] != null);

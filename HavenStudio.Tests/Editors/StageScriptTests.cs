@@ -36,6 +36,9 @@ public sealed class StageScriptTests
                     -model wet_floor
                 chara [81700d] [000015] \
                     -model_id rain
+                chara [81700d] [000019] \
+                    -model_id beam \
+                    -add_blend
                 chara [ce2d24] [000016] \
                     -model night_sky
                 chara [7e641f] [000017] \
@@ -47,12 +50,13 @@ public sealed class StageScriptTests
             """);
 
         Assert.Equal(
-            Hashes("ground", "houses", "hall", "wet_floor", "rain", "night_sky"),
+            Hashes("ground", "houses", "hall", "wet_floor", "rain", "beam", "night_sky"),
             script.StageModels.Select(model => model.Hash));
         Assert.Equal(
             Hashes("ground", "houses", "hall"),
             script.StageModels.Where(model => model.IsSolid).Select(model => model.Hash));
         Assert.Equal(Hash("night_sky"), Assert.Single(script.StageModels, model => model.IsSky).Hash);
+        Assert.Equal(Hash("beam"), Assert.Single(script.StageModels, model => model.IsLight).Hash);
         Assert.All(script.StageModels, model => Assert.False(model.IsConditional));
     }
 

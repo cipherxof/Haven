@@ -184,6 +184,12 @@ public sealed class ProjectModelLoader : IDisposable
                 {
                     model.IsSky = stageModel.IsSky;
                     model.IsDecoration = !stageModel.IsSolid;
+                    if (stageModel.IsLight)
+                    {
+                        model.BlendEnabled = true;
+                        model.BlendMode = ModelBlendMode.Additive;
+                        model.WriteDepth = false;
+                    }
                 }
             }
             batches.Add(new MdnSceneBatch(asset.Document, models, asset.Textures, Placement: null));
