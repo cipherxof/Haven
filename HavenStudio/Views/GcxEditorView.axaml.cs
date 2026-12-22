@@ -29,15 +29,6 @@ public partial class GcxEditorView : UserControl
 
     private GclEditorViewModel? Text => _viewModel?.GcxEditor.Text;
 
-    /// <summary>Adds a command from the insert dialog below the caret.</summary>
-    public void InsertCommand(byte[] code)
-    {
-        if (Text is { IsEditable: true } text)
-        {
-            Show(text.InsertCommand(code, ScriptEditor.CaretOffset));
-        }
-    }
-
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         if (_viewModel != null)
@@ -168,6 +159,7 @@ public partial class GcxEditorView : UserControl
     }
 
     private void OnKeepText(object? sender, RoutedEventArgs e) => Text?.KeepEdits();
+    private void OnEditAnyway(object? sender, RoutedEventArgs e) => Text?.EditAnyway();
     private void OnCloseUses(object? sender, RoutedEventArgs e) => Text?.CloseUses();
     private void OnGoToDefinition(object? sender, RoutedEventArgs e) => ScriptEditor.GoToDefinition();
     private void OnFindUses(object? sender, RoutedEventArgs e) => ScriptEditor.ShowUses();
@@ -187,26 +179,6 @@ public partial class GcxEditorView : UserControl
     }
 
     private MainWindow? OwnerWindow => TopLevel.GetTopLevel(this) as MainWindow;
-
-    private async void OnAddProc(object? sender, RoutedEventArgs e)
-    {
-        if (IsTextShown && Text is { IsEditable: true } text)
-        {
-            Show(text.AddProc());
-        }
-        else if (OwnerWindow is { } owner)
-        {
-            await owner.AddGcxProcedureAsync();
-        }
-    }
-
-    private async void OnInsertCommand(object? sender, RoutedEventArgs e)
-    {
-        if (OwnerWindow is { } owner)
-        {
-            await owner.InsertGcxCommandAsync();
-        }
-    }
 
     private async void OnSaveScript(object? sender, RoutedEventArgs e)
     {

@@ -275,33 +275,6 @@ public partial class MainWindow : Window
         await dialog.ShowDialog(this);
     }
 
-    internal Task AddGcxProcedureAsync()
-    {
-        return RunGcxOperationAsync(token => _viewModel.GcxEditor.AddProcAsync(token));
-    }
-
-    internal Task InsertGcxCommandAsync()
-    {
-        return RunGcxOperationAsync(async token =>
-        {
-            var dialog = new InsertCommandDialog(_viewModel.Workspace);
-            await dialog.ShowDialog(this);
-            token.ThrowIfCancellationRequested();
-
-            if (dialog.ResultBytes is { Length: > 0 } bytes && GcxEditorView.IsTextShown)
-            {
-                GcxEditorView.InsertCommand(bytes);
-            }
-            else if (dialog.ResultBytes is { Length: > 0 })
-            {
-                await _viewModel.GcxEditor.InsertCommandBytesAsync(
-                    dialog.ResultBytes,
-                    dialog.ResultInsertAtStart,
-                    token);
-            }
-        });
-    }
-
     internal Task UpdateGcxProcedureSizeAsync()
     {
         return RunGcxOperationAsync(token => _viewModel.GcxEditor.UpdateSelectedProcSizeAsync(token));

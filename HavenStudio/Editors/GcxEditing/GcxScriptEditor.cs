@@ -57,25 +57,6 @@ public sealed class GcxScriptEditor
         return true;
     }
 
-    public GcxScriptNode? AddProcedure()
-    {
-        var document = _session.Document;
-        if (document == null)
-        {
-            return null;
-        }
-
-        var newProcId = document.ScriptDefinitions.Count + 1;
-        var script = new GcxScript([0x8E, 0x01, 0x00, 0x00]);
-        document.ScriptDefinitions.Add(new GcxScriptDefinition(type: 0, offset: 0) { Script = script });
-        UpdateMainProcSize();
-        _session.MarkDirty();
-
-        var node = new GcxScriptNode($"proc{newProcId}", script);
-        Select(node);
-        return node;
-    }
-
     public bool UpdateSelectedProcedureSize()
     {
         if (!HasSelectedScript)

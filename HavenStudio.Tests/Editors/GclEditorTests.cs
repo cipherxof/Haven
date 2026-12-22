@@ -86,21 +86,6 @@ public sealed class GclEditorTests
     });
 
     [Fact]
-    public void Procs_and_commands_are_added_as_text() => Run(async (editor, _, _) =>
-    {
-        var at = editor.AddProc();
-        Assert.StartsWith("\n}\n", editor.Script.Text[at.Offset..]);
-        Assert.Contains("proc 3 {\n    \n}\n\nmain {", editor.Script.Text);
-
-        var command = GclCompiler.Compile(new GclSource(Header + "main {\n    chara 7 -xa 1\n}\n", "", [])).Container;
-        var code = GclBytecodeWriter.Write(command.Main!.Body[0]);
-        editor.InsertCommand(code, editor.Script.Text.IndexOf("main {"));
-
-        Assert.Contains("main {\n    chara 7 \\\n        -", editor.Script.Text);
-        Assert.True(await editor.ApplyAsync());
-    });
-
-    [Fact]
     public void Uses_of_a_proc_replace_the_problem_list_until_closed() => Run((editor, _, _) =>
     {
         editor.ShowUses(editor.Script.Text.IndexOf("proc 2"));

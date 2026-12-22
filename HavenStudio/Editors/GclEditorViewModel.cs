@@ -33,7 +33,7 @@ public enum GclTextState
     Ready,
     /// <summary>The script cannot be shown as text at all.</summary>
     Unreadable,
-    /// <summary>The text does not build back to the same file, so it is only shown.</summary>
+    /// <summary>The text does not build back to the same file, so it is only shown until the user decides to edit it.</summary>
     ReadOnly,
     /// <summary>The map or the hex editor changed the script while the text had unapplied edits.</summary>
     Conflict
@@ -87,6 +87,7 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
     public bool IsConflict => State == GclTextState.Conflict;
     public bool IsEditable => State is GclTextState.Ready or GclTextState.Conflict && _session.HasDocument;
     public bool IsReadOnly => !IsEditable;
+    public bool CanEditAnyway => State == GclTextState.ReadOnly;
     public bool IsLoading { get; private set; }
     public bool HasPendingEdits { get; private set; }
     /// <summary>Why the latest <see cref="ApplyAsync"/> failed.</summary>
@@ -255,6 +256,15 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
         SetState(GclTextState.Ready, string.Empty);
     }
 
+    /// <summary>Allows edits although the text does not build back to the same file.</summary>
+    public void EditAnyway()
+    {
+        if (CanEditAnyway)
+        {
+            SetState(GclTextState.Ready, string.Empty);
+        }
+    }
+
     public void Navigate(GclLocation location) => NavigationRequested?.Invoke(location);
 
     public void Navigate(GclOutlineItem item) => Navigate(new GclLocation(item.Offset, false));
@@ -304,32 +314,6 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>Adds an empty proc after the last one and returns its position.</summary>
-    public GclLocation AddProc()
-    {
-        var outline = GclAnalysis.ReadOutline(Script.Text);
-        var id = outline.SelectMany(item => item.Ids).DefaultIfEmpty(0).Max() + 1;
-        var offset = outline.FirstOrDefault(item => item.IsMain)?.Offset ?? Script.TextLength;
-        Script.Insert(offset, $"proc {id} {{\n    \n}}\n\n");
-        return new GclLocation(offset + $"proc {id} {{\n    ".Length, false);
-    }
-
-    /// <summary>Inserts a compiled command as text below the statement at a position.</summary>
-    public GclLocation InsertCommand(byte[] code, int offset)
-    {
-        var line = Script.GetLineByOffset(Math.Clamp(offset, 0, Script.TextLength));
-        while (line.NextLine != null && Script.GetText(line).TrimEnd().EndsWith('\\'))
-        {
-            line = line.NextLine;
-        }
-        var text = Script.GetText(line);
-        var depth = (text.Length - text.TrimStart().Length) / 4 + (text.TrimEnd().EndsWith('{') ? 1 : 0);
-        var dialect = SettingsStore.Current.IsMgs3 ? GclDialect.Mgs3 : GclDialect.Mgs4;
-        var end = line.EndOffset;
-        Script.Insert(end, "\n" + GclDecompiler.DecompileStatements(code, dialect, _language.Names, depth));
-        return new GclLocation(end + 1, false);
-    }
-
     public void Dispose()
     {
         _disposed = true;
@@ -346,16 +330,42 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
     {
         try
         {
-            var source = GclDecompiler.Decompile(GclContainer.Read(bytes), names, cancellationToken);
+            var container = GclContainer.Read(bytes);
+            var source = GclDecompiler.Decompile(container, names, cancellationToken);
             var analysis = GclAnalysis.Run(source, names, cancellationToken);
             return (source, analysis, bytes.AsSpan().SequenceEqual(analysis.Compiled)
                 ? null
-                : "This script does not build back to exactly the same file, so its text is read-only. Use the hex view to change it.");
+                : DescribeDifference(container, analysis));
         }
         catch (GclException exception)
         {
             return (GclSource.Empty, null, exception.Message);
         }
+    }
+
+    private static string DescribeDifference(GclContainer original, GclAnalysis analysis)
+    {
+        if (analysis.Compiled == null)
+        {
+            return $"This text has an error that the original script does not have (line {analysis.Diagnostics[0].Line}). " +
+                   "Fix it before you save, or use the hex view.";
+        }
+        var compiled = GclContainer.Read(analysis.Compiled);
+        var changed = original.Slots.Zip(compiled.Slots)
+            .Select((pair, slot) => Encode(pair.First.Body).AsSpan().SequenceEqual(Encode(pair.Second.Body)) ? null : NameOf(slot))
+            .Append(Encode(original.Main).AsSpan().SequenceEqual(Encode(compiled.Main)) ? null : "main")
+            .OfType<string>()
+            .ToArray();
+        var parts = changed.Length switch
+        {
+            0 => "the layout of the file, but no proc",
+            <= 6 => string.Join(", ", changed),
+            _ => $"{string.Join(", ", changed.Take(6))} and {changed.Length - 6} more"
+        };
+        return $"Building this text does not give exactly the same file. It would also change {parts}.";
+
+        string NameOf(int slot) => $"proc {original.Table.FindIndex(entry => entry.Slot == slot) + 1}";
+        static byte[] Encode(GclNode? body) => body == null ? [] : GclBytecodeWriter.Write(body);
     }
 
     private void Show(GclSource source, GclAnalysis? analysis, GclTextState state, string text)
@@ -498,6 +508,7 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(IsConflict));
         OnPropertyChanged(nameof(IsEditable));
         OnPropertyChanged(nameof(IsReadOnly));
+        OnPropertyChanged(nameof(CanEditAnyway));
         OnPropertyChanged(nameof(StatusText));
     }
 

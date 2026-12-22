@@ -215,41 +215,9 @@ public sealed class GcxEditorViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public async Task AddProcAsync(CancellationToken cancellationToken = default)
-    {
-        var node = _scriptEditor.AddProcedure();
-        if (node == null)
-        {
-            return;
-        }
-
-        await RefreshDecompilationAsync(node, cancellationToken);
-        ScriptItems.Add(node);
-        PublishSelection();
-        UpdateMetadata();
-        OnPropertyChanged(nameof(ScriptItems));
-        OnPropertyChanged(nameof(IsDirty));
-    }
-
     public async Task UpdateSelectedProcSizeAsync(CancellationToken cancellationToken = default)
     {
         if (!_scriptEditor.UpdateSelectedProcedureSize())
-        {
-            return;
-        }
-
-        await RefreshDecompilationAsync(_scriptEditor.SelectedScript, cancellationToken);
-        PublishSelection();
-        OnPropertyChanged(nameof(IsDirty));
-    }
-
-    public async Task InsertCommandBytesAsync(
-        byte[] commandBytes,
-        bool insertAtStart = false,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(commandBytes);
-        if (!_scriptEditor.InsertCommandBytes(commandBytes, insertAtStart))
         {
             return;
         }

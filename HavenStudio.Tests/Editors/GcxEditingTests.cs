@@ -81,25 +81,6 @@ public sealed class GcxEditingTests
     }
 
     [Fact]
-    public async Task Script_editor_adds_procedures_to_the_document_session()
-    {
-        using var temp = new TempDirectory();
-        var path = temp.GetPath("script.gcx");
-        WriteGcx(path, CreateGcx());
-        var session = new GcxDocumentSession();
-        await session.LoadAsync(WorkspacePath.Physical(path));
-        var editor = new GcxScriptEditor(session);
-
-        var added = editor.AddProcedure();
-
-        Assert.NotNull(added);
-        Assert.Equal("proc2", added.Name);
-        Assert.Equal([0x8E, 0x01, 0x00, 0x00], added.Script!.Bytes);
-        Assert.Equal(2, session.Document!.ScriptDefinitions.Count);
-        Assert.True(session.IsDirty);
-    }
-
-    [Fact]
     public void Validation_service_reports_only_mismatched_procedure_sizes()
     {
         var document = new Gcx { MainScript = new GcxScript([0x8E, 0x01, 0x00, 0xFF]) };
