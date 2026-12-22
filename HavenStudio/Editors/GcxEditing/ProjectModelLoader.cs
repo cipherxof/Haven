@@ -24,6 +24,9 @@ public sealed class ProjectModelLoader : IDisposable
 {
     private static readonly ILogger Log = Serilog.Log.ForContext<ProjectModelLoader>();
 
+    /// <summary>The textures of the stage and the shared one stay in memory, because objects are added one by one.</summary>
+    private readonly Dictionary<string, MdnTextureResolver> _textures = [];
+    private readonly SemaphoreSlim _texturesInUse = new(1, 1);
     private CancellationTokenSource? _activeLoad;
     private long _generation;
     private bool _disposed;
@@ -31,16 +34,18 @@ public sealed class ProjectModelLoader : IDisposable
     /// <summary>Opens the stage whose files every other stage can use, or returns null when there is none.</summary>
     public Func<CancellationToken, Task<IWorkspaceCatalog?>>? OpenShared { get; set; }
 
-    /// <summary>The models that the last load found neither in the stage nor in the shared one.</summary>
+    /// <summary>Models of the script that are neither in the stage nor in the shared one.</summary>
     public IReadOnlyCollection<uint> MissingModels { get; private set; } = [];
 
+    /// <param name="isPartial">The references are only some of those that the script has.</param>
     public async Task<ProjectModelLoadStatus> LoadAsync(
         GcxModelReferences references,
         IWorkspaceCatalog workspace,
         WorkspaceSnapshot snapshot,
         Func<IReadOnlyList<MdnSceneBatch>, CancellationToken, Task> publishAsync,
         IProgress<ProjectModelLoadProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isPartial = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(references);
@@ -57,23 +62,35 @@ public sealed class ProjectModelLoader : IDisposable
         try
         {
             var requiredHashes = references.RequiredModelHashes().ToHashSet();
+            var stillMissing = isPartial ? MissingModels.Where(hash => !requiredHashes.Contains(hash)).ToArray() : [];
             if (requiredHashes.Count == 0)
             {
-                MissingModels = [];
+                MissingModels = stillMissing;
                 return ProjectModelLoadStatus.NoModels;
             }
 
             var shared = OpenShared == null ? null : await OpenShared(token);
-            var (batches, missing) = await Task.Run(
-                () => PrepareBatches(references, requiredHashes, workspace, snapshot, shared, progress, token),
-                token);
+            // A load that was cancelled can still be busy with its last model.
+            await _texturesInUse.WaitAsync(token);
+            List<MdnSceneBatch> batches;
+            IReadOnlyCollection<uint> missing;
+            try
+            {
+                (batches, missing) = await Task.Run(
+                    () => PrepareBatches(references, requiredHashes, workspace, snapshot, shared, progress, token),
+                    token);
+            }
+            finally
+            {
+                _texturesInUse.Release();
+            }
             token.ThrowIfCancellationRequested();
             if (generation != Volatile.Read(ref _generation))
             {
                 return ProjectModelLoadStatus.Cancelled;
             }
 
-            MissingModels = missing;
+            MissingModels = [.. stillMissing, .. missing];
             await publishAsync(batches, token);
             token.ThrowIfCancellationRequested();
             return generation == Volatile.Read(ref _generation)
@@ -114,7 +131,7 @@ public sealed class ProjectModelLoader : IDisposable
         _activeLoad = null;
     }
 
-    private static (List<MdnSceneBatch> Batches, IReadOnlyCollection<uint> Missing) PrepareBatches(
+    private (List<MdnSceneBatch> Batches, IReadOnlyCollection<uint> Missing) PrepareBatches(
         GcxModelReferences references,
         IReadOnlySet<uint> requiredHashes,
         IWorkspaceCatalog workspace,
@@ -124,13 +141,14 @@ public sealed class ProjectModelLoader : IDisposable
         CancellationToken cancellationToken)
     {
         // The stage's own files come first, as in the game.
-        var sources = new List<ModelSource>
-        {
-            new(workspace, BuildPathLookup(requiredHashes, snapshot, progress, cancellationToken))
-        };
+        var sources = new List<ModelSource> { Open(workspace, snapshot) };
         if (shared?.Snapshot is { } sharedSnapshot && shared.RootPath != workspace.RootPath)
         {
-            sources.Add(new(shared, BuildPathLookup(requiredHashes, sharedSnapshot, progress, cancellationToken)));
+            sources.Add(Open(shared, sharedSnapshot));
+        }
+        foreach (var unused in _textures.Keys.Except(sources.Select(source => source.Workspace.RootPath)).ToArray())
+        {
+            _textures.Remove(unused);
         }
         var assets = new Dictionary<uint, ModelAsset?>();
         var batches = new List<MdnSceneBatch>();
@@ -202,6 +220,16 @@ public sealed class ProjectModelLoader : IDisposable
             .Where(hash => hash != 0 && !sources.Any(source => source.Paths.ContainsKey(hash)))
             .ToArray();
         return (batches, missing);
+
+        ModelSource Open(IWorkspaceCatalog catalog, WorkspaceSnapshot files)
+        {
+            if (!_textures.TryGetValue(catalog.RootPath, out var textures))
+            {
+                _textures[catalog.RootPath] = textures = new MdnTextureResolver();
+            }
+            textures.CheckFiles();
+            return new(catalog, BuildPathLookup(requiredHashes, files, progress, cancellationToken), textures);
+        }
     }
 
     private static Dictionary<uint, WorkspacePath> BuildPathLookup(
@@ -326,10 +354,10 @@ public sealed class ProjectModelLoader : IDisposable
     }
 
     /// <summary>A stage to take models and their textures from.</summary>
-    private sealed record ModelSource(IWorkspaceCatalog Workspace, IReadOnlyDictionary<uint, WorkspacePath> Paths)
-    {
-        public MdnTextureResolver Textures { get; } = new();
-    }
+    private sealed record ModelSource(
+        IWorkspaceCatalog Workspace,
+        IReadOnlyDictionary<uint, WorkspacePath> Paths,
+        MdnTextureResolver Textures);
 
     private sealed record ModelAsset(
         Mdn Document,

@@ -552,6 +552,63 @@ public sealed class GcxEditingTests
     }
 
     [Fact]
+    public async Task Project_model_loader_reads_textures_again_only_after_they_changed()
+    {
+        using var temp = new TempDirectory();
+        WriteMinimalTexturedMdn(temp.GetPath("crate.mdn"), 0x12345678);
+        var container = temp.GetPath("textures.dld");
+        using (var stream = File.Create(container))
+        {
+            new DldFile().Save(stream, Endianness.Big);
+        }
+        using (var stream = File.Create(temp.GetPath("textures.txn")))
+        {
+            new TxnFile().Save(stream, Endianness.Big);
+        }
+        var innerWorkspace = new WorkspaceCatalog(temp.Path, Endianness.Big);
+        var snapshot = await innerWorkspace.ScanAsync();
+        var workspace = new CountingWorkspaceCatalog(innerWorkspace);
+        using var loader = new ProjectModelLoader();
+        Task Load() => loader.LoadAsync(
+            new GcxModelReferences(new HashSet<uint> { StringHash("crate") }, []), workspace, snapshot, (_, _) => Task.CompletedTask);
+
+        await Load();
+        await Load();
+        Assert.Equal(1, workspace.GetOpenReadCount(".dld"));
+
+        // Written in place, so that the list of files is still the same.
+        File.SetLastWriteTimeUtc(container, DateTime.UtcNow.AddMinutes(1));
+        await Load();
+        Assert.Equal(2, workspace.GetOpenReadCount(".dld"));
+    }
+
+    [Fact]
+    public async Task Project_model_loader_remembers_missing_models_when_it_loads_some_of_the_objects()
+    {
+        using var temp = new TempDirectory();
+        var workspace = new WorkspaceCatalog(temp.Path, Endianness.Big);
+        await workspace.ScanAsync();
+        using var loader = new ProjectModelLoader();
+        Task Load(bool isPartial, params string[] models) => loader.LoadAsync(
+            new GcxModelReferences(
+                new HashSet<uint>(),
+                models.Select(model => new PlacedModelReference { ModelHash = StringHash(model) }).ToArray()),
+            workspace,
+            workspace.Snapshot!,
+            (_, _) => Task.CompletedTask,
+            isPartial: isPartial);
+
+        await Load(false, "crate", "barrel");
+        WriteMinimalMdn(temp.GetPath("crate.mdn"));
+        await workspace.ScanAsync();
+        await Load(true, "crate", "tree");
+        Assert.Equal([StringHash("barrel"), StringHash("tree")], loader.MissingModels);
+
+        await Load(false, "tree");
+        Assert.Equal([StringHash("tree")], loader.MissingModels);
+    }
+
+    [Fact]
     public async Task Project_model_loader_takes_models_and_textures_from_the_shared_stage()
     {
         using var temp = new TempDirectory();

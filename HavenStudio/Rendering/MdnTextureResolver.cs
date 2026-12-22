@@ -20,6 +20,8 @@ public sealed class MdnTextureResolver
     private readonly Dictionary<uint, ResolvedTexture?> _textureCache = new();
     private IWorkspaceCatalog? _cachedWorkspace;
     private WorkspaceSnapshot? _cachedSnapshot;
+    private IReadOnlySet<(WorkspacePath Path, long Length, DateTime Changed)> _cachedFiles =
+        new HashSet<(WorkspacePath, long, DateTime)>();
 
     public bool TryResolve(Mdn mdn, IWorkspaceCatalog workspace, out ResolvedTexture texture)
     {
@@ -113,6 +115,9 @@ public sealed class MdnTextureResolver
         return textures.Count > 0;
     }
 
+    /// <summary>Looks at the next use whether the files of the stage were changed.</summary>
+    public void CheckFiles() => _cachedSnapshot = null;
+
     private void ResetCacheForWorkspace(
         IWorkspaceCatalog workspace,
         WorkspaceSnapshot snapshot)
@@ -123,11 +128,20 @@ public sealed class MdnTextureResolver
             return;
         }
 
-        _dldCache.Clear();
-        _txnCache.Clear();
-        _textureCache.Clear();
+        // Unpacking the textures of a stage takes much longer than looking whether they are still the same.
+        var files = snapshot.Files
+            .Where(file => file.Extension == ".txn" || TextureContainer.IsContainer(file.Extension))
+            .Select(file => (file.Path, file.Length, File.GetLastWriteTimeUtc(file.Path.PhysicalPath)))
+            .ToHashSet();
+        if (!ReferenceEquals(_cachedWorkspace, workspace) || !files.SetEquals(_cachedFiles))
+        {
+            _dldCache.Clear();
+            _txnCache.Clear();
+            _textureCache.Clear();
+        }
         _cachedWorkspace = workspace;
         _cachedSnapshot = snapshot;
+        _cachedFiles = files;
     }
 
     private static bool TryGetDiffuseTextureHash(Mdn mdn, out uint textureHash)
