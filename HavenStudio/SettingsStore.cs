@@ -54,6 +54,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private WindowPlacement? _window;
     private double? _prefabTrayHeight;
     private bool _isInspectorMinimized;
+    private bool _isScenePanelMinimized;
     private bool _letAgentsUseWindow = true;
 
     private SettingsStore()
@@ -209,6 +210,19 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    public bool IsScenePanelMinimized
+    {
+        get => _isScenePanelMinimized;
+        set
+        {
+            if (_isScenePanelMinimized != value)
+            {
+                _isScenePanelMinimized = value;
+                Save();
+            }
+        }
+    }
+
     /// <summary>Whether AI agents can work in the window of Haven.</summary>
     public bool LetAgentsUseWindow
     {
@@ -256,6 +270,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _window = dto.Window;
                 _prefabTrayHeight = dto.PrefabTrayHeight;
                 _isInspectorMinimized = dto.IsInspectorMinimized;
+                _isScenePanelMinimized = dto.IsScenePanelMinimized;
                 _letAgentsUseWindow = dto.LetAgentsUseWindow;
             }
         }
@@ -285,6 +300,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 Window = _window,
                 PrefabTrayHeight = _prefabTrayHeight,
                 IsInspectorMinimized = _isInspectorMinimized,
+                IsScenePanelMinimized = _isScenePanelMinimized,
                 LetAgentsUseWindow = _letAgentsUseWindow
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
@@ -311,6 +327,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public WindowPlacement? Window { get; set; }
         public double? PrefabTrayHeight { get; set; }
         public bool IsInspectorMinimized { get; set; }
+        public bool IsScenePanelMinimized { get; set; }
         public bool LetAgentsUseWindow { get; set; } = true;
     }
 }

@@ -6,11 +6,16 @@
              x:Class="HavenStudio.Views.ScenePanelView"
              x:DataType="local:MainWindowViewModel">
     <Grid RowDefinitions="Auto,*">
-        <StackPanel Orientation="Horizontal" Spacing="2" Margin="12,12,12,9">
-            <RadioButton x:Name="SceneTab" Theme="{StaticResource SegmentTheme}" Content="Scene" IsChecked="True"/>
-            <RadioButton x:Name="FilesTab" Theme="{StaticResource SegmentTheme}" Content="Files" ToolTip.Tip="Files of this stage"/>
-            <RadioButton x:Name="GameTab" Theme="{StaticResource SegmentTheme}" Content="Game" ToolTip.Tip="All stages and files of the game"/>
-        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" Margin="12,12,8,9">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <RadioButton x:Name="SceneTab" Theme="{StaticResource SegmentTheme}" Content="Scene" IsChecked="True"/>
+                <RadioButton x:Name="FilesTab" Theme="{StaticResource SegmentTheme}" Content="Files" ToolTip.Tip="Files of this stage"/>
+                <RadioButton x:Name="GameTab" Theme="{StaticResource SegmentTheme}" Content="Game" ToolTip.Tip="All stages and files of the game"/>
+            </StackPanel>
+            <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="7" VerticalAlignment="Center" Click="OnMinimize" ToolTip.Tip="Minimize the scene panel (Ctrl+B)">
+                <LucideIcon Kind="PanelLeftClose" Size="16"/>
+            </Button>
+        </Grid>
 
         <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding #SceneTab.IsChecked}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" Margin="12,0,12,9">

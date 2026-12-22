@@ -72,6 +72,14 @@ public partial class ScenePanelView : UserControl
         }
     }
 
+    private void OnMinimize(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            viewModel.IsScenePanelVisible = false;
+        }
+    }
+
     private void OnRevealRequested(int index) => SceneList.ScrollIntoView(index);
 
     private void OnToggleRow(object? sender, RoutedEventArgs e)

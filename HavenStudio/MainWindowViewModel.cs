@@ -70,7 +70,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private EditorMode _mode = EditorMode.Scene;
     private EditorMode _lastMapMode = EditorMode.Scene;
     private bool _isInspectorVisible = !SettingsStore.Current.IsInspectorMinimized;
-    private bool _isScenePanelVisible = true;
+    private bool _isScenePanelVisible = !SettingsStore.Current.IsScenePanelMinimized;
     private bool _isOverhead;
     private bool _isPrefabTrayOpen;
     private MinimapPlane? _minimapPlane;
@@ -156,9 +156,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             _isScenePanelVisible = value;
+            SettingsStore.Current.IsScenePanelMinimized = !value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsScenePanelMinimized));
         }
     }
+
+    /// <summary>A narrow strip stays in its place to open it again.</summary>
+    public bool IsScenePanelMinimized => !_isScenePanelVisible;
 
     public bool IsInspectorVisible
     {

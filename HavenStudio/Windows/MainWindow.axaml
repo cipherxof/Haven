@@ -171,6 +171,12 @@
                     </Panel>
                 </Border>
 
+                <Border Background="{DynamicResource PanelBackgroundBrush}" IsVisible="{Binding IsScenePanelMinimized}">
+                    <Button Theme="{StaticResource QuietButtonTheme}" Margin="6,8" Padding="7" VerticalAlignment="Top" Click="OnToggleScenePanel" ToolTip.Tip="Show the scene panel (Ctrl+B)">
+                        <LucideIcon Kind="PanelLeftOpen" Size="16"/>
+                    </Button>
+                </Border>
+
                 <Grid x:Name="CenterArea" Grid.Column="1" RowDefinitions="*,Auto" SizeChanged="OnCenterAreaSizeChanged">
                     <views:MapEditorView x:Name="MapEditorView" IsVisible="{Binding IsMapSelected}"/>
                     <views:GcxEditorView x:Name="GcxEditorView" Grid.RowSpan="2" IsVisible="{Binding IsScriptingSelected}"/>
