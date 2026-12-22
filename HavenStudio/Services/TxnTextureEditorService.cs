@@ -106,6 +106,44 @@ public sealed class TxnTextureEditorService
         RebuildEntries();
     }
 
+    /// <summary>The file that has most data of this list with a priority, where new data belongs too.</summary>
+    public ContainerRef? FindContainer(DldPriority priority)
+    {
+        var listId = GetListId();
+        return _containers
+            .Select(container => (Container: container, Count: container.Dld.Textures.Count(texture =>
+                texture.HashId == listId && texture.Priority == (byte)priority)))
+            .Where(candidate => candidate.Count > 0)
+            .OrderByDescending(candidate => candidate.Count)
+            .FirstOrDefault().Container;
+    }
+
+    /// <summary>
+    /// Adds the DDS files, or replaces the textures that already have their names. See
+    /// <see cref="ResolveTextureId"/> for the names.
+    /// </summary>
+    public (int Added, int Replaced) AddOrReplace(
+        IEnumerable<string> ddsPaths, string mainContainerPath, string? mipContainerPath)
+    {
+        var (added, replaced) = (0, 0);
+        foreach (var path in ddsPaths)
+        {
+            var id = ResolveTextureId(Path.GetFileNameWithoutExtension(path));
+            var index = _entries.FindIndex(entry => entry.Info.TexId == id);
+            if (index >= 0)
+            {
+                ReplaceTexture(index, path);
+                replaced++;
+            }
+            else
+            {
+                AddTexture(path, id, mainContainerPath, mipContainerPath);
+                added++;
+            }
+        }
+        return (added, replaced);
+    }
+
     public void AddTexture(string ddsPath, uint texId, string mainContainerPath, string? mipContainerPath)
     {
         var listId = GetListId();
@@ -227,6 +265,7 @@ public sealed class TxnTextureEditorService
         return new RestoreSummary(ddsFiles.Count, _txn.ImageInfo.Count, skipped);
     }
 
+    /// <summary>A name of hexadecimal digits is the hash itself.</summary>
     private static uint ResolveTextureId(string baseName)
     {
         if (IsHexId(baseName, out var value))

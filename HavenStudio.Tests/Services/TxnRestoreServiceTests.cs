@@ -77,6 +77,40 @@ public sealed class TxnRestoreServiceTests
     }
 
     [Fact]
+    public async Task Added_textures_have_the_list_and_the_levels_that_the_game_looks_for()
+    {
+        using var temp = new TempDirectory();
+        var root = temp.GetPath("workspace");
+        Directory.CreateDirectory(root);
+        WriteEmptyTxn(Path.Combine(root, "stage.txn"));
+        WriteEmptyDld(Path.Combine(root, "main.dld"));
+        WriteEmptyDld(Path.Combine(root, "mips.dld"));
+        var dds = temp.GetPath("textures/my_wall.dds");
+        Directory.CreateDirectory(Path.GetDirectoryName(dds)!);
+        // 8x8 with its levels 4x4, 2x2 and 1x1.
+        DdsFile.Create(dds, height: 8, width: 8, fourCc: "DXT1", mipMapCount: 4, data: new byte[56]);
+        var catalog = new WorkspaceCatalog(root, Endianness.Big);
+        await catalog.ScanAsync();
+        var service = new TxnTextureEditorService(WorkspacePath.Physical(Path.Combine(root, "stage.txn")), catalog);
+        Assert.Null(service.FindContainer(DldPriority.Main));
+        var main = service.Containers.Single(container => container.Name == "main.dld");
+        var mips = service.Containers.Single(container => container.Name == "mips.dld");
+
+        Assert.Equal((1, 0), service.AddOrReplace([dds], main.Path, mips.Path));
+        Assert.Equal((0, 1), service.AddOrReplace([dds], main.Path, mips.Path));
+
+        var entry = Assert.Single(service.Entries);
+        var listId = HavenStudio.Utils.String.HashString("stage");
+        Assert.Equal((HavenStudio.Utils.String.HashString("my_wall"), listId), (entry.Info.TexId, entry.Info.TriId));
+        var data = Assert.Single(main.Dld.Textures);
+        Assert.Equal((listId, 1u, 0u, 32u), (data.HashId, data.MipmapCount, data.ParentDataSize, data.DataSize));
+        var levels = Assert.Single(mips.Dld.Textures);
+        Assert.Equal((listId, 0xEu, 32u, 24u), (levels.HashId, levels.MipmapCount, levels.ParentDataSize, levels.DataSize));
+        Assert.Same(main, service.FindContainer(DldPriority.Main));
+        Assert.Same(mips, service.FindContainer(DldPriority.Mipmaps));
+    }
+
+    [Fact]
     public async Task RestoreFromFolder_rejects_a_folder_without_textures()
     {
         using var temp = new TempDirectory();
