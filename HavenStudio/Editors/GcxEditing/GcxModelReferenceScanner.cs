@@ -148,7 +148,8 @@ public sealed class GcxModelReferenceScanner
             .ToArray();
 
     private static readonly Regex ModelParameter = new(
-        @"^\s+-model\s+(\S+)",
+        // A window is two models: its frame and its glass.
+        $@"^\s+-(?:model|frame|f\[{Utils.String.HashString("frame"):X6}\])\s+(\S+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex PositionParameter = new(
         @"^\s+-pos\s+(\S+)\s+(\S+)\s+(\S+)",
@@ -166,7 +167,7 @@ public sealed class GcxModelReferenceScanner
         $@"^[ \t]+-(?:collision|c\[{CollisionParameterHash:X6}\])[ \t]+([^\s\\]+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex GlassModelParameter = new(
-        @"^\s+-model_glass\s+(\S+)",
+        $@"^\s+-(?:model_glass|glass|g\[{Utils.String.HashString("glass"):X6}\])\s+(\S+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex CharaBlock = new(
         @"-exec\s+proc\s*\{(.*?)\}",
@@ -187,10 +188,11 @@ public sealed class GcxModelReferenceScanner
         @"^[ \t]+-(?:exec|e\[346D03\])[ \t]+proc\b",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex PropertyPositionParameter = new(
-        $@"^[ \t]+-(?:prop_pos|p\[{Utils.String.HashString("prop_pos"):X6}\])[ \t]+([^\s\\]+)",
+        // Both name a folder of markers, and an object stands on each of them.
+        $@"^[ \t]+-(?:prop_pos|prop_dir|p\[(?:{Utils.String.HashString("prop_pos"):X6}|{Utils.String.HashString("prop_dir"):X6})\])[ \t]+([^\s\\]+)",
         RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex PropertyParameter = new(
-        $@"^[ \t]+-(?:prop|p\[{Utils.String.HashString("prop"):X6}\])[ \t]+([^\s\\]+)(?:[ \t]+([^\s\\]+))?",
+        $@"^[ \t]+-(?:prop|prop_name|p\[(?:{Utils.String.HashString("prop"):X6}|{Utils.String.HashString("prop_name"):X6})\])[ \t]+([^\s\\]+)(?:[ \t]+([^\s\\]+))?",
         RegexOptions.Multiline | RegexOptions.Compiled);
     public GcxModelReferences Scan(
         Gcx document,

@@ -1,6 +1,9 @@
 using HavenStudio.Editors.GcxEditing;
+using HavenStudio.Extensions;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
 using HavenStudio.Tests.TestSupport;
+using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Editors;
 
@@ -182,6 +185,42 @@ public sealed class StageScriptTests
         var looks = ScriptText.Read(unused + used).Looks;
         Assert.Equal("never called  (proc1)", looks[1].Name);
         Assert.Equal([1f, 0.5f], looks.Select(look => StageLookParser.Parse(look.Commands, null).Sun.Color.X));
+    }
+
+    [Fact]
+    public void Folder_of_markers_has_an_object_on_each_marker_that_can_be_moved()
+    {
+        using var stream = new MemoryStream(GeomFixtures.BuildWithMarkers(
+            Endianness.Little,
+            GeomFixtures.Marker(Hash("windows"), 0, Vector3.Zero,
+                GeomFixtures.Marker(1, 2, new Vector3(100, 200, 300)),
+                GeomFixtures.Marker(2, 2, new Vector3(400, 500, 600))),
+            GeomFixtures.Marker(Hash("fan_marker"), 2, new Vector3(7, 8, 9))));
+        var geometry = new GeomFile(stream, Endianness.Little);
+
+        var placed = new GcxModelReferenceScanner().Scan(
+            ScriptText.Compile("""
+                main {
+                    chara [e9d9a0] [000001] \
+                        -prop_dir windows \
+                        -frame window_frame \
+                        -glass window_glass
+                    chara [192604] [000002] \
+                        -prop_name fan_marker \
+                        -model fan
+                }
+                """),
+            geometry,
+            isMgs3: false).PlacedModels;
+
+        Assert.Equal(
+            [new Vector3(100, 200, 300), new Vector3(400, 500, 600), new Vector3(7, 8, 9)],
+            placed.OrderBy(model => model.ModelHash == Hash("fan")).Select(model => model.Position!.Value));
+        Assert.All(placed, model => Assert.NotNull(model.Binding));
+        Assert.All(
+            placed.Where(model => model.ModelHash == Hash("window_frame")),
+            model => Assert.Equal([Hash("window_glass")], model.AdditionalModelHashes));
+        Assert.Equal((int)Hash("fan_marker"), placed.Single(model => model.ModelHash == Hash("fan")).SourceEffect!.Name);
     }
 
     private static uint Hash(string name) => HavenStudio.Utils.String.HashString(name);
