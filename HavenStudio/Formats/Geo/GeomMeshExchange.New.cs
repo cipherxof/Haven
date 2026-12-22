@@ -69,27 +69,7 @@ public static partial class GeomMeshExchange
         try
         {
             var summary = ReplaceCollision(geometry, gltf, cellSize, baseDirectory);
-            using var compiled = new MemoryStream();
-            geometry.Save(compiled, endianness);
-            var compiledBytes = compiled.ToArray();
-            using (var validationStream = new MemoryStream(compiledBytes, writable: false))
-            {
-                var validationGeometry = new GeomFile(validationStream, endianness);
-                try
-                {
-                    var validation = GeoStructureValidator.Validate(validationGeometry);
-                    if (!validation.IsValid)
-                    {
-                        throw new InvalidDataException(
-                            "The generated GEOM did not pass structural validation:\n" +
-                            string.Join("\n", validation.Issues.Take(10)));
-                    }
-                }
-                finally
-                {
-                    validationGeometry.CloseStream();
-                }
-            }
+            var compiledBytes = SaveValidated(geometry, endianness);
 
             destination.SetLength(0);
             destination.Position = 0;
@@ -101,6 +81,50 @@ public static partial class GeomMeshExchange
         {
             geometry.CloseStream();
         }
+    }
+
+    /// <summary>
+    /// Replaces the static collision of a GEOM, moves its markers to the empties of the glTF and returns the bytes of
+    /// the new file. See <see cref="PlaceMarkers"/>.
+    /// </summary>
+    public static (GeomMeshNewImportSummary Summary, int Markers, byte[] Compiled) BuildMap(
+        GeomFile geometry,
+        string gltfPath,
+        Endianness endianness)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gltfPath);
+        var fullPath = Path.GetFullPath(gltfPath);
+        var directory = Path.GetDirectoryName(fullPath);
+        using var gltf = File.OpenRead(fullPath);
+        var summary = ReplaceCollision(geometry, gltf, baseDirectory: directory);
+        gltf.Position = 0;
+        var (markers, warnings) = PlaceMarkers(geometry, gltf, directory);
+        summary = summary with { Warnings = [.. summary.Warnings, .. warnings] };
+        return (summary, markers, SaveValidated(geometry, endianness));
+    }
+
+    private static byte[] SaveValidated(GeomFile geometry, Endianness endianness)
+    {
+        using var compiled = new MemoryStream();
+        geometry.Save(compiled, endianness);
+        var bytes = compiled.ToArray();
+        using var stream = new MemoryStream(bytes, writable: false);
+        var saved = new GeomFile(stream, endianness);
+        try
+        {
+            var validation = GeoStructureValidator.Validate(saved);
+            if (!validation.IsValid)
+            {
+                throw new InvalidDataException(
+                    "The generated GEOM did not pass structural validation:\n" +
+                    string.Join("\n", validation.Issues.Take(10)));
+            }
+        }
+        finally
+        {
+            saved.CloseStream();
+        }
+        return bytes;
     }
 
     /// <summary>

@@ -80,6 +80,9 @@ public sealed class FileExplorerOperations
     public Task ImportGeomGltfTopologyAsync(FileNode fileNode) =>
         ExecuteAsync("Import GEOM glTF Mesh", () => ImportGeomGltfTopologyCoreAsync(fileNode));
 
+    public Task BuildGeomFromGltfAsync(FileNode fileNode) =>
+        ExecuteAsync("Build GEOM from glTF", () => BuildGeomFromGltfCoreAsync(fileNode));
+
     public Task CreateGeomFromGltfAsync() =>
         ExecuteAsync("Create GEOM from glTF", CreateGeomFromGltfCoreAsync);
 
@@ -555,6 +558,70 @@ public sealed class FileExplorerOperations
         catch (Exception exception)
         {
             PresentFailure("Import GEOM glTF Mesh", exception);
+        }
+        finally
+        {
+            geometry?.CloseStream();
+        }
+    }
+
+    private async Task BuildGeomFromGltfCoreAsync(FileNode fileNode)
+    {
+        var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select Blender glTF With All Collision and Markers of the Stage",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("glTF 2.0") { Patterns = ["*.gltf"] }
+            ]
+        });
+        var file = files.FirstOrDefault();
+        if (_cancellationToken.IsCancellationRequested || file == null)
+        {
+            return;
+        }
+
+        GeomFile? geometry = null;
+        try
+        {
+            var workspace = RequireWorkspace();
+            geometry = new GeomFile(workspace.OpenRead(fileNode.WorkspacePath), workspace.Endianness);
+            var oldGroups = geometry.GeomGroups.Count;
+            var (summary, markers, compiled) = GeomMeshExchange.BuildMap(
+                geometry, file.Path.LocalPath, workspace.Endianness);
+            _cancellationToken.ThrowIfCancellationRequested();
+            workspace.Replace(fileNode.WorkspacePath, compiled);
+            geometry.CloseStream();
+            geometry = null;
+
+            await _viewModel.LoadGeomFromWorkspacePathAsync(fileNode.WorkspacePath);
+            var volumeText = oldGroups > 1
+                ? $"\n\nThe stage had {oldGroups} collision groups and now has one. Also replace its .vlm in cache.dar " +
+                  "with the empty one of a stage with one group, or players fall through the floor."
+                : string.Empty;
+            var warningText = summary.Warnings.Count == 0
+                ? string.Empty
+                : $"\n\nWarnings:\n{string.Join("\n", summary.Warnings.Take(5))}";
+            Log.Information(
+                "[GEOM] Built '{TargetPath}' from '{SourcePath}': {BlockCount} blocks, {TriangleCount} triangles, {MarkerCount} markers, {WarningCount} warnings.",
+                fileNode.FullPath,
+                file.Path.LocalPath,
+                summary.Blocks,
+                summary.Triangles,
+                markers,
+                summary.Warnings.Count);
+            MessageDialog.Info(
+                "Build GEOM from glTF",
+                $"Replaced all collision with {summary.Triangles} triangles in {summary.Blocks} blocks and placed " +
+                $"{markers} markers. Other markers are where they were.{volumeText}{warningText}");
+        }
+        catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            PresentFailure("Build GEOM from glTF", exception);
         }
         finally
         {

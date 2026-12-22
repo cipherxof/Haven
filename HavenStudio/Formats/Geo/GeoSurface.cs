@@ -80,6 +80,15 @@ public readonly partial record struct GeoSurface(uint Material, uint Colour)
         }
     }
 
+    /// <summary>The name of an object or material, and the number that Blender gave its copy: 0 for the first.</summary>
+    internal static (string Name, int Copy) SplitCopySuffix(string name)
+    {
+        var suffix = CopySuffix().Match(name);
+        return suffix.Success && int.TryParse(suffix.ValueSpan[1..], CultureInfo.InvariantCulture, out var copy)
+            ? (name[..suffix.Index], copy)
+            : (name, 0);
+    }
+
     public static ushort Pack(int materialIndex, int colourIndex)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)materialIndex, (uint)MaximumPerList);

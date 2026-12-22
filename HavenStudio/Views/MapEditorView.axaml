@@ -183,6 +183,7 @@
                                 <MenuFlyout Placement="Top">
                                     <MenuItem Header="Positions from glTF…" Click="OnImportPositions"/>
                                     <MenuItem Header="Edited mesh from glTF…" Click="OnImportMesh"/>
+                                    <MenuItem Header="All collision and markers from glTF…" Click="OnBuildFromGltf"/>
                                     <MenuItem Header="Effects from another GEOM…" Click="OnTransportEffects"/>
                                 </MenuFlyout>
                             </Button.Flyout>

@@ -134,6 +134,14 @@ public partial class FileExplorerView : UserControl
         }
     }
 
+    private async void OnBuildGeomFromGltf(object? sender, RoutedEventArgs e)
+    {
+        if (_operations != null && TryGetFileNode(sender) is { } fileNode)
+        {
+            await _operations.BuildGeomFromGltfAsync(fileNode);
+        }
+    }
+
     private async void OnCreateGeomFromGltf(object? sender, RoutedEventArgs e)
     {
         if (_operations != null)

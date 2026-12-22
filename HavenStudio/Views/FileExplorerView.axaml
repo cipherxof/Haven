@@ -62,6 +62,9 @@
                                             <MenuItem Header="Import Edited Mesh from glTF..."
                                                       IsVisible="{Binding IsGeom}"
                                                       Click="OnImportGeomGltfTopology"/>
+                                            <MenuItem Header="Replace Collision and Markers from glTF..."
+                                                      IsVisible="{Binding IsGeom}"
+                                                      Click="OnBuildGeomFromGltf"/>
                                             <MenuItem Header="Transport Effects from GEOM..."
                                                       IsVisible="{Binding IsGeom}"
                                                       Click="OnTransportGeomEffects"/>

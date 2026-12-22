@@ -128,6 +128,54 @@ public sealed class CollisionCompilerTests
         Assert.True(GeoStructureValidator.Validate(reloaded).IsValid);
     }
 
+    [Theory]
+    [InlineData(Endianness.Big)]
+    [InlineData(Endianness.Little)]
+    public void Building_a_map_from_a_file_moves_the_markers_to_the_empties_with_their_names(Endianness endianness)
+    {
+        var geometry = GeomFixtures.Load(
+            GeomFixtures.BuildWithMarkers(endianness,
+                GeomFixtures.Marker(Hash("SPAWNS"), 0, Vector3.Zero,
+                    GeomFixtures.Marker(Hash("PRP_START_A01"), 4098, new Vector3(1, 2, 3)),
+                    GeomFixtures.Marker(Hash("PRP_START_A02"), 4098, new Vector3(4, 5, 6)),
+                    GeomFixtures.Marker(Hash("PRP_BOX"), 2, new Vector3(7, 8, 9)),
+                    GeomFixtures.Marker(Hash("PRP_BOX"), 2, new Vector3(7, 8, 9)))),
+            endianness);
+        // A quarter turn around the height, as Blender writes it.
+        var turned = new[] { 0f, MathF.Sqrt(0.5f), 0f, MathF.Sqrt(0.5f) };
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.gltf");
+        try
+        {
+            using (var gltf = BuildGltf(
+                       [Quad("floor", "attr_0x4", (0, 0, 0), (0, 0, 1000), (1000, 0, 1000), (1000, 0, 0))],
+                       new { name = "PRP_START_A01", translation = new[] { 100f, 0f, 200f }, rotation = turned },
+                       new { name = "PRP_BOX.001", translation = new[] { 20f, 0f, 0f } },
+                       new { name = "PRP_BOX", translation = new[] { 10f, 0f, 0f } },
+                       new { name = "PRP_NOWHERE", translation = new[] { 0f, 0f, 0f } },
+                       new { name = "my helper", translation = new[] { 0f, 0f, 0f } }))
+            {
+                File.WriteAllBytes(path, gltf.ToArray());
+            }
+
+            var (summary, markers, compiled) = GeomMeshExchange.BuildMap(geometry, path, endianness);
+
+            Assert.Equal((2, 3), (summary.Triangles, markers));
+            Assert.Contains("PRP_NOWHERE", Assert.Single(summary.Warnings));
+            var saved = GeomFixtures.Load(compiled, endianness);
+            Assert.Single(ReadPolygons(saved));
+            var placed = Assert.Single(saved.GeoEffects).Children;
+            Assert.Equal(
+                [new Vector3(100, 0, 200), new Vector3(4, 5, 6), new Vector3(10, 0, 0), new Vector3(20, 0, 0)],
+                placed.Select(marker => new Vector3(marker.X, marker.Y, marker.Z)));
+            Assert.Equal(MathF.PI / 2, placed[0].RotationY, 4);
+            Assert.Equal(0f, placed[1].RotationY);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Changing_the_mesh_of_a_block_keeps_surfaces_and_names_and_updates_normals()
     {
@@ -254,7 +302,9 @@ public sealed class CollisionCompilerTests
         return result;
     }
 
-    private static MemoryStream BuildGltf(params Mesh[] meshes)
+    private static MemoryStream BuildGltf(params Mesh[] meshes) => BuildGltf(meshes, []);
+
+    private static MemoryStream BuildGltf(Mesh[] meshes, params object[] empties)
     {
         using var buffer = new MemoryStream();
         using var writer = new BinaryWriter(buffer);
@@ -283,7 +333,7 @@ public sealed class CollisionCompilerTests
         var document = new
         {
             asset = new { version = "2.0" },
-            nodes = meshes.Select((mesh, index) => new { name = mesh.Name, mesh = index }),
+            nodes = meshes.Select((mesh, index) => (object)new { name = mesh.Name, mesh = index }).Concat(empties),
             meshes = meshes.Select((_, index) => new
             {
                 primitives = new[]

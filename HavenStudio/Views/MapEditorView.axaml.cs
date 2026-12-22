@@ -116,6 +116,9 @@ public partial class MapEditorView : UserControl
     private async void OnImportMesh(object? sender, RoutedEventArgs e) =>
         await RunOnGeomAsync((operations, geom) => operations.ImportGeomGltfTopologyAsync(geom));
 
+    private async void OnBuildFromGltf(object? sender, RoutedEventArgs e) =>
+        await RunOnGeomAsync((operations, geom) => operations.BuildGeomFromGltfAsync(geom));
+
     private async void OnTransportEffects(object? sender, RoutedEventArgs e) =>
         await RunOnGeomAsync((operations, geom) => operations.TransportGeomEffectsAsync(geom));
 
