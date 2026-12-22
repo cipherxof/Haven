@@ -446,40 +446,13 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Fills the menu of the stage button with the stages used last.</summary>
-    private void OnStageMenuOpening(object? sender, EventArgs e)
-    {
-        if (sender is not MenuFlyout menu)
-        {
-            return;
-        }
-        menu.Items.Clear();
-        foreach (var stage in _viewModel.RecentStages.Where(stage => stage.Folder != _viewModel.RootFolderPath))
-        {
-            Add(stage.Name, () => _ = OpenStageAsync(stage.Folder), stage.Folder);
-        }
-        if (menu.Items.Count > 0)
-        {
-            menu.Items.Add(new Separator());
-        }
-        if (_viewModel.Library.HasGame)
-        {
-            Add("Choose from the game…", ScenePanelView.ShowGame);
-        }
-        Add("Open stage folder…", () => _ = OpenFolderAsync());
-        if (_viewModel.HasStage)
-        {
-            Add("Show stage files", () => OnShowFiles(this, new RoutedEventArgs()));
-        }
+    private void OnStageSelectorOpened(object? sender, EventArgs e) => StageSelector.OnOpened();
 
-        void Add(string text, Action run, string? toolTip = null)
-        {
-            var item = new MenuItem { Header = text.Replace("_", "__") };
-            ToolTip.SetTip(item, toolTip);
-            item.Click += (_, _) => run();
-            menu.Items.Add(item);
-        }
-    }
+    private void OnChooseStage(object? sender, RoutedEventArgs e) => ShowStageSelector();
+
+    internal void ShowStageSelector() => StageButton.Flyout?.ShowAt(StageButton);
+
+    internal void HideStageSelector() => StageButton.Flyout?.Hide();
 
     private IReadOnlyList<PaletteEntry> BuildPaletteStages() => _viewModel.Library.Stages
         .Select(stage => new PaletteEntry($"Open stage {stage.Name}", stage.Location, () => _ = OpenStageAsync(stage.Folder)))

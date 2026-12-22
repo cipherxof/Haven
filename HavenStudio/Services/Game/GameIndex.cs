@@ -65,6 +65,7 @@ public sealed class GameIndex
 
     private readonly IReadOnlySet<string> _sharedFolders;
     private readonly Dictionary<string, (GameStage Stage, StageFolders Folders)> _stagesByFolder;
+    private readonly Lazy<IReadOnlySet<GameStage>> _maps;
 
     /// <param name="sharedFolders">Folders of shared stages, relative to the game folder.</param>
     private GameIndex(string root, IReadOnlyList<GameFile> files, IReadOnlySet<string> sharedFolders)
@@ -79,6 +80,7 @@ public sealed class GameIndex
             .OrderBy(stage => stage.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(stage => stage.Location, StringComparer.OrdinalIgnoreCase)
             .ToList();
+        _maps = new Lazy<IReadOnlySet<GameStage>>(FindMaps);
         SharedStage = Stages.Where(stage => stage.IsShared).MaxBy(GetArchiveSize);
     }
 
@@ -100,6 +102,12 @@ public sealed class GameIndex
 
     /// <summary>The stage with files in exactly this folder.</summary>
     public GameStage? GetStage(string folder) => _stagesByFolder.GetValueOrDefault(folder).Stage;
+
+    /// <summary>
+    /// False for menus, lobbies and the like, which have no collision. Until the archives of a stage are read, it counts
+    /// as a map.
+    /// </summary>
+    public bool HasMap(GameStage stage) => _maps.Value.Contains(stage);
 
     /// <summary>False when a stage has the file twice and the game uses the other one.</summary>
     public bool IsUsed(GameFile file)
@@ -184,6 +192,14 @@ public sealed class GameIndex
             });
         return new GameIndex(Root, files, _sharedFolders);
     }
+
+    private HashSet<GameStage> FindMaps() => Files
+        .Where(file => HasExtension(file.Path, CollisionExtension) ||
+                       ArchiveDirectory.IsArchive(Path.GetExtension(file.Path)) &&
+                       file.Entries?.Any(entry => HasExtension(entry.Name, CollisionExtension)) != false)
+        .Select(file => FindStage(Path.Combine(Root, file.Path)))
+        .OfType<GameStage>()
+        .ToHashSet();
 
     private long GetArchiveSize(GameStage stage) => Files
         .Where(file => HasExtension(file.Path, ArchiveExtension) &&

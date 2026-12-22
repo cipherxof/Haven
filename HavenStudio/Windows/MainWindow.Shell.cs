@@ -153,12 +153,6 @@ public partial class MainWindow
     private void OnFilterScene(object? sender, RoutedEventArgs e) => FilterScene();
     private async void OnSaveMap(object? sender, RoutedEventArgs e) => await SaveMapAsync();
 
-    private void OnShowFiles(object? sender, RoutedEventArgs e)
-    {
-        _viewModel.IsScenePanelVisible = true;
-        ScenePanelView.ShowFiles();
-    }
-
     private void FilterScene()
     {
         _viewModel.IsScenePanelVisible = true;
@@ -277,6 +271,7 @@ public partial class MainWindow
         }
         commands.AddRange(
         [
+            new("Choose a stage", string.Empty, ShowStageSelector),
             new("Open stage folder", "Ctrl+O", () => _ = OpenFolderAsync()),
             new("Open file", "Ctrl+Shift+O", () => _ = OpenFileAsync()),
             new("Browse the game", string.Empty, ScenePanelView.ShowGame),

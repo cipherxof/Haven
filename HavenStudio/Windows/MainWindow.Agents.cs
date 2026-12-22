@@ -58,6 +58,13 @@ public partial class MainWindow
     private void OnActivatedForAgents(object? sender, EventArgs e) => _agentHost?.MarkAsUsed();
 
     /// <summary>What the user does while an agent changes the map would end up in the edit of the agent.</summary>
-    private void OnAgentsChanged(object? sender, PropertyChangedEventArgs e) =>
+    private void OnAgentsChanged(object? sender, PropertyChangedEventArgs e)
+    {
         Shell.IsHitTestVisible = !_viewModel.Agents.IsEditing;
+        if (_viewModel.Agents.IsEditing)
+        {
+            // It is in a popup, which still gets clicks and keys.
+            HideStageSelector();
+        }
+    }
 }

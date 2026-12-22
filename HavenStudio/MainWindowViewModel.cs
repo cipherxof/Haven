@@ -44,6 +44,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public GameLibrary Library { get; }
     public PrefabTrayViewModel Prefabs { get; }
     public GameBrowserViewModel GameBrowser { get; }
+    public StageSelectorViewModel StageSelector { get; }
     public string FileFilter
     {
         get => _fileFilter;
@@ -229,6 +230,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails(() => Library.Index?.SharedStage));
         GcxEditor.PropertyChanged += OnGcxEditorChanged;
         GameBrowser = new GameBrowserViewModel(Library);
+        StageSelector = new StageSelectorViewModel(
+            Library,
+            () => SettingsStore.Current.SelectedGame,
+            () => IsLoadingStage ? null : _rootFolderPath,
+            GetRecentStagesOfGame);
         GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);
         Library.PropertyChanged += OnLibraryChanged;
         MapEditor.FilesChanged += RefreshFileLists;
@@ -245,6 +251,15 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         .Select(folder => new RecentStage(Path.GetFileName(folder), folder))
         .ToArray();
     public bool HasRecentStages => RecentStages.Count > 0;
+
+    private static IEnumerable<string> GetRecentStagesOfGame()
+    {
+        var settings = SettingsStore.Current;
+        return StageSelectorViewModel.WithoutOtherGames(
+            settings.RecentStages,
+            settings.GameDirectory,
+            Enum.GetValues<GameType>().Where(game => game != settings.SelectedGame).Select(settings.GetGameDirectory));
+    }
 
     private void OnMinimapChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -731,6 +746,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         MapEditor.FilesChanged -= RefreshFileLists;
         Prefabs.Dispose();
         GameBrowser.Dispose();
+        StageSelector.Dispose();
         if (_ownsLibrary)
         {
             Library.Dispose();

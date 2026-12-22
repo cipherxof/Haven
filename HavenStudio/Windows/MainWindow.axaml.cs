@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         _fileExplorerView?.InitializeOperations(operations);
         MapEditorView.InitializeOperations(operations);
         MapEditorView.MinimapCard.OpenRequested += OpenMinimapWindow;
+        StageSelector.Owner = this;
         ConfigureWindowChrome();
         WindowPlacer.Restore(this, SettingsStore.Current.Window);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);

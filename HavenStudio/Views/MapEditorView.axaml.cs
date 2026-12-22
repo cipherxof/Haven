@@ -69,7 +69,7 @@ public partial class MapEditorView : UserControl
     }
 
     private void OnChooseStage(object? sender, RoutedEventArgs e) =>
-        (TopLevel.GetTopLevel(this) as MainWindow)?.ScenePanelView.ShowGame();
+        (TopLevel.GetTopLevel(this) as MainWindow)?.ShowStageSelector();
 
     private async void OnOpenRecent(object? sender, RoutedEventArgs e)
     {

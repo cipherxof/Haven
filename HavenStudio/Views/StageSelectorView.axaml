@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editors="clr-namespace:HavenStudio.Editors"
+             x:Class="HavenStudio.Views.StageSelectorView"
+             x:DataType="editors:StageSelectorViewModel"
+             Width="330" Focusable="{Binding NeedsGame}">
+    <StackPanel>
+        <TextBox x:Name="FilterBox" Watermark="Find a stage" Text="{Binding Filter}" IsVisible="{Binding !NeedsGame}">
+            <TextBox.InnerRightContent>
+                <TextBlock Classes="muted" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding GameName}"/>
+            </TextBox.InnerRightContent>
+        </TextBox>
+        <ListBox x:Name="StageList" MaxHeight="430" Margin="0,7,0,0"
+                 ItemsSource="{Binding Rows}" SelectedIndex="{Binding SelectedIndex}" IsVisible="{Binding Rows.Count}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" Tapped="OnStageTapped">
+            <ListBox.Styles>
+                <Style Selector="ListBoxItem" x:DataType="editors:StageRow">
+                    <Setter Property="IsHitTestVisible" Value="{Binding IsStage}"/>
+                </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="editors:StageRow">
+                    <Panel ToolTip.Tip="{Binding Folder}">
+                        <TextBlock Classes="label" Margin="0,5,0,0" IsVisible="{Binding !IsStage}" Text="{Binding Title}"/>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="9" IsVisible="{Binding IsStage}">
+                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
+                            <TextBlock Grid.Column="1" Classes="muted" MaxWidth="190" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Detail}"/>
+                            <LucideIcon Grid.Column="2" Kind="Check" Size="15" IsVisible="{Binding IsOpen}"/>
+                        </Grid>
+                    </Panel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Classes="muted" Margin="9,9,9,2" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" Text="{Binding Message}"/>
+        <Button x:Name="ChooseGameButton" Classes="primary" Margin="9,9,9,2" Content="Choose game folder" IsVisible="{Binding NeedsGame}" Click="OnChooseGame"/>
+        <Border Height="1" Margin="0,9,0,7" Background="{DynamicResource InputBorderBrush}"/>
+        <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,6" Content="Open stage folder…" Click="OnOpenFolder"/>
+            <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,6" Content="All files of the game" IsVisible="{Binding !NeedsGame}" Click="OnBrowseGame"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>
