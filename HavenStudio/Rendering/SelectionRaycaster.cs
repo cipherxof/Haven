@@ -46,34 +46,15 @@ public static class SelectionRaycaster
             return false;
         }
 
-        float bestDistance = float.MaxValue;
-        Model3D? bestModel = null;
-        int bestTriangle = -1;
-        var cameraPos = control.Scene.Camera.Position;
-
-        foreach (var model in models)
-        {
-            if (!RayIntersectsModel(rayOrigin, rayDirection, model, out var distance, out var triangleIndex))
-            {
-                continue;
-            }
-
-            var hitPoint = rayOrigin + rayDirection * distance;
-            var cameraDistance = (hitPoint - cameraPos).Length;
-            if (cameraDistance < bestDistance)
-            {
-                bestDistance = cameraDistance;
-                bestModel = model;
-                bestTriangle = triangleIndex;
-            }
-        }
-
-        if (bestModel == null || bestTriangle < 0)
+        var surfaces = FindSurfaces(rayOrigin, rayDirection, models);
+        if (surfaces.Count == 0)
         {
             return false;
         }
 
-        hit = new SelectionHit(bestModel, bestTriangle, bestDistance);
+        var front = surfaces[0];
+        var hitPoint = rayOrigin + rayDirection * front.Distance;
+        hit = new SelectionHit(front.Model, front.TriangleIndex, (hitPoint - control.Scene.Camera.Position).Length);
         return true;
     }
 
@@ -108,15 +89,32 @@ public static class SelectionRaycaster
         return true;
     }
 
-    /// <summary>Every surface that a ray passes, nearest first. The distances are in lengths of the direction.</summary>
+    /// <summary>
+    /// Every surface that a ray passes, nearest first. The distances are in lengths of the direction. Of surfaces in
+    /// the same place, the one that is drawn last comes first, because it covers the others.
+    /// </summary>
     public static IReadOnlyList<SelectionHit> FindSurfaces(Vector3 origin, Vector3 direction, IEnumerable<Model3D> models)
     {
         ArgumentNullException.ThrowIfNull(models);
-        return models
-            .SelectMany(model => IntersectTriangles(origin, direction, model)
-                .Select(hit => new SelectionHit(model, hit.Triangle, hit.Distance)))
-            .OrderBy(hit => hit.Distance)
-            .ToArray();
+        var hits = models
+            .SelectMany((model, order) => IntersectTriangles(origin, direction, model)
+                .Select(hit => (Order: order, Surface: new SelectionHit(model, hit.Triangle, hit.Distance))))
+            .OrderBy(hit => hit.Surface.Distance)
+            .ToList();
+        var drawnLast = Comparer<(int Order, SelectionHit Surface)>.Create((first, second) =>
+            (second.Order, second.Surface.TriangleIndex).CompareTo((first.Order, first.Surface.TriangleIndex)));
+        for (int start = 0, end; start < hits.Count; start = end)
+        {
+            // Rounding makes distances to the same place differ a little.
+            var reach = hits[start].Surface.Distance + MathF.Max(0.5f, hits[start].Surface.Distance * 1e-5f);
+            end = start + 1;
+            while (end < hits.Count && hits[end].Surface.Distance <= reach)
+            {
+                end++;
+            }
+            hits.Sort(start, end - start, drawnLast);
+        }
+        return hits.Select(hit => hit.Surface).ToArray();
     }
 
     public static bool TryGetPickRay(Point point, OpenGL3DControl control, out Vector3 origin, out Vector3 direction)
@@ -174,21 +172,12 @@ public static class SelectionRaycaster
 
     private static bool RayIntersectsModel(Vector3 origin, Vector3 direction, Model3D model, out float distance)
     {
-        return RayIntersectsModel(origin, direction, model, out distance, out _);
-    }
-
-    private static bool RayIntersectsModel(Vector3 origin, Vector3 direction, Model3D model, out float distance, out int triangleIndex)
-    {
         distance = float.MaxValue;
-        triangleIndex = -1;
         foreach (var hit in IntersectTriangles(origin, direction, model))
         {
-            if (hit.Distance < distance)
-            {
-                (triangleIndex, distance) = hit;
-            }
+            distance = MathF.Min(distance, hit.Distance);
         }
-        return triangleIndex >= 0;
+        return distance < float.MaxValue;
     }
 
     private static IEnumerable<(int Triangle, float Distance)> IntersectTriangles(
