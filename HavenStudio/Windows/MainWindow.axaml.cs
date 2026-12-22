@@ -215,11 +215,17 @@ public partial class MainWindow : Window
             image.PixelSize.Width,
             image.PixelSize.Height,
             level.Projection);
-        var window = new MinimapWindow
-        {
-            DataContext = new MinimapWindowViewModel(image, title, root)
-        };
+        var viewModel = new MinimapWindowViewModel(image, title, root);
+        var plane = MinimapSpawns.GetPlane(geom.GeoEffects, level.Projection);
+        var viewport = _viewModel.ViewportControl;
+        var window = new MinimapWindow { DataContext = viewModel };
+        viewport.ViewChanged += ShowCamera;
+        window.Closed += (_, _) => viewport.ViewChanged -= ShowCamera;
+        ShowCamera();
         window.Show(this);
+
+        void ShowCamera() =>
+            viewModel.Camera = MinimapCamera.Create(viewport.Scene.Camera, plane, viewModel.AspectRatio);
     }
 
     private async void OnEncryptDecryptFile(object? sender, RoutedEventArgs e)

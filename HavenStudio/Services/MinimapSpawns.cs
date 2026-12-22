@@ -50,15 +50,7 @@ public static class MinimapSpawns
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(mapWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(mapHeight);
 
-        var all = Flatten(rootEffects).ToList();
-        var fallbackBounds = mapProjection is null ? ResolveBounds(all) : default;
-
-        double U(float x) => mapProjection is { } projection
-            ? 0.5 + (x + projection.OffsetX) * projection.ScaleX / projection.CanvasWidth
-            : (x - fallbackBounds.MinX) / fallbackBounds.SpanX;
-        double V(float z) => mapProjection is { } projection
-            ? 0.5 + (z + projection.OffsetZ) * projection.ScaleZ / projection.CanvasHeight
-            : (z - fallbackBounds.MinZ) / fallbackBounds.SpanZ;
+        var plane = GetPlane(rootEffects, mapProjection);
 
         SpawnGroup BuildNode(GeoEffect effect)
         {
@@ -67,7 +59,7 @@ public static class MinimapSpawns
 
             if (IsSpawn(effect))
             {
-                spawns.Add(new SpawnMarker(Resolve(effect.Name), U(effect.X), V(effect.Z), effect.X, effect.Z));
+                spawns.Add(new SpawnMarker(Resolve(effect.Name), plane.U(effect.X), plane.V(effect.Z), effect.X, effect.Z));
             }
 
             foreach (var child in effect.Children)
@@ -94,6 +86,24 @@ public static class MinimapSpawns
             Children = rootGroups,
             Spawns = rootGroups.SelectMany(group => group.Spawns).ToList()
         };
+    }
+
+    /// <summary>How world positions map to the image: by the values of the game, or by the bounds of the GEOM.</summary>
+    public static MinimapPlane GetPlane(IReadOnlyList<GeoEffect> rootEffects, MinimapProjection? mapProjection)
+    {
+        ArgumentNullException.ThrowIfNull(rootEffects);
+        if (mapProjection is { } projection)
+        {
+            var scaleU = projection.ScaleX / projection.CanvasWidth;
+            var scaleV = projection.ScaleZ / projection.CanvasHeight;
+            return new MinimapPlane(
+                scaleU, 0.5 + projection.OffsetX * scaleU,
+                scaleV, 0.5 + projection.OffsetZ * scaleV);
+        }
+        var bounds = ResolveBounds(Flatten(rootEffects).ToList());
+        return new MinimapPlane(
+            1.0 / bounds.SpanX, -(double)bounds.MinX / bounds.SpanX,
+            1.0 / bounds.SpanZ, -(double)bounds.MinZ / bounds.SpanZ);
     }
 
     private static (float MinX, float MinZ, float SpanX, float SpanZ) ResolveBounds(

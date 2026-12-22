@@ -12,6 +12,7 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
     private readonly List<MinimapLevel> _levels = new();
     private int _selectedIndex = -1;
     private bool _isLoading;
+    private MinimapCamera? _camera;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -24,6 +25,22 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
         _selectedIndex >= 0 && _selectedIndex < _levels.Count ? _levels[_selectedIndex] : null;
 
     public Bitmap? CurrentImage => CurrentLevel?.Image;
+
+    public double AspectRatio => CurrentImage is { } image ? image.Size.AspectRatio : 1;
+
+    /// <summary>Where the camera is on the current map.</summary>
+    public MinimapCamera? Camera
+    {
+        get => _camera;
+        set
+        {
+            if (_camera != value)
+            {
+                _camera = value;
+                OnPropertyChanged();
+            }
+        }
+    }
 
     public string CurrentLabel => CurrentLevel?.Label ?? string.Empty;
 
@@ -88,6 +105,7 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(CurrentLevel));
         OnPropertyChanged(nameof(CurrentImage));
+        OnPropertyChanged(nameof(AspectRatio));
         OnPropertyChanged(nameof(CurrentLabel));
         OnPropertyChanged(nameof(CounterText));
     }

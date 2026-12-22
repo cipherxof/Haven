@@ -49,6 +49,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private bool _isInspectorVisible = true;
     private bool _isScenePanelVisible = true;
     private bool _isOverhead;
+    private MinimapPlane? _minimapPlane;
     private int _statusTicks;
     private IReadOnlyList<string> _unsavedDocuments = [];
     private string _rootFolderName = string.Empty;
@@ -167,6 +168,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         Prefabs = new PrefabListViewModel(Library);
         GameBrowser = new GameBrowserViewModel(Library);
         SettingsStore.Current.PropertyChanged += OnSettingsChanged;
+        Minimap.PropertyChanged += OnMinimapChanged;
+        ViewportControl.ViewChanged += ShowCameraOnMinimap;
         StartStatusTimer();
     }
 
@@ -175,6 +178,21 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         .Select(folder => new RecentStage(Path.GetFileName(folder), folder))
         .ToArray();
     public bool HasRecentStages => RecentStages.Count > 0;
+
+    private void OnMinimapChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MinimapViewModel.CurrentLevel))
+        {
+            _minimapPlane = Minimap.CurrentLevel is { } level
+                ? MinimapSpawns.GetPlane(CollisionEditor.GeomFile?.GeoEffects ?? [], level.Projection)
+                : null;
+            ShowCameraOnMinimap();
+        }
+    }
+
+    private void ShowCameraOnMinimap() => Minimap.Camera = _minimapPlane is { } plane
+        ? MinimapCamera.Create(SceneHost.Scene.Camera, plane, Minimap.AspectRatio)
+        : null;
 
     /// <summary>Lists the selected game in the background.</summary>
     public Task LoadGameAsync() =>
@@ -582,6 +600,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             _statusTimer = null;
         }
 
+        ViewportControl.ViewChanged -= ShowCameraOnMinimap;
         SettingsStore.Current.PropertyChanged -= OnSettingsChanged;
         Prefabs.Dispose();
         GameBrowser.Dispose();

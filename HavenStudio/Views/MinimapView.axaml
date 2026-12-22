@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:HavenStudio"
+             xmlns:views="clr-namespace:HavenStudio.Views"
              x:Class="HavenStudio.Views.MinimapView"
              x:DataType="local:MinimapViewModel"
              IsVisible="{Binding IsVisible}">
@@ -9,6 +10,7 @@
             <Panel x:Name="MapImage" Height="174" Margin="0,0,0,2" Background="Transparent" IsVisible="{Binding #OpenToggle.IsChecked}"
                    ToolTip.Tip="Double-click to open the large map with spawn groups">
                 <Image Source="{Binding CurrentImage}" Stretch="Uniform" Margin="5"/>
+                <views:MinimapCameraMarker Margin="5" Camera="{Binding Camera}" AspectRatio="{Binding AspectRatio}" IsVisible="{Binding HasLevels}"/>
                 <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Text="{Binding StatusText}" IsVisible="{Binding IsLoading}"/>
             </Panel>
