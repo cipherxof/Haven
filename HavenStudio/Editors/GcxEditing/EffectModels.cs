@@ -156,6 +156,10 @@ public sealed class EffectModels
             case BaseCommand:
                 Show(BaseProp, Base);
                 break;
+            // The goals and starts of the teams move from one to the next, so none of them has a colour of its own.
+            case RaceCourse.CheckpointCommand:
+                Show(Prop, Base);
+                break;
             case HomeCommand:
                 var isBlue = command.ReadNumber(Team, 0) == 1;
                 var ring = isBlue ? BlueRing : RedRing;

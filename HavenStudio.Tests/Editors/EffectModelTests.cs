@@ -49,6 +49,8 @@ public sealed class EffectModelTests
                     -props boxes
                 chara [be7af5] [444444] \
                     -prp base
+                command [2b1307] \
+                    -prop gate
             }
             """);
 
@@ -64,7 +66,9 @@ public sealed class EffectModelTests
         Assert.Equal([("mgo2_terminal_line_red_sk", 0)], Shown("weapons"));
         Assert.Equal([("smin_put_def_sub", 0)], Shown("mine"));
         Assert.Equal([("cbox_a_sk", 0)], Shown("any", "boxes"));
+        // A checkpoint of Race Mission looks like a base that no team has.
         Assert.Equal([("mgs2_goal_sphere_sk", 2300), ("mgo2_terminal_line_gray_sk", 0)], Shown("base"));
+        Assert.Equal(Shown("base"), Shown("gate"));
         Assert.Empty(Shown("any"));
 
         (string, float)[] Shown(string marker, string? folder = null) =>

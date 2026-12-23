@@ -25,7 +25,7 @@ public readonly record struct RaceLine(int From, int To, RaceLineKind Kind);
 /// </summary>
 public sealed class RaceCourse
 {
-    private const uint CheckpointCommand = 0x2B1307;
+    internal const uint CheckpointCommand = 0x2B1307;
     private const uint FirstGoalsCommand = 0xE1A01C;
     private const uint LinksCommand = 0xA52C7F;
     /// <summary>The first goals of a script that does not name them. The teams start at the two before.</summary>
