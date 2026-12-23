@@ -428,6 +428,9 @@ public sealed partial class GcxEditorViewModel
         Decompile(edited, edited.Script.Bytes, before);
         var after = new List<GcxPlacementSite>();
         Decompile(edited, bytes, after);
+        // Other commands, such as the sun, are listed too once they get a direction. No object belongs to them.
+        before.RemoveAll(site => !site.IsModelPlacement);
+        after.RemoveAll(site => !site.IsModelPlacement);
         var kept = removed == null ? before : before.Where(site => !IsDeleted(site, removed)).ToList();
         if (!kept.Select(site => site.CommandHash).SequenceEqual(after.Select(site => site.CommandHash)))
         {

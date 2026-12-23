@@ -189,6 +189,29 @@ public sealed class LookSettingsTests
     });
 
     [Fact]
+    public void A_missing_direction_can_be_added_too() => Run("""
+        main {
+            command [71e7d6] \
+                -color 400 381 327
+        }
+        """, Geometry, (map, gcx, _) =>
+    {
+        Setting<LookDirection>(map, "Sun", "Direction").Height.Value = 0;
+
+        Assert.Empty(map.ManipulationStatus);
+        Assert.Equal(
+            Compile("""
+                main {
+                    command [71e7d6] \
+                        -color 400 381 327 \
+                        -dir 0 0 1000
+                }
+                """),
+            gcx.CopyDocument());
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Objects_of_the_same_script_can_still_be_moved_and_everything_undone() => Run("""
         main {
             command [71e7d6] \
