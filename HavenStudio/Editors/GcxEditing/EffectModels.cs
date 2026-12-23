@@ -9,13 +9,11 @@ namespace HavenStudio.Editors.GcxEditing;
 
 /// <summary>A model that the game shows at a marker.</summary>
 /// <param name="Height">How far above the marker it is.</param>
-/// <param name="Width">How many times wider it is than in its file.</param>
 /// <param name="IsTurned">Whether it is turned like the marker.</param>
 /// <param name="Glow">The colour of a model that the game draws as a glowing figure, without its textures.</param>
 public sealed record EffectModel(
     uint Hash,
     float Height = 0,
-    float Width = 1,
     bool IsTurned = false,
     Vector3? Glow = null);
 
@@ -44,7 +42,6 @@ public sealed class EffectModels
     private const float SphereHeight = 2300;
     /// <summary>The origin of a body is at its hips.</summary>
     private const float BodyHeight = 1101;
-    private const float BaseWidth = 1.72f;
     private const int SleepClaymore = 65;
 
     private static readonly uint Prop = GclNames.Hash("prop");
@@ -70,7 +67,7 @@ public sealed class EffectModels
     private static readonly EffectModel Sphere = new(GclNames.Hash("mgs2_goal_sphere_sk"), SphereHeight);
     private static readonly EffectModel[] RedGoal = [Sphere, new(GclNames.Hash("mgo2_goal_line_red_sk"))];
     private static readonly EffectModel[] BlueGoal = [Sphere, new(GclNames.Hash("mgo2_goal_line_blue_sk"))];
-    private static readonly EffectModel[] Base = [Sphere, new(GclNames.Hash("mgo2_terminal_line_gray_sk"), Width: BaseWidth)];
+    private static readonly EffectModel[] Base = [Sphere, new(GclNames.Hash("mgo2_terminal_line_gray_sk"))];
     private static readonly EffectModel RedRing = new(GclNames.Hash("mgo2_terminal_line_red_sk"));
     private static readonly EffectModel BlueRing = new(GclNames.Hash("mgo2_terminal_line_blue_sk"));
     private static readonly EffectModel RedTerminal = new(GclNames.Hash("mgo2_main_t_red_sk"), SphereHeight);

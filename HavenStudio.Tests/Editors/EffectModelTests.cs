@@ -47,6 +47,8 @@ public sealed class EffectModelTests
                     -prop mine
                 command [b577cd] \
                     -props boxes
+                chara [be7af5] [444444] \
+                    -prp base
             }
             """);
 
@@ -62,6 +64,7 @@ public sealed class EffectModelTests
         Assert.Equal([("mgo2_terminal_line_red_sk", 0)], Shown("weapons"));
         Assert.Equal([("smin_put_def_sub", 0)], Shown("mine"));
         Assert.Equal([("cbox_a_sk", 0)], Shown("any", "boxes"));
+        Assert.Equal([("mgs2_goal_sphere_sk", 2300), ("mgo2_terminal_line_gray_sk", 0)], Shown("base"));
         Assert.Empty(Shown("any"));
 
         (string, float)[] Shown(string marker, string? folder = null) =>
@@ -160,7 +163,7 @@ public sealed class EffectModelTests
     [
         "ibox_item_small", "ibox_item_mid", "ibox_item_large", "kerotan_sk", "gako_sk", "smin_put_def_sub", "cbox_a_sk",
         "mgs2_goal_sphere_sk", "mgo2_goal_line_red_sk", "mgo2_goal_line_blue_sk", "mgo2_main_t_blue_sk",
-        "mgo2_terminal_line_blue_sk", "mgo2_terminal_line_red_sk"
+        "mgo2_terminal_line_blue_sk", "mgo2_terminal_line_red_sk", "mgo2_terminal_line_gray_sk"
     ];
 
     private static EffectModels Find(string script) =>

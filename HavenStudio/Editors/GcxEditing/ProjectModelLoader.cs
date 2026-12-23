@@ -161,8 +161,7 @@ public sealed class ProjectModelLoader : IDisposable
                     var assets = new Dictionary<uint, ModelAsset?>();
                     foreach (var model in unknown)
                     {
-                        var place = Matrix4.CreateScale(model.Width, 1, model.Width) *
-                                    Matrix4.CreateTranslation(0, model.Height, 0);
+                        var place = Matrix4.CreateTranslation(0, model.Height, 0);
                         if (!TryGetAsset(model.Hash, sources, assets, cancellationToken, out var asset))
                         {
                             _effectModels[model] = null;
