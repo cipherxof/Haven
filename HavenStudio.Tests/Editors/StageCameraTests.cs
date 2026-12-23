@@ -5,6 +5,7 @@ using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Gcx;
+using HavenStudio.Rendering;
 using HavenStudio.Services.Scripting;
 using HavenStudio.Tests.TestSupport;
 using OpenTK.Mathematics;
@@ -104,6 +105,22 @@ public sealed class StageCameraTests
         Assert.True(
             MathF.Abs(height - SecondCamera.ViewSize.Y) < 0.0001f ||
             MathF.Abs(height * aspect - SecondCamera.ViewSize.X) < 0.0001f);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(400, false)]
+    [InlineData(600, true)]
+    [InlineData(50000, true)]
+    public void The_marker_does_not_cover_the_view_of_someone_inside_it(float distance, bool isShown)
+    {
+        var viewer = new Camera { Position = SecondCamera.Position + new Vector3(0, distance, 0) };
+        var marker = new CameraMarker(viewer, SecondCamera);
+
+        var (min, max) = marker.GetBoundingBox();
+
+        // The viewport shows nothing that is closer than 10.
+        Assert.Equal(isShown, (max - min).Length > 10);
     }
 
     [Fact]

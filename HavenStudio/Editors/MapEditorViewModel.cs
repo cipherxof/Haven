@@ -1686,7 +1686,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         switch (_selectedEntity)
         {
             case CameraEntity camera:
-                FocusOnModels([camera.Marker]);
+                // The marker is tiny for a viewer who stands where the camera is.
+                FocusOnModels([camera.Marker], CameraMarker.SmallestSize);
                 break;
             case PlacementEntity placement:
                 FocusOnModels(placement.Models);
@@ -2917,7 +2918,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _sceneHost.ViewportControl.RequestNextFrameRendering();
     }
 
-    private void FocusOnModels(IReadOnlyList<Model3D> models)
+    private void FocusOnModels(IReadOnlyList<Model3D> models, float smallestRadius = 1)
     {
         if (models.Count == 0)
         {
@@ -2934,7 +2935,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         var center = (min + max) * 0.5f;
         var size = max - min;
         var radius = MathF.Max(size.X, MathF.Max(size.Y, size.Z)) * 0.5f;
-        _sceneHost.ViewportControl.FocusOnBounds(center, radius <= 0.001f ? 1.0f : radius, 1.5f);
+        _sceneHost.ViewportControl.FocusOnBounds(center, MathF.Max(radius, smallestRadius), 1.5f);
     }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)

@@ -15,8 +15,10 @@ public sealed class CameraMarker : Model3D
 {
     /// <summary>The size as a part of the distance to the viewer.</summary>
     private const float SizeByDistance = 0.045f;
-    private const float SmallestSize = 500f;
+    public const float SmallestSize = 500f;
     private const float LargestSize = 6000f;
+    /// <summary>A size at which the marker is in front of the near plane, so it is neither drawn nor clicked.</summary>
+    private const float HiddenSize = 0.01f;
 
     private const float ViewDepth = 1.4f;
     private const float EdgeWidth = 0.022f;
@@ -57,7 +59,9 @@ public sealed class CameraMarker : Model3D
 
     public override Matrix4 GetModelMatrix()
     {
-        var size = Math.Clamp((_viewer.Position - Position).Length * SizeByDistance, SmallestSize, LargestSize);
+        var distance = (_viewer.Position - Position).Length;
+        // A viewer at the place of the camera would only see the marker from inside.
+        var size = distance < SmallestSize ? HiddenSize : Math.Clamp(distance * SizeByDistance, SmallestSize, LargestSize);
         return Matrix4.CreateScale(size) *
             new Matrix4(EulerRotation.ToMatrix(Rotation)) *
             Matrix4.CreateTranslation(Position);
