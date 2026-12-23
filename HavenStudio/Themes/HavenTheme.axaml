@@ -26,6 +26,9 @@
         <SolidColorBrush x:Key="FlagTextBrush" Color="#E4DDFF"/>
         <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#33290F"/>
         <SolidColorBrush x:Key="WarningTextBrush" Color="#FFE3A0"/>
+        <SolidColorBrush x:Key="MemoryGoodBrush" Color="#5CC86B"/>
+        <SolidColorBrush x:Key="MemoryCautionBrush" Color="#F2C037"/>
+        <SolidColorBrush x:Key="MemoryDangerBrush" Color="#F0554B"/>
         <!-- Names used by the older dialogs -->
         <SolidColorBrush x:Key="AccentBrush" Color="#33363E"/>
         <SolidColorBrush x:Key="AccentSoftBrush" Color="#1E2025"/>

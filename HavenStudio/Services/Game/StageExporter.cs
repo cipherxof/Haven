@@ -105,11 +105,11 @@ public sealed class StageExporter
         return data.ToArray();
     }
 
-    private static List<string> Lines(byte[] manifest) =>
+    internal static List<string> Lines(byte[] manifest) =>
         Encoding.Latin1.GetString(manifest).Split('\n').Select(line => line.Trim()).ToList();
 
     /// <summary>The file that a line of data.cnf names, or null for directives and empty lines.</summary>
-    private static string? FileOf(string line) =>
+    internal static string? FileOf(string line) =>
         line.Length == 0 || line.StartsWith('.') ? null : line.TrimStart('@', '?');
 
     private static bool Has(string name, params string[] extensions) =>

@@ -3,9 +3,25 @@
              xmlns:local="clr-namespace:HavenStudio"
              x:Class="HavenStudio.Views.StatusBarView"
              x:DataType="local:MainWindowViewModel">
+    <UserControl.Styles>
+        <Style Selector="ProgressBar.memory">
+            <Setter Property="Width" Value="76"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Height" Value="5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Maximum" Value="1"/>
+            <Setter Property="Foreground" Value="{DynamicResource MemoryGoodBrush}"/>
+        </Style>
+        <Style Selector="ProgressBar.memory.caution">
+            <Setter Property="Foreground" Value="{DynamicResource MemoryCautionBrush}"/>
+        </Style>
+        <Style Selector="ProgressBar.memory.danger">
+            <Setter Property="Foreground" Value="{DynamicResource MemoryDangerBrush}"/>
+        </Style>
+    </UserControl.Styles>
     <Grid ColumnDefinitions="*,Auto" Margin="14,0,7,0">
-        <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                   IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.HintText}"/>
+        <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,21,0"
+                   IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.HintText}" ToolTip.Tip="{Binding MapEditor.HintText}"/>
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding IsScriptingSelected}" Text="{Binding GcxEditor.Text.StatusText}"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="21">
@@ -19,6 +35,24 @@
                 <ProgressBar Width="139" MinWidth="0" Height="5" VerticalAlignment="Center" Minimum="0" Maximum="1"
                              IsIndeterminate="{Binding GcxEditor.IsProgressIndeterminate}"
                              Value="{Binding GcxEditor.ProgressValue}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="21" IsVisible="{Binding IsMapSelected}">
+                <TextBlock Classes="muted" VerticalAlignment="Center" Text="Memory unknown"
+                           IsVisible="{Binding Memory.HasProblem}" ToolTip.Tip="{Binding Memory.Problem}"/>
+                <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding Memory.HasBars}"
+                            Background="Transparent" ToolTip.Tip="{Binding Memory.Video.Details}">
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Text="VRAM"/>
+                    <ProgressBar Classes="memory" Classes.caution="{Binding Memory.Video.IsCaution}"
+                                 Classes.danger="{Binding Memory.Video.IsDanger}" Value="{Binding Memory.Video.Value, Mode=OneWay}"/>
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Memory.Video.Text}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding Memory.HasBars}"
+                            Background="Transparent" ToolTip.Tip="{Binding Memory.Main.Details}">
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Text="RAM"/>
+                    <ProgressBar Classes="memory" Classes.caution="{Binding Memory.Main.IsCaution}"
+                                 Classes.danger="{Binding Memory.Main.IsDanger}" Value="{Binding Memory.Main.Value, Mode=OneWay}"/>
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Memory.Main.Text}"/>
+                </StackPanel>
             </StackPanel>
             <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.SceneSummary}"/>
             <TextBlock Classes="muted" MinWidth="220" TextAlignment="Right" VerticalAlignment="Center"

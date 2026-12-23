@@ -41,6 +41,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public CommandPaletteViewModel Palette { get; }
     /// <summary>The AI agents that work in this window.</summary>
     public AgentStatus Agents { get; } = new();
+    /// <summary>What the map needs of the memory of the PS3.</summary>
+    public StageMemoryViewModel Memory { get; } = new();
 
     public GameLibrary Library { get; }
     public PrefabTrayViewModel Prefabs { get; }
@@ -417,6 +419,24 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         if (++_statusTicks % UnsavedCheckInterval == 0)
         {
             RefreshUnsaved();
+            ShowMemory();
+        }
+    }
+
+    /// <summary>Follows the files of the stage, which also change in memory with every edit.</summary>
+    private void ShowMemory()
+    {
+        // The limits are those of MGO2.
+        if (Workspace is not { } stage || SettingsStore.Current.SelectedGame != GameType.MetalGearOnline2)
+        {
+            if (Memory.HasBars || Memory.HasProblem)
+            {
+                Memory.Clear();
+            }
+        }
+        else if (!IsLoadingStage)
+        {
+            _ = Memory.ShowAsync(stage);
         }
     }
 
@@ -537,6 +557,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         CollisionEditor.SetWorkspace(catalog);
         MapEditor.Files = catalog;
         ShowStagePrefabs(catalog.RootPath, snapshot);
+        Memory.Clear();
         OnPropertyChanged(nameof(Workspace));
         OnPropertyChanged(nameof(WorkspaceSnapshot));
 
@@ -766,6 +787,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         GameBrowser.Dispose();
         StageSelector.Dispose();
         LookImport.Dispose();
+        Memory.Dispose();
         if (_ownsLibrary)
         {
             Library.Dispose();
