@@ -206,6 +206,7 @@ public sealed partial class MapEditorViewModel
         {
             ClearSelection();
         }
+        RefreshRaceCourse();
         RefreshGameModels();
     }
 }

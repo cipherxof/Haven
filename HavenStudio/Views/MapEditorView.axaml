@@ -38,6 +38,7 @@
     <Panel ClipToBounds="True">
         <ContentControl Content="{Binding ViewportControl}"/>
         <views:NavigationOverlay/>
+        <views:RaceOverlay/>
 
         <!-- First run -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9" IsVisible="{Binding !HasStage}">
@@ -175,6 +176,22 @@
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <LucideIcon Kind="Layers"/>
                                 <TextBlock Text="Shared effects"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.ShowRaceLinks}"
+                                      IsVisible="{Binding MapEditor.HasRaceCourse}"
+                                      ToolTip.Tip="Join the checkpoints that the script links. A linked checkpoint is never the next goal. Select a checkpoint to see only its own lines. The red and blue arrows go from the start of each team to its first goal.">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <LucideIcon Kind="Link"/>
+                                <TextBlock Text="Links"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.ShowNextGoals}"
+                                      IsVisible="{Binding MapEditor.HasRaceCourse}"
+                                      ToolTip.Tip="Join each checkpoint with those that can be the next goal. The game chooses one of them at random, but none that is a goal or start of a team at that moment.">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <LucideIcon Kind="Flag"/>
+                                <TextBlock Text="Next goals"/>
                             </StackPanel>
                         </ToggleButton>
                     </StackPanel>
