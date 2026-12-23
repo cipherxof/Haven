@@ -237,6 +237,39 @@ public sealed class GameLibraryTests
     }
 
     [Fact]
+    public async Task Maps_of_MGO2_use_the_shared_stage_of_the_usual_modes()
+    {
+        using var temp = new TempDirectory();
+        WriteSharedStage(temp, "r_sna01_n", ("crate.mdn", [1]), ("frog.mdn", [1]));
+        // Only Sneaking Mission and the lobby load these. The first one is larger.
+        WriteSharedStage(temp, "r_sneak_n", ("crate.mdn", [1]), ("snake.mdn", new byte[5000]));
+        WriteSharedStage(temp, "r_onlinelobby", ("menu.mdn", [1]));
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+
+        Assert.Equal("r_sna01_n", library.Index!.SharedStage?.Name);
+        var shared = library.Prefabs.Where(prefab => prefab.IsShared).ToArray();
+        Assert.Equal(["crate", "frog"], shared.Select(prefab => prefab.Title));
+        Assert.All(shared, prefab => Assert.Equal("r_sna01_n", prefab.Sources[0].Stage.Name));
+    }
+
+    /// <summary>The disc of MGS4 also has the stages of its online part, which the others do not load.</summary>
+    [Fact]
+    public async Task The_shared_stage_of_MGO2_does_not_count_for_the_stages_of_MGS4()
+    {
+        using var temp = new TempDirectory();
+        WriteSharedStage(temp, "r_sna01_n", ("crate.mdn", [1]), ("frog.mdn", [1]));
+        WriteStage(temp, "game/mgs/stage/init",
+            ("data.cnf", ".resident\r\n"u8.ToArray()), ("resident.dar", Dar(("crate.mdn", [1]))));
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+
+        await library.LoadAsync(temp.GetPath("game"), Endianness.Big);
+
+        Assert.Equal("crate", Assert.Single(library.Prefabs, prefab => prefab.IsShared).Title);
+    }
+
+    [Fact]
     public async Task Without_a_game_there_is_no_shared_stage()
     {
         using var temp = new TempDirectory();

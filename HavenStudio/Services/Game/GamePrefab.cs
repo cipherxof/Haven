@@ -44,10 +44,9 @@ public sealed record GamePrefab(
                 Add(new GamePrefabSource(stage, WorkspacePath.ArchiveEntry(path, entry.Name), entry.Length));
             }
         }
-        // Of several shared stages the game may load only one, so a model has to be in all of them.
         var sharedFolders = models.Values
             .SelectMany(sources => sources)
-            .Where(source => source.Stage.IsShared)
+            .Where(source => index.HasSharedModels(source.Stage))
             .Select(source => source.Stage.Folder)
             .ToHashSet(StringComparer.Ordinal);
         var meshes = new GameMeshFinder(index);
@@ -71,7 +70,7 @@ public sealed record GamePrefab(
             var title = GetTitle(hash, copies);
             var sources = copies
                 .DistinctBy(source => source.Stage.Folder)
-                .OrderByDescending(source => source.Stage.IsShared)
+                .OrderByDescending(source => index.HasSharedModels(source.Stage))
                 .ToArray();
             var isShared = sharedFolders.Count > 0 && sharedFolders.IsSubsetOf(sources.Select(source => source.Stage.Folder));
             return new GamePrefab(title, hash, sources, isShared, meshes.Find(hash, title, sources));

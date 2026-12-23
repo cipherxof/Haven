@@ -60,12 +60,19 @@ public sealed class GameIndex
     /// <summary>The section of a manifest with files that stay loaded in every stage.</summary>
     private const string SharedSection = ".resident";
 
+    /// <summary>
+    /// MGO2 has several shared stages and loads one of them. This is the one for its maps. Only Sneaking Mission and the
+    /// lobby have others.
+    /// </summary>
+    private const string OnlineSharedStage = "r_sna01_n";
+
     private static readonly HashSet<string> StageExtensions =
         new(StringComparer.OrdinalIgnoreCase) { CollisionExtension, ".qar", ".dar" };
 
     private readonly IReadOnlySet<string> _sharedFolders;
     private readonly Dictionary<string, (GameStage Stage, StageFolders Folders)> _stagesByFolder;
     private readonly Lazy<IReadOnlySet<GameStage>> _maps;
+    private readonly GameStage? _onlineSharedStage;
 
     /// <param name="sharedFolders">Folders of shared stages, relative to the game folder.</param>
     private GameIndex(string root, IReadOnlyList<GameFile> files, IReadOnlySet<string> sharedFolders)
@@ -81,15 +88,30 @@ public sealed class GameIndex
             .ThenBy(stage => stage.Location, StringComparer.OrdinalIgnoreCase)
             .ToList();
         _maps = new Lazy<IReadOnlySet<GameStage>>(FindMaps);
-        SharedStage = Stages.Where(stage => stage.IsShared).MaxBy(GetArchiveSize);
+        var shared = Stages.Where(stage => stage.IsShared).ToArray();
+        // The disc of MGS4 has the stages of MGO2 in a folder of their own, and those of the story do not load this one.
+        _onlineSharedStage = shared.FirstOrDefault(stage =>
+            stage.Name.Equals(OnlineSharedStage, StringComparison.OrdinalIgnoreCase) &&
+            shared.All(other => other.Location == stage.Location));
+        SharedStage = _onlineSharedStage ?? shared.MaxBy(GetArchiveSize);
     }
 
     public string Root { get; }
     public IReadOnlyList<GameFile> Files { get; }
     public IReadOnlyList<GameStage> Stages { get; }
 
-    /// <summary>The shared stage with the most data. The others only hold a few files that the game starts with.</summary>
+    /// <summary>
+    /// The shared stage that maps use. Where that is not known, it is the one with the most data. The others only hold a
+    /// few files that the game starts with.
+    /// </summary>
     public GameStage? SharedStage { get; }
+
+    /// <summary>
+    /// Whether a model has to be in this stage for every map to be able to use it. Of several shared stages the game may
+    /// load only one, so all of them count unless the one of the maps is known.
+    /// </summary>
+    public bool HasSharedModels(GameStage stage) =>
+        stage.IsShared && (_onlineSharedStage == null || stage == _onlineSharedStage);
 
     /// <summary>The disc version of MGS4 packs its stages into files that the editor cannot read.</summary>
     public bool HasPackedStages => Files.Any(file =>
