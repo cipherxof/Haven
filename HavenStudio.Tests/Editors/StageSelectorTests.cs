@@ -105,7 +105,7 @@ public sealed class StageSelectorTests
         selector.Open();
 
         Assert.Equal(["Maps", "n001a", "n002a", "n099a"], Describe(selector));
-        Assert.Equal("Metal Gear Arcade", selector.GameName);
+        Assert.Equal("MGAC & MGO2 Native PC", selector.GameName);
     }
 
     [Fact]

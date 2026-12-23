@@ -346,8 +346,8 @@ public sealed class StageExporter
             .FirstOrDefault(folder => File.Exists(Path.Combine(folder, ManifestName)));
         if (template == null)
         {
-            _warnings.Add("The data of the Arcade version's HUD and the navigation of its bots are missing. " +
-                          "Choose the game folder of Metal Gear Arcade in the preferences, then export again.");
+            _warnings.Add("The data of the native PC version's HUD and the navigation of its bots are missing. " +
+                          $"Choose the game folder of {GameType.MetalGearArcade.GetName()} in the preferences, then export again.");
             return;
         }
         var templateFolders = StageFolders.Find(template);
@@ -381,7 +381,7 @@ public sealed class StageExporter
         lines.AddRange(shared);
         if (navigation.Count == 0)
         {
-            _warnings.Add($"The Arcade version has no navigation for {_name}, so bots cannot move on this stage.");
+            _warnings.Add($"The native PC version has no navigation for {_name}, so bots cannot move on this stage.");
         }
     }
 

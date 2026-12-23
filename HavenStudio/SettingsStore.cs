@@ -26,7 +26,7 @@ public static class GameTypes
     {
         GameType.MetalGearSolid4 => "Metal Gear Solid 4",
         GameType.MetalGearOnline2 => "Metal Gear Online 2",
-        GameType.MetalGearArcade => "Metal Gear Arcade",
+        GameType.MetalGearArcade => "MGAC & MGO2 Native PC",
         _ => "Metal Gear Solid 3 (GCX only)"
     };
 

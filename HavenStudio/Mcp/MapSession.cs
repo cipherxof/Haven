@@ -254,7 +254,7 @@ public sealed class MapSession : IDisposable
         $"{Path.GetFileName(folder)} could not be opened: {reason}\n\nIt was read as a {Describe(EndianBinaryReader.DefaultEndianness)} stage. If it belongs to the other game, pass the game to open_stage.");
 
     private static string Describe(Endianness byteOrder) =>
-        byteOrder == Endianness.Big ? "Metal Gear Solid 4 or Metal Gear Online 2" : "Metal Gear Arcade";
+        byteOrder == Endianness.Big ? "Metal Gear Solid 4 or Metal Gear Online 2" : GameType.MetalGearArcade.GetName();
 
     private OpenStage Show(MainWindowViewModel editors)
     {

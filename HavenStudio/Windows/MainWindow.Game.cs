@@ -345,7 +345,7 @@ public partial class MainWindow
         {
             MessageDialog.Info(
                 "This stage cannot be exported",
-                "Stages can be exported between Metal Gear Online 2 and Metal Gear Arcade. " +
+                $"Stages can be exported between {GameType.MetalGearOnline2.GetName()} and {GameType.MetalGearArcade.GetName()}. " +
                 "Choose the game of the stage in the preferences.");
             return;
         }

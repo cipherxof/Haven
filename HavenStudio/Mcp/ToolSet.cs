@@ -19,7 +19,7 @@ public static class ToolSet
 {
     public const string Instructions =
         """
-        Edits maps ("stages") of Metal Gear Solid 4, Metal Gear Online 2 and Metal Gear Arcade with the editors of Haven Studio.
+        Edits maps ("stages") of Metal Gear Solid 4, Metal Gear Online 2 and MGAC & MGO2 Native PC (the PC version of Metal Gear Arcade and Metal Gear Online 2) with the editors of Haven Studio.
 
         Work in this order: open_stage or get_stage, look around with the list_ and find_ tools, edit, save_stage. All edits stay in memory until save_stage.
 
