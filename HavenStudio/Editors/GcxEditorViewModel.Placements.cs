@@ -47,6 +47,19 @@ public sealed partial class GcxEditorViewModel
             placement.Position = stored;
         });
 
+    /// <summary>Moves several objects by the same distance.</summary>
+    /// <returns>Why some of them could not be moved.</returns>
+    public IReadOnlyList<string> MovePlacements(IReadOnlyList<PlacedModelReference> placements, Vector3 distance)
+    {
+        ArgumentNullException.ThrowIfNull(placements);
+        return placements
+            .Select(placement => placement.Position is { } position
+                ? UpdatePlacementPosition(placement, position + distance)
+                : "The script does not say where the object is.")
+            .OfType<string>()
+            .ToArray();
+    }
+
     /// <param name="rotation">In radians. Null removes the direction from the script.</param>
     public string? UpdatePlacementRotation(PlacedModelReference placement, Vector3? rotation) =>
         EditPlacement(placement, binding =>

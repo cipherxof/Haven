@@ -50,7 +50,12 @@ public sealed partial class MapEditorViewModel
     /// layers get no mark.
     /// </summary>
     public IReadOnlyList<Vector3> MultiSelectionPositions => _selectedEntity is MultiSelectionEntity multi
-        ? multi.Items.Where(IsLayerShown).Select(GetMarkPosition).OfType<Vector3>().ToArray()
+        ? multi.Items
+            .Where(IsLayerShown)
+            // The stored places do not change until the end of a drag.
+            .Select(item => CanMove(item) ? GetMarkPosition(item) + DragOffset : GetMarkPosition(item))
+            .OfType<Vector3>()
+            .ToArray()
         : [];
 
     private bool IsLayerShown(MapEntity entity) => entity switch

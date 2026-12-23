@@ -7,7 +7,7 @@ using HavenStudio.Rendering;
 
 namespace HavenStudio.Views;
 
-/// <summary>Marks what is selected together, which has no gizmo that would show it.</summary>
+/// <summary>Marks what is selected together. The gizmo in the middle does not show what it moves.</summary>
 public sealed class MapSelectionOverlay : Control
 {
     private const double Radius = 6;

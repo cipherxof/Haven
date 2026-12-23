@@ -33,12 +33,24 @@ public sealed class MapManipulationTarget
         Position = position;
         Rotation = rotation;
         Models = models?.Distinct().ToArray() ?? throw new ArgumentNullException(nameof(models));
+        Parts = [this];
+    }
+
+    /// <summary>Several things that move together and keep their distances.</summary>
+    /// <param name="position">The place that is dragged.</param>
+    public MapManipulationTarget(object entity, Vector3 position, IReadOnlyList<MapManipulationTarget> parts)
+        : this(entity, position, parts.SelectMany(part => part.Models))
+    {
+        Parts = parts;
     }
 
     public object Entity { get; }
     public Vector3 Position { get; }
     public Vector3 Rotation { get; }
     public IReadOnlyList<Model3D> Models { get; }
+
+    /// <summary>What moves, each from its own place. Only this one unless several things move together.</summary>
+    public IReadOnlyList<MapManipulationTarget> Parts { get; }
 }
 
 /// <param name="IsTurn">The target is turned instead of moved.</param>
@@ -232,9 +244,13 @@ public sealed class MapManipulationController
 
     public void PreviewPosition(MapManipulationTarget target, Vector3 position)
     {
-        foreach (var model in target.Models)
+        foreach (var part in target.Parts)
         {
-            model.Position = position;
+            var place = part == target ? position : part.Position + (position - target.Position);
+            foreach (var model in part.Models)
+            {
+                model.Position = place;
+            }
         }
 
         _sceneHost.ViewportControl.RequestNextFrameRendering();

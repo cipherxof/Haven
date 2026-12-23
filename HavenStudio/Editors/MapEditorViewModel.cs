@@ -1322,7 +1322,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
         else
         {
-            _manipulationController.PointerPressed(point, CreateManipulationTarget(PickEntityAt(point, control)));
+            _manipulationController.PointerPressed(
+                point, CreateManipulationTarget(GetDragged(PickEntityAt(point, control))));
         }
         GizmoChanged?.Invoke();
     }
@@ -1354,9 +1355,13 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update))
         {
             ProcessDragUpdate(update);
-            if (update.Target.Entity is not (LightEntity or NavigationEntity or CameraEntity))
+            var lit = update.Target.Parts
+                .Where(part => part.Entity is not (LightEntity or NavigationEntity or CameraEntity))
+                .SelectMany(part => part.Models)
+                .ToArray();
+            if (lit.Length > 0)
             {
-                RedrawMoved(update.Target.Models);
+                RedrawMoved(lit);
             }
         }
     }
@@ -1398,6 +1403,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (completion.EndRotation is { } rotation)
         {
             FinishTurn(entity, completion.Target, rotation);
+            return;
+        }
+        if (entity is MultiSelectionEntity multi)
+        {
+            MoveTogether(multi, completion.Target, completion.EndPosition - completion.StartPosition);
             return;
         }
         if (entity is NavigationEntity navigation)
@@ -1763,6 +1773,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         var entity = (MapEntity)update.Target.Entity;
         if (update.IsTurn) return; // The whole turn is one edit on release.
         if (entity is NavigationEntity) return; // Ghost preview only; one atomic session edit on release.
+        if (entity is MultiSelectionEntity) return; // All of it is written on release, as one edit.
         if (entity is CameraEntity)
         {
             // The script is written once, on release.
@@ -1789,6 +1800,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         switch (entity)
         {
+            case MultiSelectionEntity multi:
+                return CreateTogetherTarget(multi);
             case NavigationEntity navigation when !navigation.Primitive.IsNv2 && _navigation.Zon is { } session && session.Id == navigation.DocumentId:
             {
                 SelectEntity(navigation);
@@ -2275,18 +2288,19 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             : EditScript("rotate placement", placement, () => _gcxEditor.UpdatePlacementRotation(placement, rotation));
 
     /// <summary>Changes the command of an object as one undoable edit. Returns why it was not possible.</summary>
-    private string? EditScript(string description, PlacedModelReference placement, Func<string?> edit)
+    private string? EditScript(string description, PlacedModelReference placement, Func<string?> edit) =>
+        placement.Binding is { } binding
+            ? EditScript(description, binding.Source, edit)
+            : "The command that places this object was not found.";
+
+    private string? EditScript(string description, ScriptSource source, Func<string?> edit)
     {
-        if (placement.Binding is not { } source)
-        {
-            return "The command that places this object was not found.";
-        }
-        var before = _gcxEditor.CaptureScript(source.Source);
+        var before = _gcxEditor.CaptureScript(source);
         if (edit() is { } error)
         {
             return error;
         }
-        var after = _gcxEditor.CaptureScript(source.Source);
+        var after = _gcxEditor.CaptureScript(source);
         if (!after.Bytes.AsSpan().SequenceEqual(before.Bytes))
         {
             _history.RecordApplied(description, () => ReturnToScript(after, before), () => ReturnToScript(before, after));

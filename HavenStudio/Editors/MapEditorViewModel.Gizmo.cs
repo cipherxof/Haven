@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Avalonia3DControl;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Zon;
@@ -71,25 +72,44 @@ public sealed partial class MapEditorViewModel
         SetManipulationStatus(problem ?? string.Empty);
     }
 
-    /// <summary>The selected object, if it can be moved and is shown.</summary>
+    /// <summary>What is selected, if it can be moved and is shown.</summary>
     private MapEntity? GetMovableSelection() => _selectedEntity switch
     {
-        PlacementEntity { CanEditPosition: true } placement when PlacementsVisible => placement,
-        EffectEntity { Effect.IsVisible: true } effect when EffectsVisible => effect,
-        LightEntity { CanEditPosition: true } light when LightsVisible => light,
-        CameraEntity camera when CamerasVisible => camera,
+        MultiSelectionEntity multi when multi.Items.Any(CanMove) => multi,
+        // One that is selected alone is shown, unless it was hidden after that.
+        EffectEntity { Effect.IsVisible: false } => null,
+        { } entity when CanMove(entity) => entity,
         null when NavigationVisible && NavigationEditor is { CanEditNode: true, Selected: { } node } &&
                   _navigation.Zon is { } session && SelectedNavigationNode >= 0 =>
             new NavigationEntity(new NavigationPrimitive(false, node.ZoneIndex, node.NodeIndex, 0), session.Id),
         _ => null
     };
 
-    private Vector3? GetMovablePosition(MapEntity? entity) =>
-        entity is NavigationEntity
-            ? NavigationEditor.Selected?.Entity is ZonNode { Position: var position }
-                ? new Vector3(position.X, position.Y, position.Z)
-                : null
-            : entity == null ? null : GetEntityPosition(entity);
+    private bool CanMove(MapEntity entity) => entity switch
+    {
+        PlacementEntity { CanEditPosition: true, Placement.Position: not null } => PlacementsVisible,
+        EffectEntity => EffectsVisible,
+        LightEntity { CanEditPosition: true } => LightsVisible,
+        CameraEntity => CamerasVisible,
+        _ => false
+    };
+
+    private Vector3? GetMovablePosition(MapEntity? entity) => entity switch
+    {
+        null => null,
+        NavigationEntity => NavigationEditor.Selected?.Entity is ZonNode { Position: var position }
+            ? new Vector3(position.X, position.Y, position.Z)
+            : null,
+        MultiSelectionEntity multi => GetMiddle(multi),
+        _ => GetEntityPosition(entity)
+    };
+
+    /// <summary>The middle of what can be moved in a selection. The gizmo is there.</summary>
+    private Vector3 GetMiddle(MultiSelectionEntity multi)
+    {
+        var places = multi.Items.Where(CanMove).Select(GetEntityPosition).OfType<Vector3>().ToArray();
+        return (places.Aggregate(Vector3.ComponentMin) + places.Aggregate(Vector3.ComponentMax)) / 2;
+    }
 
     private void HoverGizmo(MapDragAxis handle)
     {

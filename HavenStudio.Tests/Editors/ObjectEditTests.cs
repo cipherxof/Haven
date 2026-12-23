@@ -6,6 +6,7 @@ using HavenStudio.Extensions;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
+using HavenStudio.Services.Workspace;
 using HavenStudio.Tests.TestSupport;
 using OpenTK.Mathematics;
 using static HavenStudio.Tests.TestSupport.MapFixture;
@@ -465,6 +466,170 @@ public sealed class ObjectEditTests
                 map.PointerReleased(point, control, isShiftHeld: false);
             }
         });
+
+    [Fact]
+    public void Dragging_an_arrow_moves_all_selected_objects_in_one_step() => Run(TwoCrates, NoMarkers(), (map, gcx, _) =>
+    {
+        var before = gcx.CopyDocument();
+        var crates = new[] { Object(map, 1), Object(map, 4) };
+        map.SelectItems(crates);
+        var control = CreateViewport(new Vector3(2.5f, 3.5f, 4.5f));
+        var gizmo = map.GetGizmo(control)!;
+        // It is in the middle, and only moves.
+        Assert.Equal(PointAt(control, new Vector3(2.5f, 3.5f, 4.5f)), gizmo.Center);
+        Assert.Empty(gizmo.Rings);
+
+        DragArrow(map, control, MapDragAxis.X, release: false);
+        var distance = map.DragOffset.X;
+        Assert.True(distance > 10);
+        Assert.Equal([1 + distance, 4 + distance], crates.Select(crate => crate.Models[0].Position.X));
+        Assert.Equal([1 + distance, 4 + distance], map.MultiSelectionPositions.Select(place => place.X));
+        Assert.Equal(before, gcx.CopyDocument());
+        map.CancelManipulation();
+        Assert.Equal([1f, 4f], crates.Select(crate => crate.Models[0].Position.X));
+
+        DragArrow(map, control, MapDragAxis.X);
+        Assert.False(map.HasNotice, map.Notice);
+        distance = MathF.Round(distance);
+        Assert.Equal(
+            [new Vector3(1 + distance, 2, 3), new Vector3(4 + distance, 5, 6)],
+            Objects(map).Select(crate => crate.Placement.Position!.Value));
+        Assert.Equal([1 + distance, 4 + distance], crates.Select(crate => crate.Models[0].Position.X));
+        Assert.Contains($"-pos {4 + distance} 5 6", Text(crates[1].Placement.Binding!.Script.Bytes));
+        Assert.Equal("Undo move 2 items (Ctrl+Z)", map.UndoToolTip);
+        Assert.Equal(2, Assert.IsType<MultiSelectionEntity>(map.SelectedEntity).Items.Count);
+        var after = gcx.CopyDocument();
+
+        map.Undo();
+        Assert.Equal(before, gcx.CopyDocument());
+        Assert.False(map.CanUndo);
+        Assert.Equal([1f, 4f], crates.Select(crate => crate.Models[0].Position.X));
+        map.Redo();
+        Assert.Equal(after, gcx.CopyDocument());
+        Assert.Equal(2, Assert.IsType<MultiSelectionEntity>(map.SelectedEntity).Items.Count);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Dragging_one_of_the_selected_objects_takes_the_others_with_it() => Run(
+        "main {\n    chara [07a516] [111111] -model crate -pos 0 0 0\n" +
+        "    chara [07a516] [111111] -model crate -pos 1000 0 0\n" +
+        "    chara [07a516] [111111] -model crate -pos 2000 0 0\n}\n",
+        NoMarkers(),
+        (map, _, _) =>
+        {
+            var control = CreateViewport(new Vector3(1000, 100, 0));
+            map.SelectItems([Object(map, 0), Object(map, 1000)]);
+
+            // The gizmo is between them.
+            Drag(1000);
+            Assert.Equal("Undo move 2 items (Ctrl+Z)", map.UndoToolTip);
+            Assert.Equal([500, 1500, 2000], Places());
+
+            // Another object is selected and moved alone.
+            Drag(2000);
+            Assert.IsType<PlacementEntity>(map.SelectedEntity);
+            Assert.Equal([500, 1500, 2500], Places());
+            return Task.CompletedTask;
+
+            // The pointer is only exact to a few millimetres.
+            int[] Places() => Objects(map).Select(crate => (int)MathF.Round(crate.PositionX / 100) * 100).ToArray();
+
+            void Drag(float x)
+            {
+                map.PointerPressed(PointAt(control, new Vector3(x, 100, 0)), control);
+                Assert.Equal(MapDragAxis.None, map.ActiveHandle);
+                map.PointerMoved(PointAt(control, new Vector3(x + 250, 100, 0)), control, isShiftHeld: false);
+                map.PointerReleased(PointAt(control, new Vector3(x + 500, 100, 0)), control, isShiftHeld: false);
+            }
+        });
+
+    [Fact]
+    public void A_marker_that_is_selected_with_the_objects_on_it_moves_once() => Run(
+        "main {\n    chara [07a516] [111111] -model crate -eft [aaaaaa]\n" +
+        "    chara [07a516] [222222] -model crate -eft [aaaaaa]\n" +
+        "    chara [07a516] [333333] -model crate -pos 1000 0 0\n}\n",
+        Markers(GeomFixtures.Marker(0xAAAAAA, 2, new Vector3(0.25f, 0, 0))),
+        (map, gcx, collision) =>
+        {
+            var script = gcx.CopyDocument();
+            map.EffectsVisible = true;
+            var marker = collision.Effects.Single();
+            map.SelectItems([marker, .. Objects(map)]);
+            var control = CreateViewport(new Vector3(500, 0, 0));
+
+            DragArrow(map, control, MapDragAxis.X);
+
+            Assert.False(map.HasNotice, map.Notice);
+            var distance = Object(map, Objects(map).Max(crate => crate.PositionX)).PositionX - 1000;
+            Assert.True(distance > 10);
+            Assert.Equal(0.25f + distance, marker.X);
+            Assert.Equal([0.25f + distance, 0.25f + distance, 1000 + distance], Objects(map).Select(crate => crate.PositionX));
+            Assert.All(Objects(map), crate => Assert.Equal(crate.PositionX, crate.Models[0].Position.X));
+            map.Undo();
+            Assert.Equal(0.25f, marker.X);
+            Assert.Equal([0.25f, 0.25f, 1000], Objects(map).Select(crate => crate.PositionX));
+            Assert.Equal(script, gcx.CopyDocument());
+            Assert.False(map.CanUndo);
+
+            // What is hidden stays, and the map says so.
+            map.SelectItems([marker, Object(map, 1000)]);
+            map.EffectsVisible = false;
+            DragArrow(map, CreateViewport(new Vector3(1000, 0, 0)), MapDragAxis.X);
+            Assert.Equal(0.25f, marker.X);
+            Assert.True(Objects(map).Max(crate => crate.PositionX) > 1010);
+            Assert.StartsWith("1 item stayed", map.Notice);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public void Lights_move_together_with_objects() => Run(TwoCrates, NoMarkers(), async (map, gcx, _) =>
+    {
+        using var temp = new TempDirectory();
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Lit", "mo_st01_d.lt2"), temp.GetPath("mo_st01_d.lt2"));
+        var workspace = new WorkspaceCatalog(temp.Path, Endianness.Little);
+        await workspace.ScanAsync();
+        await Pump(map.DiscoverLightsAsync(workspace, "mo_st01"));
+        map.LightsVisible = true;
+        var script = gcx.CopyDocument();
+        var lights = map.Outline.Single(group => group.Layer == OutlineLayer.Lights).Children
+            .OfType<LightFileOutline>().Single().Children
+            .OfType<LightGroupOutline>().SelectMany(group => group.Children)
+            .Cast<LightEntity>().Where(light => light.CanEditPosition).Take(2).ToArray();
+        var before = lights.Select(light => light.GetPosition()!.Value).ToArray();
+        map.SelectItems([.. lights, Object(map, 1)]);
+        Vector3[] places = [.. before, new Vector3(1, 2, 3)];
+        var middle = (places.Aggregate(Vector3.ComponentMin) + places.Aggregate(Vector3.ComponentMax)) / 2;
+
+        DragArrow(map, CreateViewport(middle), MapDragAxis.Y);
+
+        Assert.False(map.HasNotice, map.Notice);
+        var height = Assert.IsType<MultiSelectionEntity>(map.SelectedEntity).Items.OfType<PlacementEntity>().Single().PositionY - 2;
+        Assert.True(MathF.Abs(height) > 10);
+        Assert.Equal(before.Select(place => place + new Vector3(0, height, 0)), lights.Select(light => light.GetPosition()!.Value));
+        Assert.Equal("Undo move 3 items (Ctrl+Z)", map.UndoToolTip);
+        map.Undo();
+        Assert.Equal(before, lights.Select(light => light.GetPosition()!.Value));
+        Assert.Equal(script, gcx.CopyDocument());
+        Assert.False(map.CanUndo);
+    });
+
+    private static void DragArrow(MapEditorViewModel map, OpenGL3DControl control, MapDragAxis axis, bool release = true)
+    {
+        var arrow = map.GetGizmo(control)!.Arrows.Single(arrow => arrow.Axis == axis);
+        var grab = arrow.Start + (arrow.Tip - arrow.Start) * 0.9;
+        map.PointerPressed(grab, control);
+        Assert.Equal(axis, map.ActiveHandle);
+        var end = grab + (arrow.Tip - arrow.Start) * 0.7;
+        map.PointerMoved(end, control, isShiftHeld: false);
+        if (release)
+        {
+            map.PointerReleased(end, control, isShiftHeld: false);
+        }
+    }
+
+    private static Avalonia.Point PointAt(OpenGL3DControl control, Vector3 place) => ScreenProjection.Project(
+        control.Scene.Camera.GetViewMatrix() * control.Scene.Camera.GetProjectionMatrix(), control.Bounds.Size, place)!.Value;
 
     private const string TwoCrates =
         "main {\n    chara [07a516] [111111] -model crate -pos 1 2 3\n" +
