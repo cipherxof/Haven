@@ -2653,6 +2653,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             RefreshPlacements();
             RefreshCameras();
             RefreshStageModels();
+            RefreshPolygons();
             RefreshGameModes();
             ApplyGameLighting();
         }
@@ -2688,6 +2689,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             RefreshCameras();
             RefreshStageModels();
+            RefreshPolygons();
             RefreshGameModes();
             ApplyGameLighting();
             return;

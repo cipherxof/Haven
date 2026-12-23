@@ -27,6 +27,9 @@ public sealed partial class MapEditorViewModel
     /// <summary>The looks that the script can give the stage.</summary>
     public IReadOnlyList<StageLookOption> Looks => _shownScript.Looks;
 
+    /// <summary>The polygons of the whole stage, whether they are shown or not.</summary>
+    public StagePolygons Polygons { get; private set; } = new(0, 0, 0);
+
     public bool HasGrass => _stageModels.Any(entity => entity.Reference.IsGrass);
 
     /// <summary>Whether the plants that the game puts on the ground are shown.</summary>
@@ -128,6 +131,30 @@ public sealed partial class MapEditorViewModel
         _isReplacingLooks = false;
         OnPropertyChanged(nameof(SelectedLook));
         RefreshLookSettings();
+    }
+
+    private void RefreshPolygons()
+    {
+        var grass = _stageModels.Where(entity => entity.Reference.IsGrass).SelectMany(entity => entity.Models).ToHashSet();
+        int built = 0, objects = 0, plants = 0;
+        foreach (var model in _sceneHost.GetLayerModels(SceneLayer.VisualModels))
+        {
+            var count = model.IndexCount / 3;
+            if (_sceneHost.TryGetPlacement(model, out _))
+            {
+                objects += count;
+            }
+            else if (grass.Contains(model))
+            {
+                plants += count;
+            }
+            else
+            {
+                built += count;
+            }
+        }
+        Polygons = new StagePolygons(built, objects, plants);
+        OnPropertyChanged(nameof(Polygons));
     }
 
     // The sky follows the look instead.

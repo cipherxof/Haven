@@ -5,7 +5,7 @@
              x:DataType="local:MainWindowViewModel">
     <UserControl.Styles>
         <Style Selector="ProgressBar.memory">
-            <Setter Property="Width" Value="76"/>
+            <Setter Property="Width" Value="52"/>
             <Setter Property="MinWidth" Value="0"/>
             <Setter Property="Height" Value="5"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -53,6 +53,18 @@
                                  Classes.danger="{Binding Memory.Main.IsDanger}" Value="{Binding Memory.Main.Value, Mode=OneWay}"/>
                     <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Memory.Main.Text}"/>
                 </StackPanel>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Background="Transparent" ToolTip.Tip="{Binding MapEditor.Polygons.Details}">
+                <StackPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="IsMapSelected"/>
+                        <Binding Path="MapEditor.Polygons.HasAny"/>
+                    </MultiBinding>
+                </StackPanel.IsVisible>
+                <TextBlock Classes="muted" VerticalAlignment="Center" Text="Polygons"/>
+                <ProgressBar Classes="memory" Classes.caution="{Binding MapEditor.Polygons.IsMoreThanUsual}"
+                             Value="{Binding MapEditor.Polygons.Share, Mode=OneWay}"/>
+                <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding MapEditor.Polygons.Text}"/>
             </StackPanel>
             <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.SceneSummary}"/>
             <TextBlock Classes="muted" MinWidth="220" TextAlignment="Right" VerticalAlignment="Center"
