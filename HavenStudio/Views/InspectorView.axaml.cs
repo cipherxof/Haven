@@ -127,6 +127,14 @@ public partial class InspectorView : UserControl
         }
     }
 
+    private void OnSetToCurrentView(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: CameraEntity camera })
+        {
+            Map?.SetToCurrentView(camera);
+        }
+    }
+
     private void OnFrame(object? sender, RoutedEventArgs e) => Map?.FocusSelected();
 
     private async void OnDuplicatePlacement(object? sender, RoutedEventArgs e)

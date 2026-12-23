@@ -66,14 +66,22 @@ public sealed partial class MapEditorViewModel
         }
     }
 
-    /// <summary>Gives the camera the view that the viewport has now.</summary>
+    /// <summary>Gives a camera the view that the viewport has now. Its zoom stays.</summary>
+    public void SetToCurrentView(CameraEntity camera)
+    {
+        ArgumentNullException.ThrowIfNull(camera);
+        CancelManipulation();
+        var (position, direction) = _sceneHost.CurrentView;
+        ChangeCamera(
+            camera, $"move {camera.DisplayName.ToLowerInvariant()}", camera.Camera.LookAlong(position, direction));
+    }
+
+    /// <summary>Gives the camera that the viewport looks through the view that was found from there.</summary>
     public void KeepCameraView()
     {
         if (_viewedCamera is { } camera)
         {
-            var (position, direction) = _sceneHost.CurrentView;
-            ChangeCamera(
-                camera, $"move {camera.DisplayName.ToLowerInvariant()}", camera.Camera.LookAlong(position, direction));
+            SetToCurrentView(camera);
         }
     }
 

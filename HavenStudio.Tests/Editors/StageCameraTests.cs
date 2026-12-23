@@ -184,6 +184,30 @@ public sealed class StageCameraTests
     });
 
     [Fact]
+    public void A_camera_can_be_set_to_the_current_view_without_looking_through_it() => RunMap((map, script) =>
+    {
+        // A new camera has the current view too.
+        map.AddCamera();
+        var view = Stored(script)[2];
+        map.CloseCameraView();
+        var camera = Cameras(map)[0];
+        map.SelectedOutlineItem = camera;
+
+        map.SetToCurrentView(camera);
+
+        var stored = Stored(script);
+        Assert.Equal(view.Position, stored[0].Position);
+        AssertSameDirection(view.Direction, stored[0].Direction);
+        Assert.Equal(FirstCamera.Zoom, stored[0].Zoom);
+        Assert.Equal([SecondCamera, view], stored.Skip(1));
+        Assert.False(map.IsCameraView);
+        Assert.Same(camera, map.SelectedEntity);
+
+        map.Undo();
+        Assert.Equal([FirstCamera, SecondCamera, view], Stored(script));
+    });
+
+    [Fact]
     public void Undoing_a_camera_that_is_looked_through_closes_its_view() => RunMap((map, _) =>
     {
         map.AddCamera();

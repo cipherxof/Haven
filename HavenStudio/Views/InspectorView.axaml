@@ -177,6 +177,8 @@
                     <views:InspectorHeader Layer="Cameras" Title="{Binding DisplayName}" Subtitle="Spectator camera">
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
                             <Button Content="Look through" Click="OnLookThrough" ToolTip.Tip="Show what this camera sees, and change its view"/>
+                            <Button Content="Set to current view" Click="OnSetToCurrentView"
+                                    ToolTip.Tip="Move this camera to where you are now, looking the same way. Its zoom stays."/>
                             <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the view to this (F)"/>
                             <Button Content="Delete" Click="OnDelete" ToolTip.Tip="Delete this camera (Del)"/>
                         </WrapPanel>
