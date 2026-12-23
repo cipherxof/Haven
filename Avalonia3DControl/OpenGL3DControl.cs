@@ -187,6 +187,12 @@ namespace Avalonia3DControl
         /// Gives several models one texture of uncompressed RGBA pixels. It replaces the earlier shared texture and is
         /// uploaded again only for other pixels. Null takes the texture from the models.
         /// </summary>
+        /// <summary>Gives a model the texture that another one has, or gets with what is waiting to be uploaded.</summary>
+        public void CopyTexture(Core.Models.Model3D source, Core.Models.Model3D target)
+        {
+            EnqueueGlAction(() => target.TextureId = source.TextureId);
+        }
+
         public void SetSharedTexture(Core.Models.Model3D[] models, int width, int height, byte[]? rgba)
         {
             EnqueueGlAction(() =>

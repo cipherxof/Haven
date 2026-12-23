@@ -125,10 +125,15 @@ public sealed partial class MapEditorViewModel
         _gameModeReading?.Cancel();
         _gameModeReading = null;
         _stageModes = null;
+        _scriptModels = EffectModels.Find(_gameModeScript.Commands);
         OnPropertyChanged(nameof(HasGameModes));
         if (HasGameMode)
         {
             UpdateGameMode();
+        }
+        else
+        {
+            RefreshGameModels();
         }
     }
 
@@ -201,5 +206,6 @@ public sealed partial class MapEditorViewModel
         {
             ClearSelection();
         }
+        RefreshGameModels();
     }
 }

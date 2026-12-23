@@ -165,6 +165,17 @@ public sealed class MapGizmoTests
     }
 
     [Fact]
+    public void Pin_of_an_effect_with_a_model_is_only_there_from_afar()
+    {
+        var camera = Camera(new Vector3(0, 0, 5000), Vector3.Zero);
+        var pin = new EffectMarker(camera) { HasGameModel = true };
+        Assert.InRange(pin.GetSize().Y, 0, 1);
+
+        camera.Position = new Vector3(0, 0, 60000);
+        Assert.Equal(new EffectMarker(camera).GetSize(), pin.GetSize());
+    }
+
+    [Fact]
     public void Effect_pins_stand_on_their_position_and_face_the_camera()
     {
         var camera = Camera(new Vector3(0, 0, 30000), Vector3.Zero);

@@ -127,6 +127,9 @@ namespace Avalonia3DControl.Core.Models
             IndicesNeedUpdate = false;
         }
         
+        /// <summary>The same model for another place. The geometry is shared.</summary>
+        public Model3D Copy() => (Model3D)MemberwiseClone();
+
         /// <summary>
         /// 获取顶点数据
         /// </summary>

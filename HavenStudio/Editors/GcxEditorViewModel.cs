@@ -635,6 +635,12 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(HasSelectedScript));
     }
 
+    /// <summary>Loads what the game shows at the markers of the stage.</summary>
+    public Task<EffectModelSet> LoadEffectModelsAsync(EffectModels effects, CancellationToken cancellationToken) =>
+        SettingsStore.Current.LoadSceneFromGcx && _workspace != null && _workspaceSnapshot != null
+            ? _projectModelLoader.LoadEffectModelsAsync(effects, _workspace, _workspaceSnapshot, cancellationToken)
+            : Task.FromResult(EffectModelSet.Empty);
+
     /// <summary>Finds out which markers the stage uses in each game mode.</summary>
     public Task<StageModes> ReadModesAsync(CancellationToken cancellationToken)
     {

@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia3DControl;
 using Avalonia3DControl.Core.Models;
+using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
 using HavenStudio.Services.Workspace;
@@ -558,6 +559,13 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _sceneController.UpdateEffectVisibility();
     }
 
+    /// <summary>Shows what the game shows at the markers. Their pins are only there from afar.</summary>
+    public void SetGameModels(EffectModelSet models)
+    {
+        _sceneController.SetGameModels(models, Effects);
+        _sceneController.SetSelection(_selectedBlock, _selectedPrim, _selectedGeoPrim, _selectedEffect);
+    }
+
     public void SetPainter(ICollisionPainter? painter) => _sceneController.SetPainter(painter);
     public void Repaint() => _sceneController.Repaint();
     public void PaintAfter(Action changes) => _sceneController.PaintAfter(changes);
@@ -574,9 +582,9 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
 
     public void FocusOnEffect(CollisionEffectViewModel effect) => _sceneController.FocusOnEffect(effect);
 
-    /// <summary>The marker that stands for an effect in the viewport.</summary>
-    public Model3D? FindEffectModel(CollisionEffectViewModel effect) =>
-        _sceneController.TryGetEffectModel(effect, out var model) ? model : null;
+    /// <summary>What stands for an effect in the viewport: its pin first, and then what the game shows there.</summary>
+    public IReadOnlyList<Model3D> FindEffectModels(CollisionEffectViewModel effect) =>
+        _sceneController.FindEffectModels(effect);
 
     public void SnapSelectedEffectToCamera()
     {
@@ -831,11 +839,6 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(effect);
         return TreeTraversal.Flatten(Effects, candidate => candidate.Children)
             .FirstOrDefault(candidate => ReferenceEquals(candidate.Effect, effect));
-    }
-
-    public bool TryGetEffectModel(CollisionEffectViewModel effect, out Avalonia3DControl.Core.Models.Model3D model)
-    {
-        return _sceneController.TryGetEffectModel(effect, out model!);
     }
 
     private async Task LoadAsync(WorkspacePath? path)

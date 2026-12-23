@@ -250,7 +250,7 @@ public sealed class StageModesTests
             }
 
             string[] Shown() => Effects()
-                .Where(effect => collision.FindEffectModel(effect)!.Visible)
+                .Where(effect => collision.FindEffectModels(effect).Any(model => model.Visible))
                 .Select(effect => Name(effect.Effect))
                 .ToArray();
 
@@ -276,7 +276,7 @@ public sealed class StageModesTests
         {
             Assert.False(map.HasGameModes);
             map.SelectedGameMode = map.GameModes[1];
-            Assert.True(collision.FindEffectModel(collision.Effects[0])!.Visible);
+            Assert.True(collision.FindEffectModels(collision.Effects[0])[0].Visible);
             return Task.CompletedTask;
         });
 

@@ -63,13 +63,17 @@ public sealed class StageModes
     };
 
     private readonly Dictionary<(GameMode Mode, bool IsSmallRoom), HashSet<uint>> _used;
+    private readonly Dictionary<(GameMode Mode, bool IsSmallRoom), EffectModels> _models;
     private readonly HashSet<uint> _always;
     private readonly HashSet<uint> _sometimes;
     private readonly HashSet<uint> _byRoomSize = [];
 
-    private StageModes(Dictionary<(GameMode Mode, bool IsSmallRoom), HashSet<uint>> used)
+    private StageModes(
+        Dictionary<(GameMode Mode, bool IsSmallRoom), HashSet<uint>> used,
+        Dictionary<(GameMode Mode, bool IsSmallRoom), EffectModels> models)
     {
         _used = used;
+        _models = models;
         _sometimes = used.Values.SelectMany(names => names).ToHashSet();
         _always = _sometimes.Where(name => used.Values.All(names => names.Contains(name))).ToHashSet();
         _sometimes.ExceptWith(_always);
@@ -92,6 +96,7 @@ public sealed class StageModes
     {
         ArgumentNullException.ThrowIfNull(document);
         var used = new Dictionary<(GameMode, bool), HashSet<uint>>();
+        var models = new Dictionary<(GameMode, bool), EffectModels>();
         for (var rule = 0; rule <= LastRule; rule++)
         {
             foreach (var isSmallRoom in new[] { false, true })
@@ -102,15 +107,20 @@ public sealed class StageModes
                     [RuleCommand] = rule,
                     [SmallRoomCommand] = isSmallRoom ? 1 : 0
                 };
-                used[(mode, isSmallRoom)] = ScriptWalker.Walk(document, names, cancellationToken, answers)
+                var commands = ScriptWalker.Walk(document, names, cancellationToken, answers);
+                models[(mode, isSmallRoom)] = EffectModels.Find(commands);
+                used[(mode, isSmallRoom)] = commands
                     .Where(command => command.IsCalled)
                     .SelectMany(command => FindNames(command, document, mode, isSmallRoom))
                     .Concat(Goals.GetValueOrDefault((mode, isSmallRoom)) ?? [])
                     .ToHashSet();
             }
         }
-        return new StageModes(used);
+        return new StageModes(used, models);
     }
+
+    /// <summary>What the game shows at the markers in one mode.</summary>
+    public EffectModels GetModels(GameMode mode, bool isSmallRoom) => _models[(mode, isSmallRoom)];
 
     /// <summary>The markers to leave out to see those of one mode, with the folders that hold nothing else.</summary>
     /// <param name="withShared">Keeps the markers that are the same in every mode, such as those of sounds and smoke.</param>

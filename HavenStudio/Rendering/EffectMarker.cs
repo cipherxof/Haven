@@ -23,11 +23,15 @@ public sealed class EffectMarker : Model3D
     private const float SizeByDistance = 0.034f;
     private const float SmallestSize = 420f;
     private const float LargestSize = 5200f;
+    /// <summary>A size of 0 has no inverse matrix.</summary>
+    private const float NoSize = 0.001f;
     /// <summary>
     /// Pins stand on the ground, and far away the depth buffer cannot tell the two apart. So a pin is moved towards the
     /// camera by this part of the way for each unit of distance: the error of the buffer grows with its square, too.
     /// </summary>
     private const float LiftByDistance = 1 / 40_000_000f;
+    /// <summary>From here on, models such as targets and items are too small to be found without their pin.</summary>
+    private const float ModelDistance = 25000f;
     /// <summary>Many groups of effects share one position. The selected one has to be in front.</summary>
     private const float SelectedOffset = 0.05f;
 
@@ -48,6 +52,9 @@ public sealed class EffectMarker : Model3D
         IndexCount = Shape.Indices.Length;
         MaterialIndex = -1;
     }
+
+    /// <summary>Whether the effect has a model of the game, which needs no pin when it is near.</summary>
+    public bool HasGameModel { get; init; }
 
     public bool IsSelected
     {
@@ -71,7 +78,9 @@ public sealed class EffectMarker : Model3D
         right = right.LengthSquared > 0 ? Vector3.Normalize(right) : Vector3.UnitX;
         var up = Vector3.Cross(back, right);
         var distance = Vector3.Dot(_camera.Position - Position, back);
-        var size = Math.Clamp(distance * SizeByDistance, SmallestSize, LargestSize);
+        var size = HasGameModel && distance < ModelDistance
+            ? NoSize
+            : Math.Clamp(distance * SizeByDistance, SmallestSize, LargestSize);
         var place = Position + (_camera.Position - Position) * MathF.Max(0, distance) * LiftByDistance;
         return new Matrix4(
             new Vector4(right * size, 0),

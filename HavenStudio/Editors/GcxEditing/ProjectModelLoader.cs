@@ -31,6 +31,9 @@ public sealed class ProjectModelLoader : IDisposable
     /// <summary>The textures of the stage and the shared one stay in memory, because objects are added one by one.</summary>
     private readonly Dictionary<string, MdnTextureResolver> _textures = [];
     private readonly SemaphoreSlim _texturesInUse = new(1, 1);
+    /// <summary>What was loaded for the markers of the stage. Null for models that are missing.</summary>
+    private readonly Dictionary<EffectModel, MdnSceneBatch?> _effectModels = [];
+    private (WorkspaceSnapshot? Stage, IWorkspaceCatalog? Shared) _effectModelOrigin;
     private CancellationTokenSource? _activeLoad;
     private long _generation;
     private bool _disposed;
@@ -118,6 +121,68 @@ public sealed class ProjectModelLoader : IDisposable
         }
     }
 
+    /// <summary>Loads what the game shows at the markers of a stage, unless it was loaded before.</summary>
+    public async Task<EffectModelSet> LoadEffectModelsAsync(
+        EffectModels effects,
+        IWorkspaceCatalog workspace,
+        WorkspaceSnapshot snapshot,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(effects);
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!effects.All.Any())
+        {
+            return EffectModelSet.Empty;
+        }
+
+        var shared = OpenShared == null ? null : await OpenShared(cancellationToken);
+        await _texturesInUse.WaitAsync(cancellationToken);
+        try
+        {
+            if (_effectModelOrigin != (snapshot, shared))
+            {
+                _effectModelOrigin = (snapshot, shared);
+                _effectModels.Clear();
+            }
+            var unknown = effects.All.Where(model => !_effectModels.ContainsKey(model)).ToArray();
+            if (unknown.Length == 0)
+            {
+                return new EffectModelSet(effects, _effectModels.ToDictionary());
+            }
+            return await Task.Run(
+                () =>
+                {
+                    var hashes = unknown.Select(model => model.Hash).ToHashSet();
+                    // Every stage has copies of the Kerotan and the Ga-Ko, but only the shared one has their textures.
+                    var sources = OpenSources(hashes, workspace, snapshot, shared, null, cancellationToken);
+                    sources.Reverse();
+                    var assets = new Dictionary<uint, ModelAsset?>();
+                    foreach (var model in unknown)
+                    {
+                        var place = Matrix4.CreateScale(model.Width, 1, model.Width) *
+                                    Matrix4.CreateTranslation(0, model.Height, 0);
+                        if (!TryGetAsset(model.Hash, sources, assets, cancellationToken, out var asset))
+                        {
+                            _effectModels[model] = null;
+                            continue;
+                        }
+                        var models = BuildModels(asset, model.Hash, copies: [place]);
+                        _effectModels[model] = model.Glow is { } color
+                            ? new MdnSceneBatch(asset.Document, Paint(models, color), new Dictionary<uint, ResolvedTexture>())
+                            : new MdnSceneBatch(asset.Document, models, asset.Textures);
+                    }
+                    return new EffectModelSet(effects, _effectModels.ToDictionary());
+                },
+                cancellationToken);
+        }
+        finally
+        {
+            _texturesInUse.Release();
+        }
+    }
+
     public void Cancel()
     {
         Interlocked.Increment(ref _generation);
@@ -147,16 +212,7 @@ public sealed class ProjectModelLoader : IDisposable
         IProgress<ProjectModelLoadProgress>? progress,
         CancellationToken cancellationToken)
     {
-        // The stage's own files come first, as in the game.
-        var sources = new List<ModelSource> { Open(workspace, snapshot) };
-        if (shared?.Snapshot is { } sharedSnapshot && shared.RootPath != workspace.RootPath)
-        {
-            sources.Add(Open(shared, sharedSnapshot));
-        }
-        foreach (var unused in _textures.Keys.Except(sources.Select(source => source.Workspace.RootPath)).ToArray())
-        {
-            _textures.Remove(unused);
-        }
+        var sources = OpenSources(requiredHashes, workspace, snapshot, shared, progress, cancellationToken);
         var assets = new Dictionary<uint, ModelAsset?>();
         var batches = new List<MdnSceneBatch>();
         var total = references.StageModelHashes.Count + references.PlacedModels.Count;
@@ -243,6 +299,27 @@ public sealed class ProjectModelLoader : IDisposable
             .Where(hash => hash != 0 && !sources.Any(source => source.Paths.ContainsKey(hash)))
             .ToArray();
         return (batches, missing);
+    }
+
+    /// <returns>The stage and the shared one. The stage's own files come first, as in the game.</returns>
+    private List<ModelSource> OpenSources(
+        IReadOnlySet<uint> requiredHashes,
+        IWorkspaceCatalog workspace,
+        WorkspaceSnapshot snapshot,
+        IWorkspaceCatalog? shared,
+        IProgress<ProjectModelLoadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var sources = new List<ModelSource> { Open(workspace, snapshot) };
+        if (shared?.Snapshot is { } sharedSnapshot && shared.RootPath != workspace.RootPath)
+        {
+            sources.Add(Open(shared, sharedSnapshot));
+        }
+        foreach (var unused in _textures.Keys.Except(sources.Select(source => source.Workspace.RootPath)).ToArray())
+        {
+            _textures.Remove(unused);
+        }
+        return sources;
 
         ModelSource Open(IWorkspaceCatalog catalog, WorkspaceSnapshot files)
         {
@@ -425,6 +502,31 @@ public sealed class ProjectModelLoader : IDisposable
         foreach (var model in models)
         {
             model.NameHash = hash;
+        }
+        return models;
+    }
+
+    /// <summary>Gives models one colour, a little darker where they do not face up or to the front.</summary>
+    private static List<Model3D> Paint(List<Model3D> models, Vector3 color)
+    {
+        var light = Vector3.Normalize(new Vector3(0.3f, 0.7f, 0.6f));
+        foreach (var model in models)
+        {
+            var normals = model.StageMesh?.Normals ?? [];
+            var colors = new float[model.Positions.Length / 3 * 4];
+            for (var vertex = 0; vertex < colors.Length / 4; vertex++)
+            {
+                var shade = vertex * 3 + 2 < normals.Length
+                    ? 0.7f + 0.3f * Vector3.Dot(light, new Vector3(normals[vertex * 3], normals[vertex * 3 + 1], normals[vertex * 3 + 2]))
+                    : 1;
+                (colors[vertex * 4], colors[vertex * 4 + 1], colors[vertex * 4 + 2], colors[vertex * 4 + 3]) =
+                    (color.X * shade, color.Y * shade, color.Z * shade, 1);
+            }
+            model.Colors = colors;
+            model.UVs = [];
+            // The look of the game would draw the material of the file.
+            model.StageMesh = null;
+            model.StageMaterial = null;
         }
         return models;
     }

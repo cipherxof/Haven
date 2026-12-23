@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia3DControl;
 using Avalonia3DControl.Core.Models;
+using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
 using HavenStudio.Utils;
@@ -42,7 +43,9 @@ public sealed class CollisionSceneController
     // Finding them again at every move of the pointer would take longer than finding the face.
     private readonly Dictionary<Model3D, (Vector3 Min, Vector3 Max)> _blockBounds = new();
     private readonly Dictionary<Model3D, CollisionEffectViewModel> _effectModelLookup = new();
-    private readonly Dictionary<CollisionEffectViewModel, Model3D> _effectModels = new();
+    private readonly Dictionary<CollisionEffectViewModel, EffectView> _effectViews = new();
+    private readonly HashSet<MdnSceneBatch> _texturedSources = new(ReferenceEqualityComparer.Instance);
+    private EffectModelSet _gameModels = EffectModelSet.Empty;
     private readonly Dictionary<Model3D, int[]> _trianglePrimLookup = new();
     private readonly Dictionary<CollisionPrimViewModel, int[]> _primTriangleLookup = new();
     private readonly Dictionary<CollisionGeoPrimViewModel, int[]> _geoPrimTriangleLookup = new();
@@ -79,20 +82,10 @@ public sealed class CollisionSceneController
         _sceneHost.ViewportControl.SetRenderMode(Avalonia3DControl.Materials.RenderMode.Fill);
 
         var blockModels = BuildBlockModels(geom, blocks);
-        var effectModels = new List<Model3D>();
-        foreach (var effectView in TreeTraversal.Flatten(effects, effect => effect.Children))
-        {
-            var model = CreateEffectMarker(effectView);
-            effectModels.Add(model);
-            _effectModelLookup[model] = effectView;
-            _effectModels[effectView] = model;
-        }
-
         _sceneHost.ReplaceLayer(SceneLayer.Collision, blockModels);
-        _sceneHost.ReplaceLayer(SceneLayer.Effects, effectModels);
+        RebuildEffectModels(effects);
         var grid = GeomSceneBuilder.BuildGridModel(geom);
         _sceneHost.ReplaceLayer(SceneLayer.Grid, grid == null ? Array.Empty<Model3D>() : new[] { grid });
-        UpdateEffectVisibility();
         FocusCamera(blockModels);
     }
 
@@ -280,7 +273,7 @@ public sealed class CollisionSceneController
         var previousBlockModel = _selectedBlockModel;
         var previousEffectModel = _selectedEffectModel;
         _selectedBlockModel = block != null && _blockModels.TryGetValue(block, out var blockModel) ? blockModel : null;
-        _selectedEffectModel = effect != null && _effectModels.TryGetValue(effect, out var effectModel) ? effectModel : null;
+        _selectedEffectModel = effect != null ? _effectViews.GetValueOrDefault(effect)?.Pin : null;
         _selectedPrim = prim;
         _selectedGeoPrim = geoPrim;
 
@@ -457,38 +450,71 @@ public sealed class CollisionSceneController
 
     public void UpdateEffect(CollisionEffectViewModel effect)
     {
-        if (_effectModels.TryGetValue(effect, out var model))
+        if (_effectViews.TryGetValue(effect, out var view))
         {
-            model.Position = new Vector3(effect.X, effect.Y, effect.Z);
+            view.Place(effect);
             _sceneHost.ViewportControl.RequestNextFrameRendering();
         }
 
         UpdateEffectVisibility();
     }
 
+    /// <summary>Shows what the game shows at the markers. Their pins are only there from afar.</summary>
+    public void SetGameModels(EffectModelSet models, IEnumerable<CollisionEffectViewModel> effects)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        _gameModels = models;
+        RebuildEffectModels(effects);
+    }
+
     public void RebuildEffectModels(IEnumerable<CollisionEffectViewModel> effects)
     {
         ArgumentNullException.ThrowIfNull(effects);
         _effectModelLookup.Clear();
-        _effectModels.Clear();
+        _effectViews.Clear();
         _selectedEffectModel = null;
-        var models = new List<Model3D>();
         foreach (var effect in TreeTraversal.Flatten(effects, effect => effect.Children))
         {
-            var model = CreateEffectMarker(effect);
-            models.Add(model);
-            _effectModelLookup[model] = effect;
-            _effectModels[effect] = model;
+            var parts = _gameModels.Create(effect.Effect, effect.Parent?.Effect);
+            var view = new EffectView(CreateEffectMarker(effect, parts.Count > 0), parts);
+            view.Place(effect);
+            _effectViews[effect] = view;
+            foreach (var model in view.Models)
+            {
+                _effectModelLookup[model] = effect;
+            }
         }
-        _sceneHost.ReplaceLayer(SceneLayer.Effects, models);
+        _sceneHost.ReplaceLayer(SceneLayer.Effects, _effectModelLookup.Keys);
+        ApplyGameTextures();
         UpdateEffectVisibility();
+    }
+
+    /// <summary>Every model has its textures only once in the memory of the graphics card.</summary>
+    private void ApplyGameTextures()
+    {
+        var viewport = _sceneHost.ViewportControl;
+        foreach (var part in _effectViews.Values.SelectMany(view => view.Parts))
+        {
+            if (_texturedSources.Add(part.Source))
+            {
+                MdnSceneRenderer.ApplyTextures(viewport, part.Source.Document, part.Source.Models, part.Source.Textures);
+            }
+            foreach (var (source, copy) in part.Source.Models.Zip(part.Models))
+            {
+                viewport.CopyTexture(source, copy);
+            }
+        }
     }
 
     public void UpdateEffectVisibility()
     {
-        foreach (var (viewModel, model) in _effectModels)
+        foreach (var (viewModel, view) in _effectViews)
         {
-            _sceneHost.SetModelVisible(SceneLayer.Effects, model, viewModel is { IsVisible: true, IsInMode: true });
+            var isShown = viewModel is { IsVisible: true, IsInMode: true };
+            foreach (var model in view.Models)
+            {
+                _sceneHost.SetModelVisible(SceneLayer.Effects, model, isShown);
+            }
         }
     }
 
@@ -538,17 +564,25 @@ public sealed class CollisionSceneController
 
     public void FocusOnEffect(CollisionEffectViewModel effect)
     {
-        if (_effectModels.TryGetValue(effect, out var model))
+        if (_effectViews.TryGetValue(effect, out var view))
         {
             var radius = new Vector3(EffectFocusRadius);
-            FocusOnBounds(model.Position - radius, model.Position + radius);
+            var (min, max) = (view.Pin.Position - radius, view.Pin.Position + radius);
+            foreach (var model in view.GameModels)
+            {
+                var bounds = model.GetBoundingBox();
+                min = Vector3.ComponentMin(min, bounds.Min);
+                max = Vector3.ComponentMax(max, bounds.Max);
+            }
+            FocusOnBounds(min, max);
         }
     }
 
-    public bool TryGetEffectModel(CollisionEffectViewModel effect, out Model3D model)
+    /// <summary>What stands for an effect in the viewport: its pin first, and then what the game shows there.</summary>
+    public IReadOnlyList<Model3D> FindEffectModels(CollisionEffectViewModel effect)
     {
         ArgumentNullException.ThrowIfNull(effect);
-        return _effectModels.TryGetValue(effect, out model!);
+        return _effectViews.GetValueOrDefault(effect)?.Models ?? [];
     }
 
     private void BuildTriangleLookups(
@@ -788,8 +822,9 @@ public sealed class CollisionSceneController
         }
     }
 
-    private Model3D CreateEffectMarker(CollisionEffectViewModel effect) => new EffectMarker(_sceneHost.Scene.Camera)
+    private Model3D CreateEffectMarker(CollisionEffectViewModel effect, bool hasGameModel) => new EffectMarker(_sceneHost.Scene.Camera)
     {
+        HasGameModel = hasGameModel,
         Name = $"Effect_{effect.IndexText}",
         Position = new Vector3(effect.X, effect.Y, effect.Z)
     };
@@ -832,7 +867,7 @@ public sealed class CollisionSceneController
         _blockModels.Clear();
         _blockBounds.Clear();
         _effectModelLookup.Clear();
-        _effectModels.Clear();
+        _effectViews.Clear();
         _trianglePrimLookup.Clear();
         _primTriangleLookup.Clear();
         _geoPrimTriangleLookup.Clear();
@@ -840,10 +875,34 @@ public sealed class CollisionSceneController
         _unfilteredIndices.Clear();
         _unfilteredTrianglePrimLookup.Clear();
         _unfilteredTrianglePolyLookup.Clear();
+        _texturedSources.Clear();
         _selectedBlockModel = null;
         _selectedEffectModel = null;
         _selectedPrim = null;
         _selectedGeoPrim = null;
     }
 
+    /// <summary>The models of an effect: its pin, and what the game shows there.</summary>
+    private sealed record EffectView(Model3D Pin, IReadOnlyList<EffectPart> Parts)
+    {
+        public IReadOnlyList<Model3D> GameModels { get; } = Parts.SelectMany(part => part.Models).ToArray();
+
+        public IReadOnlyList<Model3D> Models => [Pin, .. GameModels];
+
+        public void Place(CollisionEffectViewModel effect)
+        {
+            var position = new Vector3(effect.X, effect.Y, effect.Z);
+            Pin.Position = position;
+            foreach (var part in Parts)
+            {
+                foreach (var model in part.Models)
+                {
+                    model.Position = position;
+                    model.Rotation = part.IsTurned
+                        ? new Vector3(effect.RotationX, effect.RotationY, effect.RotationZ)
+                        : Vector3.Zero;
+                }
+            }
+        }
+    }
 }

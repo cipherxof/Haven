@@ -1719,7 +1719,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 {
                     PlacementEntity placement => placement.Models,
                     LightEntity light => light.Models,
-                    EffectEntity effect when _collisionEditor.FindEffectModel(effect.Effect) is { } model => [model],
+                    EffectEntity effect => _collisionEditor.FindEffectModels(effect.Effect),
                     _ => []
                 }).ToArray());
                 break;
@@ -1766,6 +1766,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
         CancelLightingBake();
         _gameModeReading?.Cancel();
+        _gameModelLoading?.Cancel();
         CancelManipulation();
     }
 
@@ -1815,21 +1816,16 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             {
                 var models = placement.Models.ToList();
                 if (UsesEffectPosition(placement.Placement) &&
-                    _collisionEditor.FindEffect(placement.Placement.SourceEffect!) is { } effect &&
-                    _collisionEditor.TryGetEffectModel(effect, out var effectModel))
+                    _collisionEditor.FindEffect(placement.Placement.SourceEffect!) is { } effect)
                 {
-                    models.Add(effectModel);
+                    models.AddRange(_collisionEditor.FindEffectModels(effect));
                 }
                 return new MapManipulationTarget(
                     placement, position, models, placement.Placement.Rotation ?? Vector3.Zero);
             }
             case EffectEntity effect:
             {
-                var models = new List<Model3D>();
-                if (_collisionEditor.TryGetEffectModel(effect.Effect, out var effectModel))
-                {
-                    models.Add(effectModel);
-                }
+                var models = _collisionEditor.FindEffectModels(effect.Effect).ToList();
                 foreach (var (placement, placementEntity) in _placements)
                 {
                     if (UsesEffectPosition(placement) &&
@@ -2086,8 +2082,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         var previousLights = SelectedTogether().OfType<LightEntity>().ToArray();
         _selectedEntity = entity;
-        _sceneHost.OutlineModels(
-            SelectedTogether().OfType<PlacementEntity>().SelectMany(placement => placement.Models).ToArray());
+        OutlineSelection();
         MarkSelectedCamera();
         SelectedAttributes?.Dispose();
         SelectedAttributes = entity switch
@@ -2117,6 +2112,16 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             RebuildLightScene();
         }
     }
+
+    private void OutlineSelection() => _sceneHost.OutlineModels(SelectedTogether()
+        .SelectMany(entity => entity switch
+        {
+            PlacementEntity placement => placement.Models,
+            // The first one is the pin, which shows by its colour that it is selected.
+            EffectEntity effect => _collisionEditor.FindEffectModels(effect.Effect).Skip(1),
+            _ => []
+        })
+        .ToArray());
 
     private void SetSelectedOutlineItem(object? item)
     {
