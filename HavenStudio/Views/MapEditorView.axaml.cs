@@ -38,8 +38,6 @@ public partial class MapEditorView : UserControl
     {
         ModeBar.IsVisible = ViewModel is { } viewModel &&
             (viewModel.MapEditor.IsCollisionMode || viewModel.MapEditor.IsNavigationMode);
-        // It would cover a corner of the picture.
-        Minimap.IsVisible = ViewModel?.MapEditor.IsCameraView != true;
         var stackTop = ViewBar.Bounds.Width + ModeBar.Bounds.Width + 3 * Gap > Bounds.Width;
         SetMargin(ModeBar, new Thickness(Gap, stackTop ? ViewBar.Bounds.Height + 2 * Gap : Gap, Gap, Gap));
         var stackBottom = Dock.Bounds.Width + 2 * (Minimap.Bounds.Width + 2 * Gap) > Bounds.Width;

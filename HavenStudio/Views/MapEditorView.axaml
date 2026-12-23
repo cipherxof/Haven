@@ -231,9 +231,12 @@
         </StackPanel>
 
         <!-- Bottom: messages, tools and minimap -->
-        <views:MinimapView x:Name="Minimap"
-                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14"
-                           DataContext="{Binding Minimap}"/>
+        <!-- The card itself knows when there is something to show. It would cover a corner of what a camera sees. -->
+        <Panel IsVisible="{Binding !MapEditor.IsCameraView}">
+            <views:MinimapView x:Name="Minimap"
+                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14"
+                               DataContext="{Binding Minimap}"/>
+        </Panel>
 
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="14" Spacing="9">
             <Border Classes="floating" MaxWidth="650" HorizontalAlignment="Center" Padding="15,9,7,9" IsVisible="{Binding MapEditor.HasNotice}">
