@@ -16,6 +16,15 @@
             <Setter Property="Margin" Value="5,7"/>
             <Setter Property="Background" Value="#2B2E34"/>
         </Style>
+        <Style Selector="Border.hint[IsVisible=True]">
+            <Style.Animations>
+                <Animation Duration="0:0:3" FillMode="Forward">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1"/></KeyFrame>
+                    <KeyFrame Cue="85%"><Setter Property="Opacity" Value="1"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
         <Style Selector="Button.legendEntry.off">
             <Setter Property="Opacity" Value="0.35"/>
         </Style>
@@ -29,233 +38,6 @@
     <Panel ClipToBounds="True">
         <ContentControl Content="{Binding ViewportControl}"/>
         <views:NavigationOverlay/>
-        <views:CollisionOverlay/>
-        <views:MapSelectionOverlay/>
-        <views:MapGizmoOverlay/>
-        <views:CameraFrameOverlay/>
-
-        <Canvas IsHitTestVisible="False">
-            <Border Canvas.Left="{Binding MapEditor.SelectionBox.X}" Canvas.Top="{Binding MapEditor.SelectionBox.Y}"
-                    Width="{Binding MapEditor.SelectionBox.Width}" Height="{Binding MapEditor.SelectionBox.Height}"
-                    IsVisible="{Binding MapEditor.HasSelectionBox}"
-                    BorderThickness="1" BorderBrush="#4CE66B" Background="#224CE66B"/>
-        </Canvas>
-
-        <!-- View controls -->
-        <Border x:Name="ViewBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Perspective" IsChecked="{Binding IsPerspective}"/>
-                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Overhead" IsChecked="{Binding IsOverhead}"
-                             ToolTip.Tip="Look straight down on the stage (V)"/>
-                <Border Classes="divider"/>
-                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Shaded" IsChecked="{Binding MapEditor.IsShaded}"/>
-                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Wireframe" IsChecked="{Binding MapEditor.IsWireframe}"/>
-                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Game lighting" IsChecked="{Binding MapEditor.IsGameLit}"
-                             IsEnabled="{Binding MapEditor.HasLights}"
-                             ToolTip.Tip="Show the stage with the lights, shadows and colors of the game"
-                             ToolTip.ShowOnDisabled="True"/>
-                <Border Classes="divider"/>
-                <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.GridVisible}" ToolTip.Tip="Grid">
-                    <LucideIcon Kind="Grid3x3"/>
-                </ToggleButton>
-                <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.IsGrassVisible}"
-                              IsVisible="{Binding MapEditor.HasGrass}" ToolTip.Tip="Grass">
-                    <LucideIcon Kind="Sprout"/>
-                </ToggleButton>
-            </StackPanel>
-        </Border>
-
-        <!-- Below the view controls, which fill a narrow window already -->
-        <Border x:Name="LookBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,64,14,14"
-                IsVisible="{Binding MapEditor.HasExposure}">
-            <StackPanel Orientation="Horizontal" Spacing="5">
-                <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.LockExposure}"
-                              ToolTip.Tip="Keep the brightness as it is now when the camera moves">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <LucideIcon Kind="Aperture"/>
-                        <TextBlock Text="Lock exposure"/>
-                    </StackPanel>
-                </ToggleButton>
-                <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.ShowFog}"
-                              IsVisible="{Binding MapEditor.HasFog}"
-                              ToolTip.Tip="Show the fog of the stage. Without it, the stage can also be seen from far away.">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <LucideIcon Kind="CloudFog"/>
-                        <TextBlock Text="Fog"/>
-                    </StackPanel>
-                </ToggleButton>
-                <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnEditLook"
-                        IsVisible="{Binding MapEditor.LookSettings.IsAvailable}"
-                        ToolTip.Tip="Change the sun, sky, fog and picture of the stage in the inspector">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <LucideIcon Kind="SlidersHorizontal"/>
-                        <TextBlock Text="Edit look"/>
-                    </StackPanel>
-                </Button>
-                <ComboBox Width="290"
-                          IsVisible="{Binding MapEditor.HasLooks}"
-                          ToolTip.Tip="The script has several looks for this stage. The game chooses one by these conditions."
-                          ItemsSource="{Binding MapEditor.Looks}"
-                          SelectedItem="{Binding MapEditor.SelectedLook}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="gcx:StageLookOption">
-                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-            </StackPanel>
-        </Border>
-
-        <Border x:Name="GameModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14"
-                IsVisible="{Binding MapEditor.HasGameModes}">
-            <StackPanel Orientation="Horizontal" Spacing="5">
-                <LucideIcon Kind="Gamepad2" Margin="9,0,2,0"/>
-                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding MapEditor.IsGameModeBarOpen}">
-                    <ComboBox Width="190"
-                              ToolTip.Tip="Show only the spawns, bases, targets and items that the game uses in one mode"
-                              ItemsSource="{Binding MapEditor.GameModes}"
-                              SelectedItem="{Binding MapEditor.SelectedGameMode}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="editors:GameModeOption">
-                                <TextBlock Text="{Binding Name}"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.IsSmallRoom}"
-                                  IsVisible="{Binding MapEditor.HasGameMode}"
-                                  ToolTip.Tip="Show the spawns that the game uses with 8 players or fewer">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <LucideIcon Kind="Users"/>
-                            <TextBlock Text="Small room"/>
-                        </StackPanel>
-                    </ToggleButton>
-                    <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.ShowSharedEffects}"
-                                  IsVisible="{Binding MapEditor.HasGameMode}"
-                                  ToolTip.Tip="Also show the effects that are the same in every mode, such as sounds, smoke and boxes">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <LucideIcon Kind="Layers"/>
-                            <TextBlock Text="Shared effects"/>
-                        </StackPanel>
-                    </ToggleButton>
-                </StackPanel>
-                <!-- Effects are missing on the map while a mode is chosen, so its name stays. -->
-                <TextBlock VerticalAlignment="Center" Margin="2,0" Text="{Binding MapEditor.SelectedGameMode.Name}">
-                    <TextBlock.IsVisible>
-                        <MultiBinding Converter="{x:Static BoolConverters.And}">
-                            <Binding Path="!MapEditor.IsGameModeBarOpen"/>
-                            <Binding Path="MapEditor.HasGameMode"/>
-                        </MultiBinding>
-                    </TextBlock.IsVisible>
-                </TextBlock>
-                <ToggleButton x:Name="GameModeToggle" Theme="{StaticResource ChipTheme}" Classes="bare" Padding="7"
-                              IsChecked="{Binding MapEditor.IsGameModeBarOpen}" ToolTip.Tip="Show or hide the game modes">
-                    <Panel>
-                        <LucideIcon Kind="ChevronRight" Size="16" IsVisible="{Binding #GameModeToggle.IsChecked}"/>
-                        <LucideIcon Kind="ChevronLeft" Size="16" IsVisible="{Binding !#GameModeToggle.IsChecked}"/>
-                    </Panel>
-                </ToggleButton>
-            </StackPanel>
-        </Border>
-
-        <!-- Controls that belong to the current mode -->
-        <Border x:Name="ModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14">
-            <Panel>
-                <StackPanel IsVisible="{Binding MapEditor.IsCollisionMode}" Spacing="5">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.IsCamoView}"
-                                      IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
-                                      ToolTip.Tip="Show and edit what OctoCamo copies from the collision">
-                            <TextBlock Text="OctoCamo"/>
-                        </ToggleButton>
-                        <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCamoView}">
-                            <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Cloth"
-                                         IsChecked="{Binding MapEditor.IsCamoCloth}" ToolTip.Tip="The colour of the cloth. Magenta where the stage has no value for it"/>
-                            <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Muscle suit"
-                                         IsChecked="{Binding MapEditor.IsCamoPattern}" ToolTip.Tip="The pattern of the muscle suit. Magenta where there is no picture of it"/>
-                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Content="Choose patterns…"
-                                    IsVisible="{Binding MapEditor.CamoNeedsPatternFile}" Click="OnChoosePatterns"/>
-                        </StackPanel>
-                        <TextBlock Classes="label" Margin="9,0,2,0" Text="Show"/>
-                        <ComboBox Width="174"
-                                  ToolTip.Tip="Show only collision primitives that have this attribute"
-                                  ItemsSource="{Binding CollisionEditor.CollisionFlagFilters}"
-                                  SelectedItem="{Binding CollisionEditor.SelectedCollisionFlagFilter}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="editors:CollisionFlagFilterOption">
-                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
-                                      IsChecked="{Binding CollisionEditor.ShowEdges}"
-                                      ToolTip.Tip="Outline every face">
-                            <LucideIcon Kind="SquareDashed"/>
-                        </ToggleButton>
-                        <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
-                                      IsChecked="{Binding CollisionEditor.WireframeMode}"
-                                      IsEnabled="{Binding MapEditor.CollisionVisible}"
-                                      ToolTip.Tip="Draw only the collision as wireframe">
-                            <LucideIcon Kind="VectorSquare"/>
-                        </ToggleButton>
-                    </StackPanel>
-                    <!-- The legend. It is as wide as the controls above it. -->
-                    <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled"
-                                  IsVisible="{Binding !MapEditor.IsCamoView}">
-                        <ItemsControl ItemsSource="{Binding CollisionEditor.Legend}" Width="380">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="editors:CollisionLegendEntry">
-                                    <Button Theme="{StaticResource QuietButtonTheme}" Classes="legendEntry" Width="190" Padding="7,4"
-                                            HorizontalContentAlignment="Stretch" Classes.off="{Binding !IsShown}"
-                                            ToolTip.Tip="{Binding ToolTip}" Click="OnToggleKind" PointerReleased="OnShowOnlyKind">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                                            <Border Width="11" Height="11" CornerRadius="3" VerticalAlignment="Center" Background="{Binding Brush}"/>
-                                            <TextBlock Grid.Column="1" FontSize="13.5" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
-                                            <TextBlock Grid.Column="2" Classes="muted" FontSize="12.5" VerticalAlignment="Center" Text="{Binding CountText}"/>
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </StackPanel>
-                <StackPanel Width="352" IsVisible="{Binding MapEditor.IsNavigationMode}">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Classes="muted" Margin="9,0" VerticalAlignment="Center" FontSize="14" Text="{Binding MapEditor.NavigationCounts}"/>
-                        <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="12,7" ToolTip.Tip="Open, save and export navigation files, or filter them by height">
-                            <StackPanel Classes="tool">
-                                <TextBlock Text="Files"/>
-                                <LucideIcon Kind="ChevronDown" Size="15"/>
-                            </StackPanel>
-                            <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedRight">
-                                    <views:NavigationEditorView DataContext="{Binding MapEditor.NavigationEditor}"/>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </Grid>
-                    <!-- The legend. Click a zone to highlight it, and again to show all zones. -->
-                    <ListBox x:Name="ZoneLegend" Classes="legend" Margin="2,2,2,3" SelectionMode="Toggle"
-                             IsVisible="{Binding MapEditor.HasNavigationZones}"
-                             ItemsSource="{Binding MapEditor.NavigationZones}"
-                             SelectedItem="{Binding MapEditor.HighlightedNavigationZone}">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="editors:NavigationZoneOption">
-                                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Details}">
-                                    <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding Color}"/>
-                                    <TextBlock FontSize="13.5" Text="{Binding Name}"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </StackPanel>
-            </Panel>
-        </Border>
 
         <!-- First run -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9" IsVisible="{Binding !HasStage}">
@@ -281,161 +63,401 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- Bottom: messages, tools and minimap -->
-        <!-- The card itself knows when there is something to show. It would cover a corner of what a camera sees. -->
-        <Panel IsVisible="{Binding !MapEditor.IsCameraView}">
-            <views:MinimapView x:Name="Minimap"
-                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14"
-                               DataContext="{Binding Minimap}"/>
+        <!-- Everything that is not part of the picture -->
+        <Panel IsVisible="{Binding !IsFullscreen}">
+            <views:CollisionOverlay/>
+            <views:MapSelectionOverlay/>
+            <views:MapGizmoOverlay/>
+            <views:CameraFrameOverlay/>
+
+            <Canvas IsHitTestVisible="False">
+                <Border Canvas.Left="{Binding MapEditor.SelectionBox.X}" Canvas.Top="{Binding MapEditor.SelectionBox.Y}"
+                        Width="{Binding MapEditor.SelectionBox.Width}" Height="{Binding MapEditor.SelectionBox.Height}"
+                        IsVisible="{Binding MapEditor.HasSelectionBox}"
+                        BorderThickness="1" BorderBrush="#4CE66B" Background="#224CE66B"/>
+            </Canvas>
+
+            <!-- View controls -->
+            <Border x:Name="ViewBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Perspective" IsChecked="{Binding IsPerspective}"/>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Overhead" IsChecked="{Binding IsOverhead}"
+                                 ToolTip.Tip="Look straight down on the stage (V)"/>
+                    <Border Classes="divider"/>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Shaded" IsChecked="{Binding MapEditor.IsShaded}"/>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Wireframe" IsChecked="{Binding MapEditor.IsWireframe}"/>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Game lighting" IsChecked="{Binding MapEditor.IsGameLit}"
+                                 IsEnabled="{Binding MapEditor.HasLights}"
+                                 ToolTip.Tip="Show the stage with the lights, shadows and colors of the game"
+                                 ToolTip.ShowOnDisabled="True"/>
+                    <Border Classes="divider"/>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.GridVisible}" ToolTip.Tip="Grid">
+                        <LucideIcon Kind="Grid3x3"/>
+                    </ToggleButton>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.IsGrassVisible}"
+                                  IsVisible="{Binding MapEditor.HasGrass}" ToolTip.Tip="Grass">
+                        <LucideIcon Kind="Sprout"/>
+                    </ToggleButton>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding IsFullscreen}"
+                                  ToolTip.Tip="Show only this view, on the full screen (F11)">
+                        <LucideIcon Kind="Maximize"/>
+                    </ToggleButton>
+                </StackPanel>
+            </Border>
+
+            <!-- Below the view controls, which fill a narrow window already -->
+            <Border x:Name="LookBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,64,14,14"
+                    IsVisible="{Binding MapEditor.HasExposure}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.LockExposure}"
+                                  ToolTip.Tip="Keep the brightness as it is now when the camera moves">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <LucideIcon Kind="Aperture"/>
+                            <TextBlock Text="Lock exposure"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.ShowFog}"
+                                  IsVisible="{Binding MapEditor.HasFog}"
+                                  ToolTip.Tip="Show the fog of the stage. Without it, the stage can also be seen from far away.">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <LucideIcon Kind="CloudFog"/>
+                            <TextBlock Text="Fog"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnEditLook"
+                            IsVisible="{Binding MapEditor.LookSettings.IsAvailable}"
+                            ToolTip.Tip="Change the sun, sky, fog and picture of the stage in the inspector">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <LucideIcon Kind="SlidersHorizontal"/>
+                            <TextBlock Text="Edit look"/>
+                        </StackPanel>
+                    </Button>
+                    <ComboBox Width="290"
+                              IsVisible="{Binding MapEditor.HasLooks}"
+                              ToolTip.Tip="The script has several looks for this stage. The game chooses one by these conditions."
+                              ItemsSource="{Binding MapEditor.Looks}"
+                              SelectedItem="{Binding MapEditor.SelectedLook}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="gcx:StageLookOption">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="GameModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14"
+                    IsVisible="{Binding MapEditor.HasGameModes}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <LucideIcon Kind="Gamepad2" Margin="9,0,2,0"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding MapEditor.IsGameModeBarOpen}">
+                        <ComboBox Width="190"
+                                  ToolTip.Tip="Show only the spawns, bases, targets and items that the game uses in one mode"
+                                  ItemsSource="{Binding MapEditor.GameModes}"
+                                  SelectedItem="{Binding MapEditor.SelectedGameMode}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="editors:GameModeOption">
+                                    <TextBlock Text="{Binding Name}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.IsSmallRoom}"
+                                      IsVisible="{Binding MapEditor.HasGameMode}"
+                                      ToolTip.Tip="Show the spawns that the game uses with 8 players or fewer">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <LucideIcon Kind="Users"/>
+                                <TextBlock Text="Small room"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.ShowSharedEffects}"
+                                      IsVisible="{Binding MapEditor.HasGameMode}"
+                                      ToolTip.Tip="Also show the effects that are the same in every mode, such as sounds, smoke and boxes">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <LucideIcon Kind="Layers"/>
+                                <TextBlock Text="Shared effects"/>
+                            </StackPanel>
+                        </ToggleButton>
+                    </StackPanel>
+                    <!-- Effects are missing on the map while a mode is chosen, so its name stays. -->
+                    <TextBlock VerticalAlignment="Center" Margin="2,0" Text="{Binding MapEditor.SelectedGameMode.Name}">
+                        <TextBlock.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="!MapEditor.IsGameModeBarOpen"/>
+                                <Binding Path="MapEditor.HasGameMode"/>
+                            </MultiBinding>
+                        </TextBlock.IsVisible>
+                    </TextBlock>
+                    <ToggleButton x:Name="GameModeToggle" Theme="{StaticResource ChipTheme}" Classes="bare" Padding="7"
+                                  IsChecked="{Binding MapEditor.IsGameModeBarOpen}" ToolTip.Tip="Show or hide the game modes">
+                        <Panel>
+                            <LucideIcon Kind="ChevronRight" Size="16" IsVisible="{Binding #GameModeToggle.IsChecked}"/>
+                            <LucideIcon Kind="ChevronLeft" Size="16" IsVisible="{Binding !#GameModeToggle.IsChecked}"/>
+                        </Panel>
+                    </ToggleButton>
+                </StackPanel>
+            </Border>
+
+            <!-- Controls that belong to the current mode -->
+            <Border x:Name="ModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14">
+                <Panel>
+                    <StackPanel IsVisible="{Binding MapEditor.IsCollisionMode}" Spacing="5">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.IsCamoView}"
+                                          IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
+                                          ToolTip.Tip="Show and edit what OctoCamo copies from the collision">
+                                <TextBlock Text="OctoCamo"/>
+                            </ToggleButton>
+                            <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCamoView}">
+                                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Cloth"
+                                             IsChecked="{Binding MapEditor.IsCamoCloth}" ToolTip.Tip="The colour of the cloth. Magenta where the stage has no value for it"/>
+                                <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Camo" Content="Muscle suit"
+                                             IsChecked="{Binding MapEditor.IsCamoPattern}" ToolTip.Tip="The pattern of the muscle suit. Magenta where there is no picture of it"/>
+                                <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Content="Choose patterns…"
+                                        IsVisible="{Binding MapEditor.CamoNeedsPatternFile}" Click="OnChoosePatterns"/>
+                            </StackPanel>
+                            <TextBlock Classes="label" Margin="9,0,2,0" Text="Show"/>
+                            <ComboBox Width="174"
+                                      ToolTip.Tip="Show only collision primitives that have this attribute"
+                                      ItemsSource="{Binding CollisionEditor.CollisionFlagFilters}"
+                                      SelectedItem="{Binding CollisionEditor.SelectedCollisionFlagFilter}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="editors:CollisionFlagFilterOption">
+                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
+                                          IsChecked="{Binding CollisionEditor.ShowEdges}"
+                                          ToolTip.Tip="Outline every face">
+                                <LucideIcon Kind="SquareDashed"/>
+                            </ToggleButton>
+                            <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon"
+                                          IsChecked="{Binding CollisionEditor.WireframeMode}"
+                                          IsEnabled="{Binding MapEditor.CollisionVisible}"
+                                          ToolTip.Tip="Draw only the collision as wireframe">
+                                <LucideIcon Kind="VectorSquare"/>
+                            </ToggleButton>
+                        </StackPanel>
+                        <!-- The legend. It is as wide as the controls above it. -->
+                        <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled"
+                                      IsVisible="{Binding !MapEditor.IsCamoView}">
+                            <ItemsControl ItemsSource="{Binding CollisionEditor.Legend}" Width="380">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="editors:CollisionLegendEntry">
+                                        <Button Theme="{StaticResource QuietButtonTheme}" Classes="legendEntry" Width="190" Padding="7,4"
+                                                HorizontalContentAlignment="Stretch" Classes.off="{Binding !IsShown}"
+                                                ToolTip.Tip="{Binding ToolTip}" Click="OnToggleKind" PointerReleased="OnShowOnlyKind">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                                <Border Width="11" Height="11" CornerRadius="3" VerticalAlignment="Center" Background="{Binding Brush}"/>
+                                                <TextBlock Grid.Column="1" FontSize="13.5" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                                                <TextBlock Grid.Column="2" Classes="muted" FontSize="12.5" VerticalAlignment="Center" Text="{Binding CountText}"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                    <StackPanel Width="352" IsVisible="{Binding MapEditor.IsNavigationMode}">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="muted" Margin="9,0" VerticalAlignment="Center" FontSize="14" Text="{Binding MapEditor.NavigationCounts}"/>
+                            <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="12,7" ToolTip.Tip="Open, save and export navigation files, or filter them by height">
+                                <StackPanel Classes="tool">
+                                    <TextBlock Text="Files"/>
+                                    <LucideIcon Kind="ChevronDown" Size="15"/>
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                        <views:NavigationEditorView DataContext="{Binding MapEditor.NavigationEditor}"/>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                        <!-- The legend. Click a zone to highlight it, and again to show all zones. -->
+                        <ListBox x:Name="ZoneLegend" Classes="legend" Margin="2,2,2,3" SelectionMode="Toggle"
+                                 IsVisible="{Binding MapEditor.HasNavigationZones}"
+                                 ItemsSource="{Binding MapEditor.NavigationZones}"
+                                 SelectedItem="{Binding MapEditor.HighlightedNavigationZone}">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="editors:NavigationZoneOption">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Details}">
+                                        <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding Color}"/>
+                                        <TextBlock FontSize="13.5" Text="{Binding Name}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                </Panel>
+            </Border>
+
+            <!-- Bottom: messages, tools and minimap -->
+            <!-- The card itself knows when there is something to show. It would cover a corner of what a camera sees. -->
+            <Panel IsVisible="{Binding !MapEditor.IsCameraView}">
+                <views:MinimapView x:Name="Minimap"
+                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14"
+                                   DataContext="{Binding Minimap}"/>
+            </Panel>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="14" Spacing="9">
+                <Border Classes="floating" MaxWidth="650" HorizontalAlignment="Center" Padding="15,9,7,9" IsVisible="{Binding MapEditor.HasNotice}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="14" Text="{Binding MapEditor.Notice}"/>
+                        <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" VerticalAlignment="Top" Padding="6" Click="OnDismissNotice" ToolTip.Tip="Dismiss">
+                            <LucideIcon Kind="X" Size="15"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <Border Classes="floating" HorizontalAlignment="Center" IsVisible="{Binding MapEditor.IsCameraView}">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,7" Click="OnPreviousCamera" ToolTip.Tip="The camera before this one">
+                            <LucideIcon Kind="ChevronLeft"/>
+                        </Button>
+                        <TextBlock MinWidth="126" TextAlignment="Center" VerticalAlignment="Center" Text="{Binding MapEditor.ViewedCameraText}"/>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,7" Click="OnNextCamera" ToolTip.Tip="The next camera">
+                            <LucideIcon Kind="ChevronRight"/>
+                        </Button>
+                        <Border Classes="divider"/>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnKeepCameraView"
+                                ToolTip.Tip="Move the camera to where you are now. Fly around as usual to find a better view first.">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Check"/><TextBlock Text="Keep this view"/></StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnCloseCameraView"
+                                ToolTip.Tip="Return to where you were before (Esc)">
+                            <StackPanel Classes="tool"><LucideIcon Kind="X"/><TextBlock Text="Close"/></StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="Dock" Classes="floating" HorizontalAlignment="Center" IsVisible="{Binding HasStage}">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
+                                     IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.Select}}"
+                                     ToolTip.Tip="Click to select. Drag to move; hold Shift to change height only, or hold X, Y or Z to lock an axis.">
+                            <StackPanel Classes="tool"><LucideIcon Kind="MousePointer2"/><TextBlock Text="Select"/></StackPanel>
+                        </RadioButton>
+
+                        <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsSceneMode}">
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddObject"
+                                    ToolTip.Tip="Choose a model from this stage or the whole game (Ctrl+P)">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Box"/><TextBlock Text="Add object"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddEffect"
+                                    IsEnabled="{Binding CollisionEditor.CanAddEffect}"
+                                    ToolTip.Tip="Add an effect where you clicked last, or in the middle of the view">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Sparkles"/><TextBlock Text="Add effect"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddCamera"
+                                    IsEnabled="{Binding MapEditor.CanAddCamera}"
+                                    ToolTip.Tip="{Binding MapEditor.AddCameraToolTip}" ToolTip.ShowOnDisabled="True">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Video"/><TextBlock Text="Add camera"/></StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCollisionMode}">
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" IsEnabled="{Binding CollisionEditor.HasGeomLoaded}">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Upload"/><TextBlock Text="Import"/></StackPanel>
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="Top">
+                                        <MenuItem Header="Positions from glTF…" Click="OnImportPositions"/>
+                                        <MenuItem Header="Edited mesh from glTF…" Click="OnImportMesh"/>
+                                        <MenuItem Header="All collision and markers from glTF…" Click="OnBuildFromGltf"/>
+                                        <MenuItem Header="Effects from another GEOM…" Click="OnTransportEffects"/>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnExportGltf"
+                                    IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
+                                    ToolTip.Tip="Export this stage's collision as glTF">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Download"/><TextBlock Text="Export glTF"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnNewGeom" ToolTip.Tip="Create a new GEOM from a glTF file">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="New GEOM"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnHideCollision"
+                                    IsEnabled="{Binding CollisionEditor.CanHideSelection}"
+                                    ToolTip.Tip="Hide the selected primitive or block from the view (H)">
+                                <StackPanel Classes="tool"><LucideIcon Kind="EyeOff"/><TextBlock Text="Hide"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnIsolateCollision"
+                                    IsEnabled="{Binding CollisionEditor.CanHideSelection}"
+                                    ToolTip.Tip="Show only the selected primitive or block (Shift+H)">
+                                <StackPanel Classes="tool"><LucideIcon Kind="ScanEye"/><TextBlock Text="Isolate"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnShowAllCollision"
+                                    IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
+                                    ToolTip.Tip="Show all collision again (Alt+H)">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Eye"/><TextBlock Text="Show all"/></StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsLightingMode}">
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddLight"
+                                    IsEnabled="{Binding MapEditor.CanEditSelectedLightStructure}"
+                                    ToolTip.Tip="Add a light to the selected light's group" ToolTip.ShowOnDisabled="True">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Sun"/><TextBlock Text="Add light"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddLightGroup"
+                                    IsEnabled="{Binding MapEditor.CanAddLightGroup}">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="Add light group"/></StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsNavigationMode}">
+                            <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
+                                         IsEnabled="{Binding MapEditor.NavigationEditor.CanEditNode}"
+                                         IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.ConnectNode}}"
+                                         ToolTip.Tip="Link the selected node to the next node you click" ToolTip.ShowOnDisabled="True">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Link"/><TextBlock Text="Connect"/></StackPanel>
+                            </RadioButton>
+                            <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
+                                         IsEnabled="{Binding MapEditor.NavigationEditor.CanEditNode}"
+                                         IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.RouteTo}}"
+                                         ToolTip.Tip="Preview the route from the selected node to the next node you click" ToolTip.ShowOnDisabled="True">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Route"/><TextBlock Text="Route to"/></StackPanel>
+                            </RadioButton>
+                            <Button x:Name="GenerateButton" Theme="{StaticResource QuietButtonTheme}" Padding="12,7"
+                                    IsEnabled="{Binding MapEditor.NavigationEditor.CanGenerate}"
+                                    ToolTip.Tip="Generate ZON and NV2 from the loaded GEOM. Save or discard navigation edits first."
+                                    ToolTip.ShowOnDisabled="True">
+                                <StackPanel Classes="tool"><LucideIcon Kind="WandSparkles"/><TextBlock Text="Generate"/></StackPanel>
+                                <Button.Flyout>
+                                    <Flyout Placement="Top">
+                                        <StackPanel Width="290" Spacing="10">
+                                            <TextBlock Classes="heading" Text="Generate navigation"/>
+                                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                       Text="Builds new .gen.zon and .gen.nv2 files from the loaded GEOM and opens them. Existing generated files are replaced."/>
+                                            <Grid ColumnDefinitions="*,104">
+                                                <TextBlock Classes="label" Text="Node stride"/>
+                                                <TextBox Grid.Column="1" Watermark="auto" Text="{Binding MapEditor.NavigationEditor.NodeStride}"
+                                                         ToolTip.Tip="Grid cells between generated nodes; higher is sparser. Empty starts at 4 and coarsens to fit the 256-node cap."/>
+                                            </Grid>
+                                            <Button Classes="primary" HorizontalAlignment="Stretch" Content="Generate" Click="OnGenerate"/>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnFrame"
+                                IsEnabled="{Binding MapEditor.CanFrameSelection}" ToolTip.Tip="Move the camera to the selection (F)">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Focus"/><TextBlock Text="Frame"/></StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </Panel>
 
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="14" Spacing="9">
-            <Border Classes="floating" MaxWidth="650" HorizontalAlignment="Center" Padding="15,9,7,9" IsVisible="{Binding MapEditor.HasNotice}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
-                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="14" Text="{Binding MapEditor.Notice}"/>
-                    <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" VerticalAlignment="Top" Padding="6" Click="OnDismissNotice" ToolTip.Tip="Dismiss">
-                        <LucideIcon Kind="X" Size="15"/>
-                    </Button>
-                </Grid>
-            </Border>
-
-            <Border Classes="floating" HorizontalAlignment="Center" IsVisible="{Binding MapEditor.IsCameraView}">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,7" Click="OnPreviousCamera" ToolTip.Tip="The camera before this one">
-                        <LucideIcon Kind="ChevronLeft"/>
-                    </Button>
-                    <TextBlock MinWidth="126" TextAlignment="Center" VerticalAlignment="Center" Text="{Binding MapEditor.ViewedCameraText}"/>
-                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,7" Click="OnNextCamera" ToolTip.Tip="The next camera">
-                        <LucideIcon Kind="ChevronRight"/>
-                    </Button>
-                    <Border Classes="divider"/>
-                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnKeepCameraView"
-                            ToolTip.Tip="Move the camera to where you are now. Fly around as usual to find a better view first.">
-                        <StackPanel Classes="tool"><LucideIcon Kind="Check"/><TextBlock Text="Keep this view"/></StackPanel>
-                    </Button>
-                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnCloseCameraView"
-                            ToolTip.Tip="Return to where you were before (Esc)">
-                        <StackPanel Classes="tool"><LucideIcon Kind="X"/><TextBlock Text="Close"/></StackPanel>
-                    </Button>
-                </StackPanel>
-            </Border>
-
-            <Border x:Name="Dock" Classes="floating" HorizontalAlignment="Center" IsVisible="{Binding HasStage}">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
-                                 IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.Select}}"
-                                 ToolTip.Tip="Click to select. Drag to move; hold Shift to change height only, or hold X, Y or Z to lock an axis.">
-                        <StackPanel Classes="tool"><LucideIcon Kind="MousePointer2"/><TextBlock Text="Select"/></StackPanel>
-                    </RadioButton>
-
-                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsSceneMode}">
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddObject"
-                                ToolTip.Tip="Choose a model from this stage or the whole game (Ctrl+P)">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Box"/><TextBlock Text="Add object"/></StackPanel>
-                        </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddEffect"
-                                IsEnabled="{Binding CollisionEditor.CanAddEffect}"
-                                ToolTip.Tip="Add an effect where you clicked last, or in the middle of the view">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Sparkles"/><TextBlock Text="Add effect"/></StackPanel>
-                        </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddCamera"
-                                IsEnabled="{Binding MapEditor.CanAddCamera}"
-                                ToolTip.Tip="{Binding MapEditor.AddCameraToolTip}" ToolTip.ShowOnDisabled="True">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Video"/><TextBlock Text="Add camera"/></StackPanel>
-                        </Button>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsCollisionMode}">
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" IsEnabled="{Binding CollisionEditor.HasGeomLoaded}">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Upload"/><TextBlock Text="Import"/></StackPanel>
-                            <Button.Flyout>
-                                <MenuFlyout Placement="Top">
-                                    <MenuItem Header="Positions from glTF…" Click="OnImportPositions"/>
-                                    <MenuItem Header="Edited mesh from glTF…" Click="OnImportMesh"/>
-                                    <MenuItem Header="All collision and markers from glTF…" Click="OnBuildFromGltf"/>
-                                    <MenuItem Header="Effects from another GEOM…" Click="OnTransportEffects"/>
-                                </MenuFlyout>
-                            </Button.Flyout>
-                        </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnExportGltf"
-                                IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
-                                ToolTip.Tip="Export this stage's collision as glTF">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Download"/><TextBlock Text="Export glTF"/></StackPanel>
-                        </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnNewGeom" ToolTip.Tip="Create a new GEOM from a glTF file">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="New GEOM"/></StackPanel>
-                        </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnHideCollision"
-                                IsEnabled="{Binding CollisionEditor.CanHideSelection}"
-                                ToolTip.Tip="Hide the selected primitive or block from the view (H)">
-                            <StackPanel Classes="tool"><LucideIcon Kind="EyeOff"/><TextBlock Text="Hide"/></StackPanel>
-                        </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnIsolateCollision"
-                                IsEnabled="{Binding CollisionEditor.CanHideSelection}"
-                                ToolTip.Tip="Show only the selected primitive or block (Shift+H)">
-                            <StackPanel Classes="tool"><LucideIcon Kind="ScanEye"/><TextBlock Text="Isolate"/></StackPanel>
-                        </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnShowAllCollision"
-                                IsEnabled="{Binding CollisionEditor.HasGeomLoaded}"
-                                ToolTip.Tip="Show all collision again (Alt+H)">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Eye"/><TextBlock Text="Show all"/></StackPanel>
-                        </Button>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsLightingMode}">
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddLight"
-                                IsEnabled="{Binding MapEditor.CanEditSelectedLightStructure}"
-                                ToolTip.Tip="Add a light to the selected light's group" ToolTip.ShowOnDisabled="True">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Sun"/><TextBlock Text="Add light"/></StackPanel>
-                        </Button>
-                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddLightGroup"
-                                IsEnabled="{Binding MapEditor.CanAddLightGroup}">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="Add light group"/></StackPanel>
-                        </Button>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsNavigationMode}">
-                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
-                                     IsEnabled="{Binding MapEditor.NavigationEditor.CanEditNode}"
-                                     IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.ConnectNode}}"
-                                     ToolTip.Tip="Link the selected node to the next node you click" ToolTip.ShowOnDisabled="True">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Link"/><TextBlock Text="Connect"/></StackPanel>
-                        </RadioButton>
-                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
-                                     IsEnabled="{Binding MapEditor.NavigationEditor.CanEditNode}"
-                                     IsChecked="{Binding MapEditor.ActiveTool, Converter={x:Static views:MatchConverter.Instance}, ConverterParameter={x:Static local:MapTool.RouteTo}}"
-                                     ToolTip.Tip="Preview the route from the selected node to the next node you click" ToolTip.ShowOnDisabled="True">
-                            <StackPanel Classes="tool"><LucideIcon Kind="Route"/><TextBlock Text="Route to"/></StackPanel>
-                        </RadioButton>
-                        <Button x:Name="GenerateButton" Theme="{StaticResource QuietButtonTheme}" Padding="12,7"
-                                IsEnabled="{Binding MapEditor.NavigationEditor.CanGenerate}"
-                                ToolTip.Tip="Generate ZON and NV2 from the loaded GEOM. Save or discard navigation edits first."
-                                ToolTip.ShowOnDisabled="True">
-                            <StackPanel Classes="tool"><LucideIcon Kind="WandSparkles"/><TextBlock Text="Generate"/></StackPanel>
-                            <Button.Flyout>
-                                <Flyout Placement="Top">
-                                    <StackPanel Width="290" Spacing="10">
-                                        <TextBlock Classes="heading" Text="Generate navigation"/>
-                                        <TextBlock Classes="muted" TextWrapping="Wrap"
-                                                   Text="Builds new .gen.zon and .gen.nv2 files from the loaded GEOM and opens them. Existing generated files are replaced."/>
-                                        <Grid ColumnDefinitions="*,104">
-                                            <TextBlock Classes="label" Text="Node stride"/>
-                                            <TextBox Grid.Column="1" Watermark="auto" Text="{Binding MapEditor.NavigationEditor.NodeStride}"
-                                                     ToolTip.Tip="Grid cells between generated nodes; higher is sparser. Empty starts at 4 and coarsens to fit the 256-node cap."/>
-                                        </Grid>
-                                        <Button Classes="primary" HorizontalAlignment="Stretch" Content="Generate" Click="OnGenerate"/>
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </StackPanel>
-
-                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnFrame"
-                            IsEnabled="{Binding MapEditor.CanFrameSelection}" ToolTip.Tip="Move the camera to the selection (F)">
-                        <StackPanel Classes="tool"><LucideIcon Kind="Focus"/><TextBlock Text="Frame"/></StackPanel>
-                    </Button>
-                </StackPanel>
-            </Border>
-        </StackPanel>
+        <Border Classes="floating hint" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="14" Padding="15,9"
+                IsHitTestVisible="False" IsVisible="{Binding IsFullscreen}">
+            <TextBlock Text="Press Esc to leave the full screen"/>
+        </Border>
     </Panel>
 </UserControl>

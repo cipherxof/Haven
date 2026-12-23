@@ -61,4 +61,46 @@ public sealed class WindowPanelTests
         }
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public void Full_screen_hides_the_panels_until_one_is_opened() => SingleThreadPump.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        var before = (SettingsStore.Current.IsScenePanelMinimized, SettingsStore.Current.IsInspectorMinimized);
+        (SettingsStore.Current.IsScenePanelMinimized, SettingsStore.Current.IsInspectorMinimized) = (false, true);
+        try
+        {
+            using var window = new MainWindowViewModel(library) { Mode = EditorMode.Scripting };
+
+            window.IsFullscreen = true;
+            Assert.True(window.IsMapSelected);
+            Assert.Equal((false, false), (window.IsScenePanelVisible, window.IsScenePanelMinimized));
+            Assert.Equal((false, false), (window.IsInspectorShown, window.IsInspectorMinimized));
+
+            window.IsFullscreen = false;
+            Assert.Equal((true, true), (window.IsScenePanelVisible, window.IsInspectorMinimized));
+            Assert.False(SettingsStore.Current.IsScenePanelMinimized);
+
+            Leaves(() => window.IsScenePanelVisible = !window.IsScenePanelVisible);
+            Assert.True(window.IsScenePanelVisible);
+            Leaves(() => window.IsPrefabTrayShown = true);
+            Assert.True(window.IsPrefabTrayShown);
+            Leaves(() => window.Mode = EditorMode.Scripting);
+            Leaves(() => window.IsInspectorVisible = true);
+            Assert.True(window.IsInspectorShown);
+
+            void Leaves(Action open)
+            {
+                window.IsFullscreen = true;
+                open();
+                Assert.False(window.IsFullscreen);
+            }
+        }
+        finally
+        {
+            (SettingsStore.Current.IsScenePanelMinimized, SettingsStore.Current.IsInspectorMinimized) = before;
+        }
+        return Task.CompletedTask;
+    });
 }

@@ -80,6 +80,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private bool _isScenePanelVisible = !SettingsStore.Current.IsScenePanelMinimized;
     private bool _isOverhead;
     private bool _isPrefabTrayOpen;
+    private bool _isFullscreen;
     private MinimapPlane? _minimapPlane;
     private int _statusTicks;
     private IReadOnlyList<string> _unsavedDocuments = [];
@@ -108,7 +109,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             }
 
             _mode = value;
-            if (value != EditorMode.Scripting)
+            if (value == EditorMode.Scripting)
+            {
+                IsFullscreen = false;
+            }
+            else
             {
                 _lastMapMode = value;
                 if (MapEditor.Mode != value)
@@ -145,12 +150,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>The strip of models belongs to the Scene mode, so opening it goes there.</summary>
     public bool IsPrefabTrayShown
     {
-        get => _isPrefabTrayOpen && _mode == EditorMode.Scene;
+        get => _isPrefabTrayOpen && _mode == EditorMode.Scene && !_isFullscreen;
         set
         {
             _isPrefabTrayOpen = value;
             if (value)
             {
+                IsFullscreen = false;
                 Mode = EditorMode.Scene;
                 RefreshPlacementTargets();
             }
@@ -158,12 +164,46 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>
+    /// Shows only the 3D view, as large as the screen. Whatever opens a panel ends it, and nothing can be edited with
+    /// the pointer, because the handles and the outline of the selection are hidden, too.
+    /// </summary>
+    public bool IsFullscreen
+    {
+        get => _isFullscreen;
+        set
+        {
+            if (_isFullscreen == value)
+            {
+                return;
+            }
+            _isFullscreen = value;
+            if (value)
+            {
+                ShowMap();
+                MapEditor.CancelManipulation();
+            }
+            SceneHost.SetEditingAidsVisible(!value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsScenePanelVisible));
+            OnPropertyChanged(nameof(IsScenePanelMinimized));
+            OnPropertyChanged(nameof(IsInspectorVisible));
+            OnPropertyChanged(nameof(IsInspectorShown));
+            OnPropertyChanged(nameof(IsInspectorMinimized));
+            OnPropertyChanged(nameof(IsPrefabTrayShown));
+        }
+    }
+
     public bool IsScenePanelVisible
     {
-        get => _isScenePanelVisible;
+        get => _isScenePanelVisible && !_isFullscreen;
         set
         {
             _isScenePanelVisible = value;
+            if (value)
+            {
+                IsFullscreen = false;
+            }
             SettingsStore.Current.IsScenePanelMinimized = !value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsScenePanelMinimized));
@@ -171,14 +211,18 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>A narrow strip stays in its place to open it again.</summary>
-    public bool IsScenePanelMinimized => !_isScenePanelVisible;
+    public bool IsScenePanelMinimized => !_isScenePanelVisible && !_isFullscreen;
 
     public bool IsInspectorVisible
     {
-        get => _isInspectorVisible;
+        get => _isInspectorVisible && !_isFullscreen;
         set
         {
             _isInspectorVisible = value;
+            if (value)
+            {
+                IsFullscreen = false;
+            }
             SettingsStore.Current.IsInspectorMinimized = !value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsInspectorShown));
@@ -186,10 +230,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public bool IsInspectorShown => _isInspectorVisible && IsMapSelected;
+    public bool IsInspectorShown => IsInspectorVisible && IsMapSelected;
 
     /// <summary>A narrow strip stays in its place to open it again.</summary>
-    public bool IsInspectorMinimized => !_isInspectorVisible && IsMapSelected;
+    public bool IsInspectorMinimized => !_isInspectorVisible && IsMapSelected && !_isFullscreen;
 
     public bool IsOverhead
     {

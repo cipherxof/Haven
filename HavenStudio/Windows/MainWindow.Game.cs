@@ -74,8 +74,9 @@ public partial class MainWindow
         _viewModel.RefreshUnsaved();
         if (_isClosingConfirmed || !_viewModel.HasUnsavedChanges)
         {
+            var state = WindowState == WindowState.FullScreen ? _windowedState : WindowState;
             SettingsStore.Current.Window = new WindowPlacement(
-                Position.X, Position.Y, _restoredSize.Width, _restoredSize.Height, WindowState == WindowState.Maximized);
+                Position.X, Position.Y, _restoredSize.Width, _restoredSize.Height, state == WindowState.Maximized);
             return;
         }
         // The question is answered after this event, so the window closes in a second attempt.

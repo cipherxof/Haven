@@ -242,4 +242,21 @@ public sealed class SceneHostTests
         Assert.Null(mapEditor.SelectedEntity);
         Assert.Null(mapEditor.InspectorItem);
     }
+
+    [Fact]
+    public void Selection_has_no_outline_while_the_editing_aids_are_hidden()
+    {
+        var host = new SceneHost();
+        var (first, second) = (new Model3D(), new Model3D());
+        host.OutlineModels([first]);
+
+        host.SetEditingAidsVisible(false);
+        Assert.False(first.HasOutline);
+        host.OutlineModels([second]);
+        Assert.False(second.HasOutline);
+
+        host.SetEditingAidsVisible(true);
+        Assert.False(first.HasOutline);
+        Assert.True(second.HasOutline);
+    }
 }

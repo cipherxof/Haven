@@ -56,6 +56,7 @@ public sealed class SceneHost
     private bool _stageModelsVisible = true;
     private float _visualModelsMute;
     private IReadOnlyList<Model3D> _outlinedModels = [];
+    private bool _areEditingAidsVisible = true;
     private static readonly Vector3 ViewportBackground = new(0.102f, 0.110f, 0.125f);
 
     private bool _placementsVisible = true;
@@ -284,11 +285,24 @@ public sealed class SceneHost
         {
             model.HasOutline = false;
         }
-        foreach (var model in models)
-        {
-            model.HasOutline = true;
-        }
         _outlinedModels = models;
+        ShowOutlines();
+    }
+
+    /// <summary>Shows or hides the outline of the selection and the axes in the corner.</summary>
+    public void SetEditingAidsVisible(bool visible)
+    {
+        _areEditingAidsVisible = visible;
+        Scene.MiniAxes.Visible = visible;
+        ShowOutlines();
+    }
+
+    private void ShowOutlines()
+    {
+        foreach (var model in _outlinedModels)
+        {
+            model.HasOutline = _areEditingAidsVisible;
+        }
         ViewportControl.RequestNextFrameRendering();
     }
 

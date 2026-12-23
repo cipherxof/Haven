@@ -31,9 +31,10 @@
     </Window.Styles>
 
     <Panel>
-        <Grid x:Name="Shell" RowDefinitions="53,*,31">
+        <Grid x:Name="Shell" RowDefinitions="Auto,*,Auto">
             <!-- Title bar -->
-            <Border x:Name="TitleBar" Background="{DynamicResource AppBackgroundBrush}" PointerPressed="OnTitleBarPressed">
+            <Border x:Name="TitleBar" MinHeight="53" Background="{DynamicResource AppBackgroundBrush}" IsVisible="{Binding !IsFullscreen}"
+                    PointerPressed="OnTitleBarPressed">
                 <Grid ColumnDefinitions="*,Auto,*">
                     <StackPanel x:Name="TitleLeft" Orientation="Horizontal" HorizontalAlignment="Left" Margin="14,0,0,0">
                         <Border Width="26" Height="26" CornerRadius="5" ClipToBounds="True" Margin="0,0,7,0" VerticalAlignment="Center">
@@ -85,6 +86,7 @@
                                 <MenuItem Header="Grid" ToggleType="CheckBox" IsChecked="{Binding MapEditor.GridVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Frame selection" InputGesture="F" IsEnabled="{Binding MapEditor.CanFrameSelection}" Click="OnFrameSelection"/>
                                 <MenuItem Header="-"/>
+                                <MenuItem Header="Full screen" ToggleType="CheckBox" InputGesture="F11" IsChecked="{Binding IsFullscreen, Mode=TwoWay}"/>
                                 <MenuItem Header="Scene panel" ToggleType="CheckBox" InputGesture="Ctrl+B" IsChecked="{Binding IsScenePanelVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Inspector" ToggleType="CheckBox" InputGesture="Ctrl+I" IsChecked="{Binding IsInspectorVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Prefabs" ToggleType="CheckBox" InputGesture="Ctrl+P" IsChecked="{Binding IsPrefabTrayShown, Mode=TwoWay}"/>
@@ -220,7 +222,7 @@
                 </Border>
             </Grid>
 
-            <views:StatusBarView Grid.Row="2"/>
+            <views:StatusBarView Grid.Row="2" Height="31" IsVisible="{Binding !IsFullscreen}"/>
         </Grid>
 
         <views:CommandPaletteView x:Name="PaletteView" DataContext="{Binding Palette}"/>

@@ -102,6 +102,10 @@ public partial class MainWindow : Window
 
     private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainWindowViewModel.IsFullscreen))
+        {
+            UpdateFullscreen();
+        }
         if (e.PropertyName != nameof(MainWindowViewModel.Mode))
         {
             return;
@@ -349,6 +353,10 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (_viewModel.IsFullscreen)
+        {
+            return;
+        }
         if (e.Key == Key.Delete)
         {
             _viewModel.MapEditor.DeleteSelected();
@@ -418,9 +426,12 @@ public partial class MainWindow : Window
         viewport.RemoveHandler(InputElement.DoubleTappedEvent, OnViewportDoubleTapped);
     }
 
+    /// <summary>What the pointer would select or move is not marked in full screen, so there it only moves the camera.</summary>
+    private bool CanUsePointer => _viewModel is { IsMapSelected: true, IsFullscreen: false };
+
     private void OnViewportPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!_viewModel.IsMapSelected)
+        if (!CanUsePointer)
         {
             return;
         }
@@ -461,7 +472,7 @@ public partial class MainWindow : Window
 
     private void OnViewportPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!_viewModel.IsMapSelected)
+        if (!CanUsePointer)
         {
             return;
         }
@@ -484,7 +495,7 @@ public partial class MainWindow : Window
 
     private void OnViewportPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (!_viewModel.IsMapSelected || e.InitialPressMouseButton != MouseButton.Left)
+        if (!CanUsePointer || e.InitialPressMouseButton != MouseButton.Left)
         {
             return;
         }
@@ -509,7 +520,7 @@ public partial class MainWindow : Window
     {
         // This comes with the second press. Moving the camera now would put something else under the pointer before
         // the release selects it.
-        _frameOnRelease = _viewModel.IsMapSelected;
+        _frameOnRelease = CanUsePointer;
     }
 
     private void OnViewportPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)

@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using HavenStudio.Editors;
 using HavenStudio.Utils;
 
@@ -24,9 +25,13 @@ public partial class MainWindow
     private const double MacTrafficLightWidth = 78;
     private const double SearchLabelWidth = 1690;
     private const double ModeLabelWidth = 1420;
+    /// <summary>On Linux, a window is reported as maximized for a moment while it goes to the full screen.</summary>
+    private static readonly TimeSpan FullscreenSettleTime = TimeSpan.FromMilliseconds(500);
 
     /// <summary>The size to return to from a maximized window.</summary>
     private Size _restoredSize;
+    /// <summary>What to return to from the full screen.</summary>
+    private WindowState _windowedState;
 
     private void ConfigureWindowChrome()
     {
@@ -82,6 +87,36 @@ public partial class MainWindow
         WindowEdgeLayer.IsVisible = restored && OperatingSystem.IsLinux();
         // Windows places the edges of a maximized window outside the screen.
         Shell.Margin = OffScreenMargin;
+        if (_viewModel.IsFullscreen)
+        {
+            DispatcherTimer.RunOnce(EndLeftFullscreen, FullscreenSettleTime);
+        }
+    }
+
+    /// <summary>The desktop can end the full screen as well.</summary>
+    private void EndLeftFullscreen()
+    {
+        if (WindowState is WindowState.Normal or WindowState.Maximized)
+        {
+            _viewModel.IsFullscreen = false;
+        }
+    }
+
+    private void UpdateFullscreen()
+    {
+        if (_viewModel.IsFullscreen)
+        {
+            if (WindowState != WindowState.FullScreen)
+            {
+                _windowedState = WindowState;
+            }
+            WindowState = WindowState.FullScreen;
+            _viewModel.ViewportControl.Focus();
+        }
+        else if (WindowState == WindowState.FullScreen)
+        {
+            WindowState = _windowedState;
+        }
     }
 
     /// <summary>The key of shortcuts, which also adds to a selection.</summary>
@@ -213,6 +248,14 @@ public partial class MainWindow
             return;
         }
 
+        if (e is { Key: Key.F11, KeyModifiers: KeyModifiers.None } ||
+            (e.Key == Key.Escape && _viewModel is { IsFullscreen: true, Palette.IsOpen: false }))
+        {
+            _viewModel.IsFullscreen = !_viewModel.IsFullscreen;
+            e.Handled = true;
+            return;
+        }
+
         var command = CommandKey;
         var shift = e.KeyModifiers == (command | KeyModifiers.Shift);
         if (e.KeyModifiers != command && !shift)
@@ -283,6 +326,7 @@ public partial class MainWindow
             new("Frame selection", "F", map.FocusSelected),
             new("Delete selection", "Del", map.DeleteSelected),
             new("Toggle overhead view", "V", () => _viewModel.IsOverhead = !_viewModel.IsOverhead),
+            new("Toggle full screen", "F11", () => _viewModel.IsFullscreen = !_viewModel.IsFullscreen),
             new("Shaded view", string.Empty, () => map.Shading = ViewportShading.Shaded),
             new("Wireframe view", string.Empty, () => map.Shading = ViewportShading.Wireframe),
             new("Game lighting view", string.Empty, () =>
