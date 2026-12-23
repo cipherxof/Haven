@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HavenStudio.Extensions;
 using HavenStudio.Services.Game;
 using HavenStudio.Services.Workspace;
 using Serilog;
@@ -61,7 +62,7 @@ public sealed class StageMemoryViewModel : INotifyPropertyChanged, IDisposable
         {
             var memory = await Task.Run(() => _reader.Read(stage, token), token);
             token.ThrowIfCancellationRequested();
-            Publish(memory, "This stage has no data.cnf, which lists the files that the game loads.");
+            Publish(memory, stage.Endianness, "This stage has no data.cnf, which lists the files that the game loads.");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -72,7 +73,7 @@ public sealed class StageMemoryViewModel : INotifyPropertyChanged, IDisposable
             Log.Warning(exception, "Failed to add up the memory of {Stage}", snapshot.RootPath);
             if (!token.IsCancellationRequested)
             {
-                Publish(null, $"A file could not be read: {exception.Message}");
+                Publish(null, stage.Endianness, $"A file could not be read: {exception.Message}");
             }
         }
         finally
@@ -88,19 +89,22 @@ public sealed class StageMemoryViewModel : INotifyPropertyChanged, IDisposable
     {
         _reading?.Cancel();
         _shown = null;
-        Publish(null, string.Empty);
+        Publish(null, default, string.Empty);
     }
 
     public void Dispose() => _reading?.Cancel();
 
-    private void Publish(StageMemory? memory, string problem)
+    private void Publish(StageMemory? memory, Endianness byteOrder, string problem)
     {
+        var note = byteOrder == Endianness.Little
+            ? "\n\nThis is what the stage needs on the PS3. Both versions play together, so it has to fit there."
+            : string.Empty;
         Video = memory == null ? null : CreateBar(memory.Video,
             "Video memory: the textures of this stage.\n\n" +
-            "The limit is Hazard House, which has the most textures of all maps that came with the game.");
+            "The limit is Hazard House, which has the most textures of all maps that came with MGO2." + note);
         Main = memory == null ? null : CreateBar(memory.Main,
             "Main memory: the models, collision, scripts and other files of this stage.\n\n" +
-            "The limit is Gronznyj Grad, which has the most of them of all maps that came with the game.");
+            "The limit is Gronznyj Grad, which has the most of them of all maps that came with MGO2." + note);
         Problem = memory == null ? problem : string.Empty;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }

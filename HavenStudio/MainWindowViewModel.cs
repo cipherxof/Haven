@@ -473,8 +473,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Follows the files of the stage, which also change in memory with every edit.</summary>
     private void ShowMemory()
     {
-        // The limits are those of MGO2.
-        if (Workspace is not { } stage || SettingsStore.Current.SelectedGame != GameType.MetalGearOnline2)
+        // The limits are those of MGO2, which the native PC version plays together with.
+        if (Workspace is not { } stage ||
+            SettingsStore.Current.SelectedGame is not (GameType.MetalGearOnline2 or GameType.MetalGearArcade))
         {
             if (Memory.HasBars || Memory.HasProblem)
             {

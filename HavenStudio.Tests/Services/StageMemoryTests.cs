@@ -2,6 +2,8 @@ using HavenStudio.Editors;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Dci;
 using HavenStudio.Formats.Dld;
+using HavenStudio.Formats.Mdn;
+using HavenStudio.Formats.Platform;
 using HavenStudio.Services.Game;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Tests.TestSupport;
@@ -115,6 +117,30 @@ public sealed class StageMemoryTests
         Assert.Equal(level, new MemoryUse((long)(megabytes * StageMemory.Megabyte), StageMemory.VideoLimit).Level);
 
     [Fact]
+    public async Task Maps_of_the_native_version_count_with_their_size_on_the_PS3()
+    {
+        using var temp = new TempDirectory();
+        var model = ModelWithNormals();
+        var folder = WriteStage(temp, "stage",
+            ("data.cnf", ".cache\r\ncache.dar\r\nn001a.geom\r\nn001a.nv2\r\nn001a.zon\r\n"u8.ToArray()),
+            ("cache.dar", Dar(("tree.mdn", MdnByteOrder.Swap(model, Endianness.Big)))),
+            ("n001a.geom", new byte[1000]),
+            ("n001a.nv2", new byte[500]),
+            ("n001a.zon", new byte[500]));
+        var stage = new WorkspaceCatalog(folder, Endianness.Little);
+        await stage.ScanAsync();
+        // The native version has normals of three times the size.
+        Assert.True(stage.Snapshot!.Files.Single(file => file.Name == "tree.mdn").Length > model.Length);
+
+        var reader = new StageMemoryReader();
+        var memory = reader.Read(stage)!;
+
+        Assert.Equal(model.Length + 1000 + StageMemory.ShaderSize, memory.Main.Used);
+        Assert.Equal(StageMemory.MainLimit, memory.Main.Limit);
+        Assert.Equal(memory, reader.Read(stage));
+    }
+
+    [Fact]
     public void The_bars_follow_the_open_stage() => SingleThreadPump.Run(async () =>
     {
         using var temp = new TempDirectory();
@@ -146,6 +172,18 @@ public sealed class StageMemoryTests
         await memory.ShowAsync(await OpenStageAsync(temp, "nttitle", []));
         Assert.False(memory.HasBars || memory.HasProblem);
     });
+
+    private static byte[] ModelWithNormals()
+    {
+        var model = Square((int)Hash("wall"));
+        var normals = model.VertexBuffers[0].GetElementByType(MdnVertexBuffer.TypeNormals);
+        normals.Format = MdnVertexBuffer.FormatDecTri;
+        normals.GetIntData().AddRange([1023, 1023, 1023, 1023]);
+        model.VertexBuffers[0].Elements.Add(normals);
+        using var stream = new MemoryStream();
+        MdnFile.Write(stream, model, Endianness.Big);
+        return stream.ToArray();
+    }
 
     private static (long Video, long Main) Sizes(StageMemory memory) => (memory.Video.Used, memory.Main.Used);
 
