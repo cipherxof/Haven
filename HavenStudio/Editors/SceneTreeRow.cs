@@ -156,6 +156,7 @@ public static class SceneTreeText
         LightGroupOutline group => ($"Group {group.Index}", $"{group.Group.Lights.Count:N0} {group.Kind}"),
         LightEntity light when light.IsGlobal => ("Global light", string.Empty),
         LightEntity light => ($"Light {light.RecordIndex}", light.Kind),
+        CameraEntity camera => (camera.DisplayName, $"{camera.Camera.Angle}°"),
         NavigationOutlineItem navigation => Split(navigation.Label),
         MapEntity entity => (entity.DisplayName, string.Empty),
         _ => (item.ToString() ?? string.Empty, string.Empty)

@@ -172,6 +172,50 @@
                              Text="{Binding Value, UpdateSourceTrigger=LostFocus}"/>
                 </Grid>
             </DataTemplate>
+            <DataTemplate DataType="editors:CameraEntity">
+                <StackPanel>
+                    <views:InspectorHeader Layer="Cameras" Title="{Binding DisplayName}" Subtitle="Spectator camera">
+                        <WrapPanel ItemSpacing="6" LineSpacing="6">
+                            <Button Content="Look through" Click="OnLookThrough" ToolTip.Tip="Show what this camera sees, and change its view"/>
+                            <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the view to this (F)"/>
+                            <Button Content="Delete" Click="OnDelete" ToolTip.Tip="Delete this camera (Del)"/>
+                        </WrapPanel>
+                    </views:InspectorHeader>
+                    <Border Classes="section">
+                        <StackPanel Spacing="9">
+                            <TextBlock Classes="heading" Text="Transform"/>
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Position"
+                                           ToolTip.Tip="The camera keeps its direction when it is moved"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
+                                    <TextBox Classes="x" Text="{Binding PositionX, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="y" Text="{Binding PositionY, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="z" Text="{Binding PositionZ, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Looks at"
+                                           ToolTip.Tip="A point in the middle of the picture. Its distance does not matter."/>
+                                <StackPanel Grid.Column="1" Spacing="7">
+                                    <TextBox Classes="x" Text="{Binding TargetX, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="y" Text="{Binding TargetY, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="z" Text="{Binding TargetZ, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="section">
+                        <StackPanel Spacing="9">
+                            <TextBlock Classes="heading" Text="View"/>
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Center" Text="Zoom"/>
+                                <TextBox Grid.Column="1" Text="{Binding Zoom, UpdateSourceTrigger=LostFocus}"/>
+                            </Grid>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ZoomText}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </DataTemplate>
             <DataTemplate DataType="editors:LightEntity">
                 <StackPanel>
                     <views:InspectorHeader Layer="Lights" Title="{Binding Title}" Subtitle="{Binding Subtitle}">

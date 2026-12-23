@@ -11,6 +11,7 @@ public enum OutlineLayer
     Placements,
     Collision,
     Effects,
+    Cameras,
     Lights,
     Navigation
 }

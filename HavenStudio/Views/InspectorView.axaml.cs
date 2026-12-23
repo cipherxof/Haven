@@ -119,6 +119,14 @@ public partial class InspectorView : UserControl
         }
     }
 
+    private void OnLookThrough(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: CameraEntity camera })
+        {
+            ViewModel?.MapEditor.LookThrough(camera);
+        }
+    }
+
     private void OnFrame(object? sender, RoutedEventArgs e) => Map?.FocusSelected();
 
     private async void OnDuplicatePlacement(object? sender, RoutedEventArgs e)

@@ -19,6 +19,7 @@ public enum SceneLayer
     Collision,
     Effects,
     Lights,
+    Cameras,
     Grid,
     Navigation,
     NavigationSelection,
@@ -44,6 +45,7 @@ public sealed class SceneHost
             layer => layer is not SceneLayer.Collision
                 and not SceneLayer.Effects
                 and not SceneLayer.Lights
+                and not SceneLayer.Cameras
                 and not SceneLayer.Navigation
                 and not SceneLayer.NavigationSelection);
     private readonly Dictionary<Model3D, bool> _modelVisibility = new();
@@ -58,6 +60,7 @@ public sealed class SceneHost
 
     private bool _placementsVisible = true;
     private (Vector3 Position, Vector3 Target)? _viewBeforeOverhead;
+    private (Vector3 Position, Vector3 Forward)? _viewBeforeCamera;
 
     public OpenGL3DControl ViewportControl { get; } = new();
     public Scene3D Scene => ViewportControl.Scene;
@@ -96,6 +99,45 @@ public sealed class SceneHost
         {
             camera.Reset();
         }
+        ViewportControl.RequestNextFrameRendering();
+    }
+
+    /// <summary>Where the viewer is and where they look.</summary>
+    public (Vector3 Position, Vector3 Direction) CurrentView => ViewportControl.EditorCamera is { } camera
+        ? (camera.Position, camera.Forward)
+        : (Scene.Camera.Position, Vector3.Normalize(Scene.Camera.Target - Scene.Camera.Position));
+
+    /// <summary>Shows what a camera of the map sees, until <see cref="CloseCamera"/>.</summary>
+    public void ShowCamera(StageCamera camera)
+    {
+        ArgumentNullException.ThrowIfNull(camera);
+        if (ViewportControl.EditorCamera is not { } editor)
+        {
+            return;
+        }
+        _viewBeforeCamera ??= CurrentView;
+        editor.FramedView = camera.ViewSize;
+        SetView(editor, camera.Position, camera.Direction);
+    }
+
+    /// <summary>Returns to the view from before <see cref="ShowCamera"/>.</summary>
+    public void CloseCamera()
+    {
+        if (_viewBeforeCamera is not { } view || ViewportControl.EditorCamera is not { } editor)
+        {
+            return;
+        }
+        _viewBeforeCamera = null;
+        editor.FramedView = null;
+        SetView(editor, view.Position, view.Forward);
+    }
+
+    private void SetView(EditorCameraController editor, Vector3 position, Vector3 direction)
+    {
+        // The direction comes from the difference, so it needs a place where that is exact.
+        editor.SetPosition(Vector3.Zero);
+        editor.LookAt(direction);
+        editor.SetPosition(position);
         ViewportControl.RequestNextFrameRendering();
     }
 

@@ -8,6 +8,8 @@ namespace Avalonia3DControl.Core.Cameras
     public class EditorCameraController
     {
         private const float PITCH_LIMIT = MathHelper.PiOver2 - 0.001f;
+        private const float USUAL_FIELD_OF_VIEW = MathHelper.PiOver4;
+        private const float FRAMED_TARGET_DISTANCE = 1000f;
 
         private float _rotationSensitivity = 0.003f;
         private float _panSensitivity = 1.0f;
@@ -30,6 +32,12 @@ namespace Avalonia3DControl.Core.Cameras
         public Vector3 Position => _position;
         public float Yaw => _yaw;
         public float Pitch => _pitch;
+        public Vector3 Forward => GetForward();
+
+        /// <summary>
+        /// Half the width and height, at a distance of 1, of what has to fit into the view. Null for the usual view.
+        /// </summary>
+        public Vector2? FramedView { get; set; }
 
         public void SetSpeedScale(float scale)
         {
@@ -112,14 +120,17 @@ namespace Avalonia3DControl.Core.Cameras
             var forward = GetForward();
             var right = GetRight();
             var up = Vector3.Cross(forward, right).Normalized();
-            var target = _position + forward;
+            // Far from the origin, a point right in front of the camera has too few digits for an exact direction.
+            var target = _position + forward * (FramedView == null ? 1 : FRAMED_TARGET_DISTANCE);
 
             _scene.Camera.Position = _position;
             _scene.Camera.Target = target;
             _scene.Camera.Up = up;
 
             _scene.Camera.AspectRatio = aspectRatio;
-            _scene.Camera.FieldOfView = MathHelper.DegreesToRadians(45.0f);
+            _scene.Camera.FieldOfView = FramedView is { } frame
+                ? 2 * MathF.Atan(MathF.Max(frame.Y, frame.X / aspectRatio))
+                : USUAL_FIELD_OF_VIEW;
             _scene.Camera.NearPlane = 10.0f;
             _scene.Camera.FarPlane = 10000000.0f;
             _scene.Camera.Mode = ProjectionMode.Perspective;

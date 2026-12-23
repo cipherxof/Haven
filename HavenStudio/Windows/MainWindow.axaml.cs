@@ -340,6 +340,7 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Escape)
         {
+            _viewModel.MapEditor.CloseCameraView();
             _viewModel.MapEditor.CancelManipulation();
             _viewModel.MapEditor.CancelTool();
             _viewModel.MapEditor.ClearMultiSelection();

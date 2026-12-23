@@ -20,9 +20,9 @@ public sealed class MapEditorShellTests
         using var stage = await Stage.OpenAsync();
         var tree = stage.Tree;
         Assert.Equal(
-            ["Stage models", "Placements", "Collision", "Effects", "Lights", "Navigation"],
-            Titles(tree).Take(6));
-        Assert.Equal(6, tree.Rows.Count);
+            ["Stage models", "Placements", "Collision", "Effects", "Cameras", "Lights", "Navigation"],
+            Titles(tree).Take(7));
+        Assert.Equal(7, tree.Rows.Count);
 
         var lights = Row(tree, "Lights");
         tree.Toggle(lights);
@@ -33,7 +33,7 @@ public sealed class MapEditorShellTests
         var expanded = tree.Rows.Count;
 
         tree.Toggle(lights);
-        Assert.Equal(6, tree.Rows.Count);
+        Assert.Equal(7, tree.Rows.Count);
         tree.Toggle(lights);
         Assert.Equal(expanded, tree.Rows.Count);
 
@@ -59,7 +59,7 @@ public sealed class MapEditorShellTests
         Assert.True(tree.HasNoMatches);
 
         tree.Filter = string.Empty;
-        Assert.Equal(6, tree.Rows.Count);
+        Assert.Equal(7, tree.Rows.Count);
     });
 
     [Fact]

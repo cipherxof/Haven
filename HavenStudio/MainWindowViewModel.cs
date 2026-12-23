@@ -195,6 +195,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         get => _isOverhead;
         set
         {
+            MapEditor.CloseCameraView();
             SceneHost.SetOverhead(value);
             RefreshOverhead();
         }

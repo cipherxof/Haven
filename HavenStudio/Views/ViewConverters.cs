@@ -31,6 +31,7 @@ public static class LayerVisuals
         OutlineLayer.Placements => LucideIconKind.Box,
         OutlineLayer.Collision => LucideIconKind.Pyramid,
         OutlineLayer.Effects => LucideIconKind.Sparkles,
+        OutlineLayer.Cameras => LucideIconKind.Video,
         OutlineLayer.Lights => LucideIconKind.Sun,
         _ => LucideIconKind.Waypoints
     });
@@ -41,6 +42,7 @@ public static class LayerVisuals
         OutlineLayer.Placements => "PlacementsBrush",
         OutlineLayer.Collision => "CollisionBrush",
         OutlineLayer.Effects => "EffectsBrush",
+        OutlineLayer.Cameras => "CamerasBrush",
         OutlineLayer.Lights => "LightsBrush",
         _ => "NavigationBrush"
     }));

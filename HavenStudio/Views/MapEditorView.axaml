@@ -32,6 +32,7 @@
         <views:CollisionOverlay/>
         <views:MapSelectionOverlay/>
         <views:MapGizmoOverlay/>
+        <views:CameraFrameOverlay/>
 
         <Canvas IsHitTestVisible="False">
             <Border Canvas.Left="{Binding MapEditor.SelectionBox.X}" Canvas.Top="{Binding MapEditor.SelectionBox.Y}"
@@ -240,6 +241,27 @@
                 </Grid>
             </Border>
 
+            <Border Classes="floating" HorizontalAlignment="Center" IsVisible="{Binding MapEditor.IsCameraView}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,7" Click="OnPreviousCamera" ToolTip.Tip="The camera before this one">
+                        <LucideIcon Kind="ChevronLeft"/>
+                    </Button>
+                    <TextBlock MinWidth="126" TextAlignment="Center" VerticalAlignment="Center" Text="{Binding MapEditor.ViewedCameraText}"/>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,7" Click="OnNextCamera" ToolTip.Tip="The next camera">
+                        <LucideIcon Kind="ChevronRight"/>
+                    </Button>
+                    <Border Classes="divider"/>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnKeepCameraView"
+                            ToolTip.Tip="Move the camera to where you are now. Fly around as usual to find a better view first.">
+                        <StackPanel Classes="tool"><LucideIcon Kind="Check"/><TextBlock Text="Keep this view"/></StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnCloseCameraView"
+                            ToolTip.Tip="Return to where you were before (Esc)">
+                        <StackPanel Classes="tool"><LucideIcon Kind="X"/><TextBlock Text="Close"/></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
             <Border x:Name="Dock" Classes="floating" HorizontalAlignment="Center" IsVisible="{Binding HasStage}">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                     <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Tool"
@@ -257,6 +279,11 @@
                                 IsEnabled="{Binding CollisionEditor.CanAddEffect}"
                                 ToolTip.Tip="Add an effect where you clicked last, or in the middle of the view">
                             <StackPanel Classes="tool"><LucideIcon Kind="Sparkles"/><TextBlock Text="Add effect"/></StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddCamera"
+                                IsEnabled="{Binding MapEditor.CanAddCamera}"
+                                ToolTip.Tip="{Binding MapEditor.AddCameraToolTip}" ToolTip.ShowOnDisabled="True">
+                            <StackPanel Classes="tool"><LucideIcon Kind="Video"/><TextBlock Text="Add camera"/></StackPanel>
                         </Button>
                     </StackPanel>
 

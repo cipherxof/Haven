@@ -45,11 +45,17 @@ public sealed partial class MapEditorViewModel
     {
         PlacementEntity placement => placement.CanEditRotation,
         EffectEntity effect => GeoEffectLayout.CanRotate(effect.Effect.Effect),
+        CameraEntity => true,
         _ => false
     };
 
     private void FinishTurn(MapEntity entity, MapManipulationTarget target, Vector3 rotation)
     {
+        if (entity is CameraEntity camera)
+        {
+            ChangeCamera(camera, $"turn {camera.DisplayName.ToLowerInvariant()}", camera.Camera.TurnTo(rotation));
+            return;
+        }
         var problem = rotation == target.Rotation ? null : entity switch
         {
             PlacementEntity { Placement: var placement } => RotatePlacement(placement, rotation),
@@ -71,6 +77,7 @@ public sealed partial class MapEditorViewModel
         PlacementEntity { CanEditPosition: true } placement when PlacementsVisible => placement,
         EffectEntity { Effect.IsVisible: true } effect when EffectsVisible => effect,
         LightEntity { CanEditPosition: true } light when LightsVisible => light,
+        CameraEntity camera when CamerasVisible => camera,
         null when NavigationVisible && NavigationEditor is { CanEditNode: true, Selected: { } node } &&
                   _navigation.Zon is { } session && SelectedNavigationNode >= 0 =>
             new NavigationEntity(new NavigationPrimitive(false, node.ZoneIndex, node.NodeIndex, 0), session.Id),

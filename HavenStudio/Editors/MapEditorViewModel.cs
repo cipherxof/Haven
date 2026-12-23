@@ -336,6 +336,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         bool Placements = false,
         bool Collision = false,
         bool Effects = false,
+        bool Cameras = false,
         bool Lights = false,
         bool Navigation = false,
         ViewportShading Shading = ViewportShading.Shaded);
@@ -347,6 +348,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private readonly MapOutlineGroup _placementsGroup;
     private readonly MapOutlineGroup _collisionGroup;
     private readonly MapOutlineGroup _effectsGroup;
+    private readonly MapOutlineGroup _camerasGroup;
     private readonly MapOutlineGroup _lightsGroup;
     private readonly MapOutlineGroup _navigationGroup;
     private readonly Dictionary<PlacedModelReference, PlacementEntity> _placements =
@@ -367,7 +369,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private EditorMode _mode = EditorMode.Scene;
     private readonly Dictionary<EditorMode, ModeView> _modeViews = new()
     {
-        [EditorMode.Scene] = new(Models: true, Placements: true),
+        [EditorMode.Scene] = new(Models: true, Placements: true, Cameras: true),
         [EditorMode.Collision] = new(Models: true, Collision: true),
         [EditorMode.Lighting] = new(
             Models: true,
@@ -434,6 +436,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             () => CollisionVisible, value => CollisionVisible = value);
         _effectsGroup = new(OutlineLayer.Effects, "Effects",
             () => EffectsVisible, value => EffectsVisible = value);
+        _camerasGroup = new(OutlineLayer.Cameras, "Cameras",
+            () => CamerasVisible, value => CamerasVisible = value);
         _lightsGroup = new(OutlineLayer.Lights, "Lights",
             () => LightsVisible, value => LightsVisible = value);
         LookSettings = new StageLookEntity(this);
@@ -445,6 +449,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             _placementsGroup,
             _collisionGroup,
             _effectsGroup,
+            _camerasGroup,
             _lightsGroup,
             _navigationGroup
         ];
@@ -455,6 +460,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _collisionEditor.EffectChanged += SynchronizePlacementsFromEffect;
         _gcxEditor.PropertyChanged += OnGcxEditorPropertyChanged;
         _gcxEditor.PlacementsReplaced += OnPlacementsReplaced;
+        CamerasVisible = _modeViews[_mode].Cameras;
         RefreshOutline();
     }
 
@@ -477,6 +483,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         MultiSelectionEntity => true,
         CamoFacesEntity => false,
         LightEntity light => light.Models.Count > 0,
+        CameraEntity => true,
         StageLookEntity => false,
         null when _selectedOutlineItem is StageModelEntity => true,
         _ => NavigationEditor.CanFocus
@@ -500,6 +507,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             }
             // Before the view is remembered, so that the models that the camo view hides come back.
             LeaveCamoView();
+            CloseCameraView();
             _collisionEditor.ClearHover();
             _modeViews[_mode] = CaptureModeView();
             _mode = value;
@@ -1041,6 +1049,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         PlacementsVisible,
         CollisionVisible,
         EffectsVisible,
+        CamerasVisible,
         LightsVisible,
         NavigationVisible,
         Shading);
@@ -1051,6 +1060,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         PlacementsVisible = view.Placements;
         CollisionVisible = view.Collision;
         EffectsVisible = view.Effects;
+        CamerasVisible = view.Cameras;
         LightsVisible = view.Lights;
         // Not the property: changing mode must leave the camera where it is.
         SetNavigationVisible(view.Navigation);
@@ -1344,7 +1354,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update))
         {
             ProcessDragUpdate(update);
-            if (update.Target.Entity is not (LightEntity or NavigationEntity))
+            if (update.Target.Entity is not (LightEntity or NavigationEntity or CameraEntity))
             {
                 RedrawMoved(update.Target.Models);
             }
@@ -1408,6 +1418,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 _manipulationController.PreviewPosition(completion.Target, completion.StartPosition);
                 SetManipulationStatus(e.Message);
             }
+            return;
+        }
+        if (entity is CameraEntity camera)
+        {
+            ChangeCamera(camera, $"move {camera.DisplayName.ToLowerInvariant()}", camera.Camera.MoveTo(completion.EndPosition));
             return;
         }
         if (entity is PlacementEntity { Placement: var placement } && !UsesEffectPosition(placement))
@@ -1529,6 +1544,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Collision).Where(model => model.Visible))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Effects).Where(model => model.Visible))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Lights).Where(model => model.Visible))
+            .Concat(_sceneHost.GetLayerModels(SceneLayer.Cameras).Where(model => model.Visible))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Navigation).Where(model => model.Visible && _navigationPicking.ContainsKey(model)))
             .ToList();
 
@@ -1549,6 +1565,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (_lightByModel.TryGetValue(hit.Model, out var lightEntity))
         {
             return lightEntity;
+        }
+
+        if (_cameras.Find(camera => ReferenceEquals(camera.Marker, hit.Model)) is { } camera)
+        {
+            return camera;
         }
 
         if (_collisionEditor.TryResolveHit(hit, out var collisionSelection))
@@ -1661,8 +1682,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public void FocusSelected()
     {
+        CloseCameraView();
         switch (_selectedEntity)
         {
+            case CameraEntity camera:
+                FocusOnModels([camera.Marker]);
+                break;
             case PlacementEntity placement:
                 FocusOnModels(placement.Models);
                 break;
@@ -1737,6 +1762,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         var entity = (MapEntity)update.Target.Entity;
         if (update.IsTurn) return; // The whole turn is one edit on release.
         if (entity is NavigationEntity) return; // Ghost preview only; one atomic session edit on release.
+        if (entity is CameraEntity)
+        {
+            // The script is written once, on release.
+            if (update.Started)
+            {
+                SelectEntity(entity);
+            }
+            return;
+        }
         if (update.Started)
         {
             SelectEntity(entity);
@@ -1799,6 +1833,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             }
             case LightEntity light when light.CanEditPosition && light.GetPosition() is { } position:
                 return new MapManipulationTarget(light, position, light.Models);
+            case CameraEntity camera:
+                return new MapManipulationTarget(
+                    camera, camera.Camera.Position, [camera.Marker], camera.Camera.Rotation);
             default:
                 return null;
         }
@@ -1854,6 +1891,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             PlacementEntity placement => placement.Placement.Position,
             EffectEntity effect => new Vector3(effect.Effect.X, effect.Effect.Y, effect.Effect.Z),
             LightEntity light => light.GetPosition(),
+            CameraEntity camera => (Vector3)camera.Camera.Position,
             _ => null
         };
     }
@@ -1875,6 +1913,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 break;
             case LightEntity light:
                 SelectLight(light);
+                break;
+            case CameraEntity camera:
+                SelectCamera(camera);
                 break;
             case PrimEntity prim:
                 _collisionEditor.Select(new CollisionSceneSelection(
@@ -1963,6 +2004,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             case LightEntity light:
                 SelectLight(light);
                 break;
+            case CameraEntity camera:
+                SelectCamera(camera);
+                break;
             case StageLookEntity look:
                 _collisionEditor.ClearSelection();
                 SetSelectedEntity(look, look);
@@ -2016,7 +2060,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             return;
         }
 
-        if (_selectedEntity is not PlacementEntity and not LightEntity and not StageLookEntity and not MultiSelectionEntity)
+        if (_selectedEntity is not PlacementEntity and not LightEntity and not CameraEntity and not StageLookEntity
+            and not MultiSelectionEntity)
         {
             SetSelectedEntity(null, null);
         }
@@ -2028,6 +2073,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _selectedEntity = entity;
         _sceneHost.OutlineModels(
             SelectedTogether().OfType<PlacementEntity>().SelectMany(placement => placement.Models).ToArray());
+        MarkSelectedCamera();
         SelectedAttributes?.Dispose();
         SelectedAttributes = entity switch
         {
@@ -2585,6 +2631,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (layer == SceneLayer.VisualModels)
         {
             RefreshPlacements();
+            RefreshCameras();
             RefreshStageModels();
             ApplyGameLighting();
         }
@@ -2618,6 +2665,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         if (eventArgs.PropertyName == nameof(GcxEditorViewModel.StageScript))
         {
+            RefreshCameras();
             RefreshStageModels();
             ApplyGameLighting();
             return;
@@ -2639,6 +2687,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
 
         CancelManipulation();
+        CloseCameraView();
+        if (_selectedEntity is CameraEntity)
+        {
+            SetSelectedEntity(null, null);
+        }
+        RefreshCameras();
         _history.Clear();
         _spawnPosition = null;
         _missingModelsStatus = string.Empty;
@@ -2684,6 +2738,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             SceneLayer.Collision => nameof(CollisionVisible),
             SceneLayer.Effects => nameof(EffectsVisible),
             SceneLayer.Lights => nameof(LightsVisible),
+            SceneLayer.Cameras => nameof(CamerasVisible),
             SceneLayer.Grid => nameof(GridVisible),
             SceneLayer.Navigation => nameof(NavigationVisible),
             SceneLayer.Overlay => nameof(OverlayVisible),

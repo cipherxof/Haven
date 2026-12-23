@@ -37,6 +37,7 @@
         <SolidColorBrush x:Key="PlacementsBrush" Color="#FF9F5A"/>
         <SolidColorBrush x:Key="CollisionBrush" Color="#B09AFF"/>
         <SolidColorBrush x:Key="EffectsBrush" Color="#45D6AC"/>
+        <SolidColorBrush x:Key="CamerasBrush" Color="#5CC4FF"/>
         <SolidColorBrush x:Key="LightsBrush" Color="#FFD25C"/>
         <SolidColorBrush x:Key="NavigationBrush" Color="#FF86B8"/>
         <SolidColorBrush x:Key="AxisXBrush" Color="#FF7B72"/>

@@ -38,6 +38,8 @@ public partial class MapEditorView : UserControl
     {
         ModeBar.IsVisible = ViewModel is { } viewModel &&
             (viewModel.MapEditor.IsCollisionMode || viewModel.MapEditor.IsNavigationMode);
+        // It would cover a corner of the picture.
+        Minimap.IsVisible = ViewModel?.MapEditor.IsCameraView != true;
         var stackTop = ViewBar.Bounds.Width + ModeBar.Bounds.Width + 3 * Gap > Bounds.Width;
         SetMargin(ModeBar, new Thickness(Gap, stackTop ? ViewBar.Bounds.Height + 2 * Gap : Gap, Gap, Gap));
         var stackBottom = Dock.Bounds.Width + 2 * (Minimap.Bounds.Width + 2 * Gap) > Bounds.Width;
@@ -83,6 +85,12 @@ public partial class MapEditorView : UserControl
     private void OnFrame(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.FocusSelected();
     private void OnAddLight(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightToSelectedGroup();
     private void OnAddLightGroup(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightGroup();
+
+    private void OnAddCamera(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddCamera();
+    private void OnPreviousCamera(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.StepCamera(-1);
+    private void OnNextCamera(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.StepCamera(1);
+    private void OnKeepCameraView(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.KeepCameraView();
+    private void OnCloseCameraView(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.CloseCameraView();
 
     private void OnEditLook(object? sender, RoutedEventArgs e)
     {

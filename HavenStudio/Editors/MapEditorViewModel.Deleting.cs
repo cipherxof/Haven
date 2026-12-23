@@ -13,7 +13,7 @@ namespace HavenStudio.Editors;
 public sealed partial class MapEditorViewModel
 {
     public bool CanDeleteSelection => _selectedEntity is
-        PlacementEntity or EffectEntity or LightEntity { CanEditStructure: true } or MultiSelectionEntity;
+        PlacementEntity or EffectEntity or CameraEntity or LightEntity { CanEditStructure: true } or MultiSelectionEntity;
 
     /// <summary>Deletes the selected objects, effects and lights. One undo brings them all back.</summary>
     public void DeleteSelected()
@@ -31,6 +31,9 @@ public sealed partial class MapEditorViewModel
                     break;
                 case EffectEntity:
                     DeleteSelectedEffect();
+                    break;
+                case CameraEntity camera:
+                    DeleteCamera(camera);
                     break;
                 case LightEntity { CanEditStructure: true }:
                     DeleteSelectedLight();
