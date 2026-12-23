@@ -773,17 +773,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             return;
         }
 
-        var normalizedStage = NormalizeStageStem(preferredStageStem);
-        var paths = snapshot.WithExtension(".lt2")
-            .Concat(snapshot.WithExtension(".lt3"))
-            // Archives of updates have newer copies of the lights, and the game only uses the first one.
-            .DistinctBy(file => (
-                Path.GetDirectoryName(StageFolders.ToReleased(file.Path.PhysicalPath)), file.Name.ToLowerInvariant()))
-            .OrderBy(file => LightDiscoveryRank(file.Name, normalizedStage))
-            .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(file => file.Path)
-            .ToList();
-
+        var paths = FindLightFiles(snapshot, preferredStageStem);
         var loaded = new List<LitDocumentSession>();
         var errors = new List<string>();
         await Task.Run(() =>
@@ -806,6 +796,21 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         SetManipulationStatus(errors.Count == 0
             ? string.Empty
             : $"Some light files could not be loaded: {string.Join("; ", errors)}");
+    }
+
+    /// <summary>The files with the lights of a stage. The first one that is not for the sky has its sun.</summary>
+    internal static IReadOnlyList<WorkspacePath> FindLightFiles(WorkspaceSnapshot snapshot, string? preferredStageStem)
+    {
+        var stage = NormalizeStageStem(preferredStageStem);
+        return snapshot.WithExtension(".lt2")
+            .Concat(snapshot.WithExtension(".lt3"))
+            // Archives of updates have newer copies of the lights, and the game only uses the first one.
+            .DistinctBy(file => (
+                Path.GetDirectoryName(StageFolders.ToReleased(file.Path.PhysicalPath)), file.Name.ToLowerInvariant()))
+            .OrderBy(file => LightDiscoveryRank(file.Name, stage))
+            .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(file => file.Path)
+            .ToList();
     }
 
     public async Task LoadLightsFromWorkspacePathAsync(

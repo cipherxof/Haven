@@ -42,14 +42,32 @@ public sealed partial class MapEditorViewModel : ILookEditor
         _sceneHost.ViewportControl.RequestNextFrameRendering();
     }
 
-    void ILookEditor.Change(LookSetting setting, IReadOnlyList<int> numbers)
+    void ILookEditor.Change(LookSetting setting, IReadOnlyList<int> numbers) =>
+        ChangeLook(LookSettings.Describe(setting), [new LookChange(setting.Command, setting.Option, numbers)]);
+
+    /// <summary>Gives <see cref="SelectedLook"/> values of another look, as one step that can be undone.</summary>
+    /// <param name="stage">The name of the stage that the other look is from.</param>
+    /// <param name="sections">The titles of the sections to take.</param>
+    public void LoadLook(string stage, StageLookEntity look, IReadOnlyCollection<string> sections)
     {
-        var description = LookSettings.Describe(setting);
+        ArgumentNullException.ThrowIfNull(look);
+        ArgumentNullException.ThrowIfNull(sections);
+        var changes = LookSettings.FindChanges(look, sections);
+        if (changes.Count == 0)
+        {
+            SetManipulationStatus($"This map already has the light settings of {stage}.");
+            return;
+        }
+        SetManipulationStatus(string.Empty);
+        ChangeLook($"load light settings of {stage}", changes);
+    }
+
+    private void ChangeLook(string description, IReadOnlyList<LookChange> changes)
+    {
         try
         {
             using var step = _history.BeginGroup(description);
-            foreach (var (before, after) in
-                _gcxEditor.UpdateLook(CurrentLook.Name, setting.Command, setting.Option, numbers))
+            foreach (var (before, after) in _gcxEditor.UpdateLook(CurrentLook.Name, changes))
             {
                 _history.RecordApplied(
                     description, () => ReturnToScript(after, before), () => ReturnToScript(before, after));

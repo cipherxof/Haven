@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editors="clr-namespace:HavenStudio.Editors"
+             xmlns:gcx="clr-namespace:HavenStudio.Editors.GcxEditing"
+             xmlns:views="clr-namespace:HavenStudio.Views"
+             x:Class="HavenStudio.Views.LookImportView"
+             x:DataType="editors:LookImportViewModel"
+             Width="330">
+    <Panel>
+        <views:StageSelectorView x:Name="StageList" DataContext="{Binding Stages}"
+                                 IsVisible="{Binding !$parent[views:LookImportView].((editors:LookImportViewModel)DataContext).HasStage}"/>
+        <StackPanel Margin="9" Spacing="12" IsVisible="{Binding HasStage}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                <Button Theme="{StaticResource QuietButtonTheme}" Padding="7" ToolTip.Tip="Choose another map" Click="OnBack">
+                    <LucideIcon Kind="ArrowLeft"/>
+                </Button>
+                <TextBlock Grid.Column="1" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Text="{Binding StageTitle, StringFormat=Light settings of {0}}"/>
+            </Grid>
+            <ComboBox HorizontalAlignment="Stretch" IsVisible="{Binding HasLooks}"
+                      ToolTip.Tip="The script has several looks for this stage. The game chooses one by these conditions."
+                      ItemsSource="{Binding Looks}" SelectedItem="{Binding SelectedLook}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="gcx:StageLookOption">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ItemsControl ItemsSource="{Binding Parts}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="editors:LookPart">
+                        <CheckBox Content="{Binding Title}" IsChecked="{Binding IsChosen}" IsVisible="{Binding IsAvailable}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" Text="{Binding Message}"/>
+            <Button x:Name="LoadButton" Classes="primary" HorizontalAlignment="Stretch" Content="Load"
+                    IsEnabled="{Binding CanLoad}" Click="OnLoad"/>
+        </StackPanel>
+    </Panel>
+</UserControl>

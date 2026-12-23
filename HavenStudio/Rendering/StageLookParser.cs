@@ -61,10 +61,14 @@ public static class StageLookParser
     /// </summary>
     public static bool IsLookCommand(ScriptCommand command) => LookCommands.Contains(command.Kind);
 
+    /// <summary>Whether the values that a command leaves out are those of the light file.</summary>
+    internal static bool TakesSunFromLights(ScriptCommand command) =>
+        command.Kind == SunCommand && command.Has(Name("l"));
+
     private static StageSun ReadSun(ScriptCommand? command, LitFile? lights, float shadowDistance)
     {
         var sun = new StageSun { ShadowDistance = shadowDistance, Color = Vector3.Zero, ObjectColor = Vector3.Zero };
-        if (lights != null && (command == null || command.Has(Name("l"))))
+        if (lights != null && (command == null || TakesSunFromLights(command)))
         {
             var color = new Vector3(lights.Color.R, lights.Color.G, lights.Color.B) / 255 * lights.Color.A;
             sun = sun with { Color = color, ObjectColor = color, Direction = Direction(lights.Direction.Xyz, sun.Direction) };

@@ -9,6 +9,7 @@ using Avalonia.VisualTree;
 using HavenStudio.Editors;
 using HavenStudio.Editors.Navigation;
 using HavenStudio.Utils;
+using HavenStudio.Windows;
 
 namespace HavenStudio.Views;
 
@@ -26,6 +27,17 @@ public partial class InspectorView : UserControl
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
     private MapEditorViewModel? Map => ViewModel?.MapEditor;
     private NavigationEditorViewModel? Navigation => Map?.NavigationEditor;
+
+    private void OnLookImportOpened(object? sender, EventArgs e)
+    {
+        if (sender is Flyout { Content: LookImportView view } flyout && ViewModel is { } viewModel)
+        {
+            view.Finished = flyout.Hide;
+            view.Open(viewModel.LookImport, TopLevel.GetTopLevel(this) as MainWindow);
+        }
+    }
+
+    private void OnLookImportClosed(object? sender, EventArgs e) => ViewModel?.LookImport.Clear();
 
     private void OnFieldKeyDown(object? sender, KeyEventArgs e)
     {

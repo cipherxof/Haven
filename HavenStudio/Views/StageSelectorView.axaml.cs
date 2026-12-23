@@ -10,6 +10,8 @@ namespace HavenStudio.Views;
 
 public partial class StageSelectorView : UserControl
 {
+    private Action<StageRow>? _pick;
+
     public StageSelectorView()
     {
         InitializeComponent();
@@ -19,11 +21,27 @@ public partial class StageSelectorView : UserControl
     /// <summary>The window that the stages open in. This view is in a popup, which has a window of its own.</summary>
     public MainWindow? Owner { get; set; }
 
+    /// <summary>Takes the chosen stage. Without it, the stage opens in the window.</summary>
+    public Action<StageRow>? Pick
+    {
+        get => _pick;
+        set
+        {
+            _pick = value;
+            OpenOptions.IsVisible = value == null;
+        }
+    }
+
     private StageSelectorViewModel? ViewModel => DataContext as StageSelectorViewModel;
 
     public void OnOpened()
     {
         ViewModel?.Open();
+        FocusList();
+    }
+
+    public void FocusList()
+    {
         Dispatcher.UIThread.Post(() =>
         {
             // Without a game there is no search box, but the recent stages still need the keys.
@@ -72,7 +90,15 @@ public partial class StageSelectorView : UserControl
 
     private void OpenSelected()
     {
-        if (ViewModel is { Selected: not null } selector)
+        if (ViewModel is not { Selected: { } stage } selector)
+        {
+            return;
+        }
+        if (Pick != null)
+        {
+            Pick(stage);
+        }
+        else
         {
             Leave(window => selector.GetFolderToOpen() is { } folder ? window.OpenStageAsync(folder) : null);
         }

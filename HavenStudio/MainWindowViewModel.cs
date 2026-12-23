@@ -13,6 +13,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using HavenStudio.Editors;
+using HavenStudio.Editors.Lighting;
 using HavenStudio.Mcp;
 using HavenStudio.Rendering;
 using HavenStudio.Services;
@@ -45,6 +46,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public PrefabTrayViewModel Prefabs { get; }
     public GameBrowserViewModel GameBrowser { get; }
     public StageSelectorViewModel StageSelector { get; }
+
+    /// <summary>Takes the light settings of another stage.</summary>
+    public LookImportViewModel LookImport { get; }
     public string FileFilter
     {
         get => _fileFilter;
@@ -230,11 +234,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails(() => Library.Index?.SharedStage));
         GcxEditor.PropertyChanged += OnGcxEditorChanged;
         GameBrowser = new GameBrowserViewModel(Library);
-        StageSelector = new StageSelectorViewModel(
-            Library,
-            () => SettingsStore.Current.SelectedGame,
-            () => IsLoadingStage ? null : _rootFolderPath,
-            GetRecentStagesOfGame);
+        StageSelector = CreateStageSelector();
+        LookImport = new LookImportViewModel(MapEditor, CreateStageSelector(), ReadLooksAsync);
         GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);
         Library.PropertyChanged += OnLibraryChanged;
         MapEditor.FilesChanged += RefreshFileLists;
@@ -251,6 +252,23 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         .Select(folder => new RecentStage(Path.GetFileName(folder), folder))
         .ToArray();
     public bool HasRecentStages => RecentStages.Count > 0;
+
+    private StageSelectorViewModel CreateStageSelector() => new(
+        Library,
+        () => SettingsStore.Current.SelectedGame,
+        () => IsLoadingStage ? null : _rootFolderPath,
+        GetRecentStagesOfGame);
+
+    private async Task<LookSource> ReadLooksAsync(string folder, CancellationToken cancellationToken)
+    {
+        var stage = await Library.OpenAsync(
+            GetStage(folder), Extensions.EndianBinaryReader.DefaultEndianness, cancellationToken);
+        return await Task.Run(() => LookSource.Read(stage, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>A stage of the game, or one in any other folder.</summary>
+    private GameStage GetStage(string folder) =>
+        Library.FindStage(folder) ?? new GameStage(Path.GetFileName(folder), folder, string.Empty);
 
     private static IEnumerable<string> GetRecentStagesOfGame()
     {
@@ -326,7 +344,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private void ShowStagePrefabs(string folder, WorkspaceSnapshot snapshot) => Prefabs.SetStage(
-        Library.FindStage(folder) ?? new GameStage(Path.GetFileName(folder), folder, string.Empty),
+        GetStage(folder),
         GcxEditor.GetProjectModelPaths(),
         snapshot);
 
@@ -747,6 +765,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         Prefabs.Dispose();
         GameBrowser.Dispose();
         StageSelector.Dispose();
+        LookImport.Dispose();
         if (_ownsLibrary)
         {
             Library.Dispose();

@@ -109,7 +109,16 @@
             </DataTemplate>
             <DataTemplate DataType="lighting:StageLookEntity">
                 <StackPanel>
-                    <views:InspectorHeader Layer="Lights" Title="{Binding DisplayName}" Subtitle="{Binding Subtitle}"/>
+                    <views:InspectorHeader Layer="Lights" Title="{Binding DisplayName}" Subtitle="{Binding Subtitle}">
+                        <Button Content="Load from another map…" ToolTip.Tip="Take the sun, sky, fog and picture of another stage">
+                            <Button.Flyout>
+                                <Flyout Placement="LeftEdgeAlignedTop" FlyoutPresenterClasses="list"
+                                        Opened="OnLookImportOpened" Closed="OnLookImportClosed">
+                                    <views:LookImportView/>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </views:InspectorHeader>
                     <ItemsControl ItemsSource="{Binding Sections}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="lighting:LookSection">

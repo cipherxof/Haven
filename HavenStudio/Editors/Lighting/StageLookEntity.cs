@@ -50,7 +50,7 @@ public sealed record StageLookEntity : MapEntity, INotifyPropertyChanged
                 new LookColor(editor, "Color", "The sunlight on the stage.", "color", Thousand,
                     look => look.Sun.Color),
                 new LookColor(editor, "On objects", "The sunlight on objects and characters.", "chara_color", Thousand,
-                    look => look.Sun.ObjectColor)),
+                    look => look.Sun.ObjectColor) { FollowsAnother = true }),
             new LookSection("Light around objects", [StageLookParser.SunCommand],
                 new LookDirection(editor, "Direction", "Where the light of the front color goes.", "hemispherelight_rot",
                     isVector: false, look => look.Hemisphere.Direction),
@@ -125,6 +125,41 @@ public sealed record StageLookEntity : MapEntity, INotifyPropertyChanged
     /// <summary>What an edit of a setting is called in the undo history.</summary>
     internal string Describe(LookSetting setting) =>
         $"change {Sections.First(section => section.Settings.Contains(setting)).Title} {setting.Label}".ToLowerInvariant();
+
+    /// <summary>What gives this look the values of another one.</summary>
+    /// <param name="titles">The sections to take.</param>
+    internal IReadOnlyList<LookChange> FindChanges(StageLookEntity other, IReadOnlyCollection<string> titles) =>
+        PairWith(other)
+            .Where(pair => titles.Contains(pair.Section.Title))
+            .Select(pair => pair.Mine.FindChange(pair.Theirs))
+            .OfType<LookChange>()
+            // The two limits of the fog are one option.
+            .DistinctBy(change => (change.Command, change.Option))
+            .ToArray();
+
+    /// <summary>The sections with at least one value that can come from another look.</summary>
+    internal IReadOnlyList<string> FindShared(StageLookEntity other) =>
+        PairWith(other)
+            .Where(pair => pair.Mine.CanEdit && pair.Theirs.IsAvailable)
+            .Select(pair => pair.Section.Title)
+            .Distinct()
+            .ToArray();
+
+    /// <summary>The values that this look has and another one does not, such as the sky of an indoor map.</summary>
+    internal IReadOnlyList<string> FindMissingIn(StageLookEntity other) =>
+        PairWith(other)
+            .Where(pair => pair.Mine.IsAvailable && !pair.Theirs.IsAvailable)
+            .GroupBy(pair => pair.Section)
+            .SelectMany(group => group.Count() == group.Key.Settings.Count
+                ? [group.Key.Title]
+                : group.Select(pair => $"{group.Key.Title} {pair.Mine.Label}"))
+            .Select(name => name.ToLowerInvariant())
+            .ToArray();
+
+    // Every look has the same settings in the same order.
+    private IEnumerable<(LookSection Section, LookSetting Mine, LookSetting Theirs)> PairWith(StageLookEntity other) =>
+        Sections.Zip(other.Sections).SelectMany(sections => sections.First.Settings
+            .Zip(sections.Second.Settings, (mine, theirs) => (sections.First, mine, theirs)));
 
     private static float[] ReadFogLimit(StageLook look) =>
         [look.Fog!.LeastCover * Thousand, look.Fog.MostCover * Thousand];

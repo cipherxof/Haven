@@ -28,6 +28,7 @@ public abstract class LookSetting : INotifyPropertyChanged
     private readonly Func<StageLook, float[]?> _otherwise;
     private int[] _numbers = [];
     private int[]? _preview;
+    private bool _isInScript;
 
     /// <param name="option">The option of the command that has the numbers.</param>
     /// <param name="count">How many numbers the option needs at least.</param>
@@ -47,6 +48,9 @@ public abstract class LookSetting : INotifyPropertyChanged
     public string ToolTip { get; }
     public string Option { get; }
 
+    /// <summary>Whether the value is that of another setting of the section when the script leaves the option out.</summary>
+    public bool FollowsAnother { get; init; }
+
     /// <summary>The kind of the command that has the option.</summary>
     public uint Command { get; private set; }
     public bool IsAvailable { get; private set; }
@@ -65,12 +69,27 @@ public abstract class LookSetting : INotifyPropertyChanged
         _numbers = numbers?.Select(number => (int)MathF.Round(number)).ToArray() ?? [];
         Command = command?.Kind ?? 0;
         IsAvailable = numbers != null;
+        _isInScript = command?.Has(option) == true;
         CanEdit = IsAvailable && command!.CanWrite(option);
         if (IsAvailable)
         {
             OnRead();
         }
         NotifyChanged();
+    }
+
+    /// <summary>What gives this setting the value that it has in another look. Null when nothing has to change.</summary>
+    internal LookChange? FindChange(LookSetting other)
+    {
+        if (!CanEdit || !other.IsAvailable)
+        {
+            return null;
+        }
+        // A value that follows another one changes with it, so being equal now is not enough.
+        var isSame = FollowsAnother && !_isInScript
+            ? !other._isInScript
+            : other._numbers.SequenceEqual(_numbers.Take(other._numbers.Length));
+        return isSame ? null : new LookChange(Command, Option, other._numbers);
     }
 
     /// <summary>Writes what was only shown until now.</summary>

@@ -33,10 +33,12 @@
         </ListBox>
         <TextBlock Classes="muted" Margin="9,9,9,2" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" Text="{Binding Message}"/>
         <Button x:Name="ChooseGameButton" Classes="primary" Margin="9,9,9,2" Content="Choose game folder" IsVisible="{Binding NeedsGame}" Click="OnChooseGame"/>
-        <Border Height="1" Margin="0,9,0,7" Background="{DynamicResource InputBorderBrush}"/>
-        <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,6" Content="Open stage folder…" Click="OnOpenFolder"/>
-            <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,6" Content="All files of the game" IsVisible="{Binding !NeedsGame}" Click="OnBrowseGame"/>
+        <StackPanel x:Name="OpenOptions">
+            <Border Height="1" Margin="0,9,0,7" Background="{DynamicResource InputBorderBrush}"/>
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,6" Content="Open stage folder…" Click="OnOpenFolder"/>
+                <Button Theme="{StaticResource QuietButtonTheme}" Padding="9,6" Content="All files of the game" IsVisible="{Binding !NeedsGame}" Click="OnBrowseGame"/>
+            </StackPanel>
         </StackPanel>
     </StackPanel>
 </UserControl>
