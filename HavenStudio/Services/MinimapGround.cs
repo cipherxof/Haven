@@ -59,6 +59,11 @@ public sealed class MinimapGround
     private const int FineDetail = 4;
     private const int UsualPixels = 256 * 256;
 
+    /// <summary>A triangle has up to four more corners after it was cut to a cell.</summary>
+    private const int MostCorners = 7;
+    /// <summary>A part of a cell that is too small to count.</summary>
+    private const float Sliver = 0.001f;
+
     private static readonly uint[] SpawnGroups =
         [.. new[] { "START", "RES", "RULE", "ITEM" }.Select(name => Utils.String.HashString(name))];
 
@@ -163,42 +168,61 @@ public sealed class MinimapGround
         return true;
     }
 
-    /// <summary>Fills the cells by putting a grid of points on every triangle.</summary>
+    /// <summary>
+    /// Fills the cells that every triangle goes through. Only the part of it on the picture takes time, because a new map
+    /// can stand on ground that is far larger.
+    /// </summary>
     private void Draw(NavTriangle[] triangles, MinimapPlane plane, CancellationToken cancellationToken)
     {
-        var cellSize = Math.Min(1 / Math.Abs(plane.ScaleU * Columns), 1 / Math.Abs(plane.ScaleV * Rows));
         var stairs = new bool[Columns * Rows];
         Parallel.ForEach(triangles, new ParallelOptions { CancellationToken = cancellationToken }, triangle =>
         {
             var corner = new Vector3(triangle.X0, triangle.Y0, triangle.Z0);
-            var first = new Vector3(triangle.X1, triangle.Y1, triangle.Z1) - corner;
-            var second = new Vector3(triangle.X2, triangle.Y2, triangle.Z2) - corner;
-            var normal = Vector3.Cross(first, second);
+            var normal = Vector3.Cross(
+                new Vector3(triangle.X1, triangle.Y1, triangle.Z1) - corner, new Vector3(triangle.X2, triangle.Y2, triangle.Z2) - corner);
             if (normal.Length < 1)
             {
                 return;
             }
             var isFloor = Math.Abs(normal.Y) / normal.Length > FlattestWall;
             var isStairs = isFloor && (triangle.Attribute & GeoCollisionAttributes.Stairway) != 0;
-            var longest = Math.Max(Math.Max(first.Length, second.Length), (second - first).Length);
-            var count = (int)Math.Ceiling(longest / Math.Min(cellSize, isFloor ? double.MaxValue : StepHeight) * 2.2);
-            for (var i = 0; i <= count; i++)
+
+            // In cells and steps from here on.
+            Span<Vector3> corners =
+            [
+                ToCells(triangle.X0, triangle.Y0, triangle.Z0),
+                ToCells(triangle.X1, triangle.Y1, triangle.Z1),
+                ToCells(triangle.X2, triangle.Y2, triangle.Z2)
+            ];
+            Span<Vector3> strip = stackalloc Vector3[MostCorners];
+            Span<Vector3> part = stackalloc Vector3[MostCorners];
+            Span<Vector3> spare = stackalloc Vector3[MostCorners];
+            var (top, bottom) = FindRange(corners, 2, Rows);
+            for (var row = top; row <= bottom; row++)
             {
-                for (var j = 0; j <= count - i; j++)
+                var stripLength = Clip(corners, strip, spare, 2, row);
+                if (stripLength == 0)
                 {
-                    var point = corner + first * ((float)i / count) + second * ((float)j / count);
-                    var column = (int)Math.Floor(plane.U(point.X) * Columns);
-                    var row = (int)Math.Floor(plane.V(point.Z) * Rows);
-                    var step = (int)((point.Y - Bottom) / StepHeight);
-                    if (column < 0 || row < 0 || column >= Columns || row >= Rows || step >= _words * BitsOfWord)
+                    continue;
+                }
+                var (left, right) = FindRange(strip[..stripLength], 0, Columns);
+                for (var column = left; column <= right; column++)
+                {
+                    var length = Clip(strip[..stripLength], part, spare, 0, column);
+                    // A floor that only touches a cell with its edge is not in it.
+                    if (length == 0 || isFloor && (Extent(part[..length], 0) < Sliver || Extent(part[..length], 2) < Sliver))
                     {
                         continue;
                     }
                     var cell = row * Columns + column;
-                    Set(_solid, cell, step);
-                    if (isFloor)
+                    var (lowest, highest) = FindRange(part[..length], 1, _words * BitsOfWord);
+                    for (var step = lowest; step <= highest; step++)
                     {
-                        Set(_floor, cell, step);
+                        Set(_solid, cell, step);
+                        if (isFloor)
+                        {
+                            Set(_floor, cell, step);
+                        }
                     }
                     if (isStairs)
                     {
@@ -209,6 +233,9 @@ public sealed class MinimapGround
         });
         _stairs.UnionWith(Enumerable.Range(0, stairs.Length).Where(cell => stairs[cell]));
 
+        Vector3 ToCells(float x, float y, float z) => new(
+            (float)(plane.U(x) * Columns), (y - Bottom) / StepHeight, (float)(plane.V(z) * Rows));
+
         void Set(ulong[] bits, int cell, int step)
         {
             ref var word = ref bits[cell * _words + step / BitsOfWord];
@@ -217,6 +244,55 @@ public sealed class MinimapGround
             {
                 Interlocked.Or(ref word, bit);
             }
+        }
+    }
+
+    /// <summary>The whole numbers from the first to the last that a shape reaches, within 0 and a number.</summary>
+    private static (int First, int Last) FindRange(ReadOnlySpan<Vector3> shape, int axis, int count)
+    {
+        var (min, max) = (float.MaxValue, float.MinValue);
+        foreach (var corner in shape)
+        {
+            (min, max) = (Math.Min(min, corner[axis]), Math.Max(max, corner[axis]));
+        }
+        return ((int)Math.Max(0, MathF.Floor(min)), (int)Math.Min(count - 1, MathF.Floor(max)));
+    }
+
+    private static float Extent(ReadOnlySpan<Vector3> shape, int axis)
+    {
+        var (min, max) = (float.MaxValue, float.MinValue);
+        foreach (var corner in shape)
+        {
+            (min, max) = (Math.Min(min, corner[axis]), Math.Max(max, corner[axis]));
+        }
+        return max - min;
+    }
+
+    /// <summary>Cuts out the part of a shape between a whole number and the next one.</summary>
+    /// <returns>How many corners the part has.</returns>
+    private static int Clip(ReadOnlySpan<Vector3> shape, Span<Vector3> result, Span<Vector3> spare, int axis, int from)
+    {
+        var length = Cut(shape, spare, axis, from, 1);
+        return Cut(spare[..length], result, axis, from + 1 - Sliver, -1);
+
+        // What is on one side of a plane stays.
+        static int Cut(ReadOnlySpan<Vector3> shape, Span<Vector3> result, int axis, float place, int side)
+        {
+            var count = 0;
+            for (var index = 0; index < shape.Length; index++)
+            {
+                var (corner, next) = (shape[index], shape[(index + 1) % shape.Length]);
+                var (distance, nextDistance) = ((corner[axis] - place) * side, (next[axis] - place) * side);
+                if (distance >= 0)
+                {
+                    result[count++] = corner;
+                }
+                if (distance > 0 && nextDistance < 0 || distance < 0 && nextDistance > 0)
+                {
+                    result[count++] = Vector3.Lerp(corner, next, distance / (distance - nextDistance));
+                }
+            }
+            return count;
         }
     }
 
