@@ -18,14 +18,16 @@ public sealed record MdnSceneBatch(
 
 public static class MdnSceneRenderer
 {
+    /// <param name="copies">See <see cref="MdnSceneBuilder.BuildModels"/>.</param>
     public static List<Model3D> BuildModels(
         Mdn document,
         string? nameSuffix = null,
         Vector3? position = null,
-        Vector3? rotation = null)
+        Vector3? rotation = null,
+        IReadOnlyList<Matrix4>? copies = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var models = MdnSceneBuilder.BuildModels(document);
+        var models = MdnSceneBuilder.BuildModels(document, copies);
         foreach (var model in models)
         {
             if (!string.IsNullOrEmpty(nameSuffix))

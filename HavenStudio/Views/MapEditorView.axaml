@@ -58,6 +58,10 @@
                 <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.GridVisible}" ToolTip.Tip="Grid">
                     <LucideIcon Kind="Grid3x3"/>
                 </ToggleButton>
+                <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.IsGrassVisible}"
+                              IsVisible="{Binding MapEditor.HasGrass}" ToolTip.Tip="Grass">
+                    <LucideIcon Kind="Sprout"/>
+                </ToggleButton>
             </StackPanel>
         </Border>
 

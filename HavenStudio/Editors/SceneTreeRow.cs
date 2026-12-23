@@ -143,7 +143,7 @@ public static class SceneTreeText
     public static (string Title, string Detail) Describe(object item) => item switch
     {
         MapOutlineGroup group => (group.DisplayName, group.Count?.ToString("N0") ?? string.Empty),
-        StageModelEntity model => (model.Name, model.Reference.IsSky ? "sky" : string.Empty),
+        StageModelEntity model => (model.Name, model.Reference.IsSky ? "sky" : model.Reference.IsGrass ? "grass" : string.Empty),
         StageBranchOutline branch => (branch.Branch.Text, branch.Branch.Script),
         PlacementEntity placement => (placement.ModelName, $"#{placement.Index}"),
         CollisionBlockViewModel block => (block.DisplayName, Plural(block.Prims.Count, "prim")),

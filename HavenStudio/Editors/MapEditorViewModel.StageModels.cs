@@ -22,9 +22,27 @@ public sealed partial class MapEditorViewModel
     private StageScript _shownScript = StageScript.Empty;
     private string? _lookName;
     private bool _isReplacingLooks;
+    private bool _isGrassVisible = true;
 
     /// <summary>The looks that the script can give the stage.</summary>
     public IReadOnlyList<StageLookOption> Looks => _shownScript.Looks;
+
+    public bool HasGrass => _stageModels.Any(entity => entity.Reference.IsGrass);
+
+    /// <summary>Whether the plants that the game puts on the ground are shown.</summary>
+    public bool IsGrassVisible
+    {
+        get => _isGrassVisible;
+        set
+        {
+            if (_isGrassVisible != value)
+            {
+                _isGrassVisible = value;
+                OnPropertyChanged();
+                ApplyStageModelVisibility();
+            }
+        }
+    }
 
     /// <summary>Whether there is a choice, and a picture that shows it.</summary>
     public bool HasLooks => HasExposure && Looks.Count > 1;
@@ -100,6 +118,7 @@ public sealed partial class MapEditorViewModel
             _stageModelsGroup,
             conditional.Concat<object>(_stageModels.Where(entity => !IsUnderCondition(entity))));
         ApplyStageModelVisibility();
+        OnPropertyChanged(nameof(HasGrass));
 
         // Without the change to nothing and back, the view would not select the look in the new list.
         _isReplacingLooks = true;
@@ -150,7 +169,8 @@ public sealed partial class MapEditorViewModel
         {
             var isLoaded = entity.Reference.IsSky
                 ? skies.Contains(entity.Reference.Hash)
-                : entity.Reference.Ways.Any(way => !way.Any(_hiddenBranches.Contains));
+                : entity.Reference.Ways.Any(way => !way.Any(_hiddenBranches.Contains)) &&
+                  (_isGrassVisible || !entity.Reference.IsGrass);
             foreach (var model in entity.Models)
             {
                 _sceneHost.SetModelVisible(SceneLayer.VisualModels, model, isLoaded && entity.IsVisible);

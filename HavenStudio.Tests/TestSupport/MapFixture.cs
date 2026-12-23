@@ -14,13 +14,19 @@ internal static class MapFixture
     public const string Header = "#gcl mgo2\n\n";
 
     /// <param name="script">GCL text without its header.</param>
+    /// <param name="files">More files of the stage.</param>
     public static void Run(
         string script,
         byte[] geometry,
-        Func<MapEditorViewModel, GcxEditorViewModel, CollisionEditorViewModel, Task> test) => SingleThreadPump.Run(async () =>
+        Func<MapEditorViewModel, GcxEditorViewModel, CollisionEditorViewModel, Task> test,
+        params (string Name, byte[] Data)[] files) => SingleThreadPump.Run(async () =>
     {
         using var temp = new TempDirectory();
         WriteStage(temp.Path, script, geometry);
+        foreach (var (name, data) in files)
+        {
+            File.WriteAllBytes(Path.Combine(temp.Path, name), data);
+        }
         var workspace = new WorkspaceCatalog(temp.Path, EndianBinaryReader.DefaultEndianness);
         var snapshot = await workspace.ScanAsync();
 

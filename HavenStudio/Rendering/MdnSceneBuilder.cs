@@ -14,7 +14,11 @@ public static class MdnSceneBuilder
     private const int MeshThrowsNoShadow = 0x1000;
     private const int MeshIsOnlyShadow = 0x2000;
 
-    public static List<Model3D> BuildModels(Mdn mdn)
+    /// <param name="copies">
+    /// Where the document stands, if it is there more than once. All copies are one model, because thousands of models
+    /// would take long to draw.
+    /// </param>
+    public static List<Model3D> BuildModels(Mdn mdn, IReadOnlyList<Matrix4>? copies = null)
     {
         var models = new List<Model3D>();
 
@@ -37,25 +41,42 @@ public static class MdnSceneBuilder
             var colorData = BuildColors(vb, vi.VertexCount);
             var normalData = BuildDirections(vb.GetElementByType(MdnVertexBuffer.TypeNormals), vi.VertexCount);
             var uvData = BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords0);
+            var tangentData = BuildDirections(vb.GetElementByType(MdnVertexBuffer.TypeTangents), vi.VertexCount);
+            float[][] coordinates =
+            [
+                uvData,
+                BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords1),
+                BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords2),
+                BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords3)
+            ];
+            var colorBytes = BuildColorBytes(vb, vi.VertexCount);
+            var vertexCount = vi.VertexCount;
+            var (boundsMin, boundsMax) = (new Vector3(vi.MinX, vi.MinY, vi.MinZ), new Vector3(vi.MaxX, vi.MaxY, vi.MaxZ));
+            if (copies != null)
+            {
+                vertexCount *= copies.Count;
+                positionData = Copy(positionData, copies, Vector3.TransformPosition);
+                normalData = Copy(normalData, copies, Vector3.TransformVector);
+                tangentData = Copy(tangentData, copies, Vector3.TransformVector);
+                colorData = Repeat(colorData, copies.Count);
+                colorBytes = Repeat(colorBytes, copies.Count);
+                coordinates = Array.ConvertAll(coordinates, set => Repeat(set, copies.Count));
+                uvData = coordinates[0];
+                (boundsMin, boundsMax) = FindBounds(positionData);
+            }
             var stageMesh = new StageMesh
             {
-                VertexCount = vi.VertexCount,
+                VertexCount = vertexCount,
                 Positions = positionData,
                 Normals = normalData,
-                Tangents = BuildDirections(vb.GetElementByType(MdnVertexBuffer.TypeTangents), vi.VertexCount),
-                TextureCoordinates =
-                [
-                    uvData,
-                    BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords1),
-                    BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords2),
-                    BuildUvs(vb, vi.VertexCount, MdnVertexBuffer.TypeTextureCoords3)
-                ],
-                Colors = BuildColorBytes(vb, vi.VertexCount),
+                Tangents = tangentData,
+                TextureCoordinates = coordinates,
+                Colors = colorBytes,
                 TakesStageLights = (vi.Unk2 & MeshTakesStageLights) != 0,
                 ThrowsShadow = (vi.Unk2 & MeshThrowsNoShadow) == 0,
                 IsOnlyShadow = (vi.Unk2 & MeshIsOnlyShadow) != 0,
-                BoundsMin = new Vector3(vi.MinX, vi.MinY, vi.MinZ),
-                BoundsMax = new Vector3(vi.MaxX, vi.MaxY, vi.MaxZ)
+                BoundsMin = boundsMin,
+                BoundsMax = boundsMax
             };
 
             int baseOffsetBytes = int.MaxValue;
@@ -110,6 +131,7 @@ public static class MdnSceneBuilder
                 {
                     indices[idx] = (uint)(ushort)fb.Indices[idx];
                 }
+                indices = CopyIndices(indices, vi.VertexCount, copies);
 
                 var model = new Model3D
                 {
@@ -118,7 +140,7 @@ public static class MdnSceneBuilder
                     Colors = colorData,
                     UVs = uvData,
                     Indices = indices,
-                    VertexCount = vi.VertexCount,
+                    VertexCount = vertexCount,
                     IndexCount = indices.Length,
                     Color = new Vector3(1.0f, 1.0f, 1.0f),
                     Alpha = 1.0f,
@@ -133,7 +155,7 @@ public static class MdnSceneBuilder
 
             foreach (var batch in batches)
             {
-                var indices = batch.Indices.ToArray();
+                var indices = CopyIndices(batch.Indices.ToArray(), vi.VertexCount, copies);
                 var model = new Model3D
                 {
                     Name = $"MDN_Mesh_{i}_Mat_{batch.Group}_F{batch.Flag:X4}",
@@ -141,7 +163,7 @@ public static class MdnSceneBuilder
                     Colors = colorData,
                     UVs = uvData,
                     Indices = indices,
-                    VertexCount = vi.VertexCount,
+                    VertexCount = vertexCount,
                     IndexCount = indices.Length,
                     Color = new Vector3(1.0f, 1.0f, 1.0f),
                     Alpha = 1.0f,
@@ -155,6 +177,55 @@ public static class MdnSceneBuilder
         }
 
         return models;
+    }
+
+    private static float[] Copy(
+        float[] values, IReadOnlyList<Matrix4> copies, Func<Vector3, Matrix4, Vector3> transform)
+    {
+        var result = new float[values.Length * copies.Count];
+        for (var target = 0; target < result.Length; target += 3)
+        {
+            var source = target % values.Length;
+            var moved = transform(
+                new Vector3(values[source], values[source + 1], values[source + 2]), copies[target / values.Length]);
+            (result[target], result[target + 1], result[target + 2]) = (moved.X, moved.Y, moved.Z);
+        }
+        return result;
+    }
+
+    private static T[] Repeat<T>(T[] values, int count)
+    {
+        var result = new T[values.Length * count];
+        for (var copy = 0; copy < count; copy++)
+        {
+            values.CopyTo(result, copy * values.Length);
+        }
+        return result;
+    }
+
+    private static uint[] CopyIndices(uint[] indices, int vertexCount, IReadOnlyList<Matrix4>? copies)
+    {
+        if (copies == null)
+        {
+            return indices;
+        }
+        var result = Repeat(indices, copies.Count);
+        for (var index = 0; index < result.Length; index++)
+        {
+            result[index] += (uint)(index / indices.Length * vertexCount);
+        }
+        return result;
+    }
+
+    private static (Vector3 Min, Vector3 Max) FindBounds(float[] positions)
+    {
+        var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+        for (var index = 0; index < positions.Length; index += 3)
+        {
+            var position = new Vector3(positions[index], positions[index + 1], positions[index + 2]);
+            (min, max) = (Vector3.ComponentMin(min, position), Vector3.ComponentMax(max, position));
+        }
+        return (min, max);
     }
 
     private sealed class PacketBatch

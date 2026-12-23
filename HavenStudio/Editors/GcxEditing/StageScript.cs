@@ -12,6 +12,7 @@ namespace HavenStudio.Editors.GcxEditing;
 /// <param name="Script">The script with the command that loads the model.</param>
 /// <param name="IsSolid">False for water, rain, light and the sky.</param>
 /// <param name="IsLight">A beam of light, which only makes brighter what is behind it.</param>
+/// <param name="IsGrass">Plants that the game puts on the ground in many places.</param>
 /// <param name="Ways">The conditions of every command that loads it. A way without conditions always loads it.</param>
 public sealed record StageModelReference(
     uint Hash,
@@ -19,6 +20,7 @@ public sealed record StageModelReference(
     bool IsSky,
     bool IsSolid,
     bool IsLight,
+    bool IsGrass,
     IReadOnlyList<IReadOnlyList<ScriptBranch>> Ways)
 {
     public bool IsConditional => Ways.All(way => way.Count > 0);
@@ -66,6 +68,12 @@ public sealed class StageScript
     {
         Commands = commands;
         StageModels = FindStageModels(commands);
+        Grass = commands
+            .Where(GrassCommand.IsGrass)
+            .DistinctBy(command => command.Node, ReferenceEqualityComparer.Instance)
+            .Select(GrassCommand.Parse)
+            .OfType<GrassCommand>()
+            .ToArray();
         Looks = FindLooks(commands);
     }
 
@@ -73,6 +81,9 @@ public sealed class StageScript
 
     public IReadOnlyList<ScriptCommand> Commands { get; }
     public IReadOnlyList<StageModelReference> StageModels { get; }
+
+    /// <summary>Every command once, also if the script runs it in several ways.</summary>
+    public IReadOnlyList<GrassCommand> Grass { get; }
 
     /// <summary>At least one. The first is the look without any of the special conditions.</summary>
     public IReadOnlyList<StageLookOption> Looks { get; }
@@ -85,11 +96,12 @@ public sealed class StageScript
         var found = new Dictionary<uint, (ScriptCommand First, List<IReadOnlyList<ScriptBranch>> Ways)>();
         foreach (var command in commands)
         {
-            if (!StageModelCommands.TryGetValue(command.Kind, out var option) || PlaceOptions.Any(command.Has))
-            {
-                continue;
-            }
-            foreach (var hash in command.ReadNames(option))
+            // The other models of grass are for the distance.
+            var names = GrassCommand.IsGrass(command) ? command.ReadNames(GrassCommand.ModelOption).Take(1)
+                : StageModelCommands.TryGetValue(command.Kind, out var option) && !PlaceOptions.Any(command.Has)
+                    ? command.ReadNames(option)
+                    : [];
+            foreach (var hash in names)
             {
                 if (!found.TryGetValue(hash, out var model))
                 {
@@ -108,6 +120,7 @@ public sealed class StageScript
                 pair.Value.First.Kind == SkyCommand,
                 pair.Value.First.Kind == SolidCommand,
                 pair.Value.First.Has(AddOption),
+                GrassCommand.IsGrass(pair.Value.First),
                 pair.Value.Ways))
             .ToArray();
     }

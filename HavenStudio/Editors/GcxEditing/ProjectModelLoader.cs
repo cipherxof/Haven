@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Materials;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Mdn;
 using HavenStudio.Rendering;
 using HavenStudio.Services.Workspace;
@@ -41,6 +42,7 @@ public sealed class ProjectModelLoader : IDisposable
     public IReadOnlyCollection<uint> MissingModels { get; private set; } = [];
 
     /// <param name="isPartial">The references are only some of those that the script has.</param>
+    /// <param name="geometry">The collision of the stage, which says where grass grows.</param>
     public async Task<ProjectModelLoadStatus> LoadAsync(
         GcxModelReferences references,
         IWorkspaceCatalog workspace,
@@ -48,7 +50,8 @@ public sealed class ProjectModelLoader : IDisposable
         Func<IReadOnlyList<MdnSceneBatch>, CancellationToken, Task> publishAsync,
         IProgress<ProjectModelLoadProgress>? progress = null,
         CancellationToken cancellationToken = default,
-        bool isPartial = false)
+        bool isPartial = false,
+        GeomFile? geometry = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(references);
@@ -80,7 +83,7 @@ public sealed class ProjectModelLoader : IDisposable
             try
             {
                 (batches, missing) = await Task.Run(
-                    () => PrepareBatches(references, requiredHashes, workspace, snapshot, shared, progress, token),
+                    () => PrepareBatches(references, requiredHashes, workspace, snapshot, shared, geometry, progress, token),
                     token);
             }
             finally
@@ -140,6 +143,7 @@ public sealed class ProjectModelLoader : IDisposable
         IWorkspaceCatalog workspace,
         WorkspaceSnapshot snapshot,
         IWorkspaceCatalog? shared,
+        GeomFile? geometry,
         IProgress<ProjectModelLoadProgress>? progress,
         CancellationToken cancellationToken)
     {
@@ -159,6 +163,7 @@ public sealed class ProjectModelLoader : IDisposable
         var processed = 0;
 
         var stageModels = references.Script.StageModels.ToDictionary(model => model.Hash);
+        var grass = PlantGrass(references.Script.Grass, workspace, snapshot, geometry);
         foreach (var hash in references.StageModelHashes)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -177,8 +182,11 @@ public sealed class ProjectModelLoader : IDisposable
                 continue;
             }
 
-            var models = BuildModels(asset, hash);
-            if (stageModels.TryGetValue(hash, out var stageModel))
+            stageModels.TryGetValue(hash, out var stageModel);
+            var models = stageModel?.IsGrass == true
+                ? grass[hash].SelectMany(plants => BuildModels(asset, hash, copies: plants)).ToList()
+                : BuildModels(asset, hash);
+            if (stageModel != null)
             {
                 foreach (var model in models)
                 {
@@ -245,6 +253,50 @@ public sealed class ProjectModelLoader : IDisposable
             textures.CheckFiles();
             return new(catalog, BuildPathLookup(requiredHashes, files, progress, cancellationToken), textures);
         }
+    }
+
+    /// <summary>The plants of each model, in groups that are near each other.</summary>
+    private static ILookup<uint, IReadOnlyList<Matrix4>> PlantGrass(
+        IReadOnlyList<GrassCommand> commands,
+        IWorkspaceCatalog workspace,
+        WorkspaceSnapshot snapshot,
+        GeomFile? geometry)
+    {
+        var ground = geometry == null || !commands.Any(command => command.Boxes.Count + command.MarkerBoxes.Count > 0)
+            ? null
+            : new GrassGround(geometry, commands.Select(command => command.Ground).ToHashSet());
+        var groups = new List<(uint Model, IReadOnlyList<Matrix4> Plants)>();
+        foreach (var command in commands)
+        {
+            try
+            {
+                var list = command.PlaceList == 0
+                    ? null
+                    : snapshot.WithExtension(".pdl").FirstOrDefault(file =>
+                        Utils.String.HashFileName(Path.GetFileNameWithoutExtension(file.Name)) == command.PlaceList);
+                if (command.PlaceList != 0 && list == null)
+                {
+                    Log.Warning("The stage has no list {PlaceList:X6} of plants", command.PlaceList);
+                }
+                foreach (var plants in GrassPlanter.Plant(
+                             command,
+                             ground,
+                             geometry?.GeoEffects ?? [],
+                             list == null ? null : workspace.ReadAllBytes(list.Path)))
+                {
+                    // Some stages have a second command with the same plants, which the game shows further away.
+                    if (!groups.Any(group => group.Model == command.Model && group.Plants[0].Row3 == plants[0].Row3))
+                    {
+                        groups.Add((command.Model, plants));
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException)
+            {
+                Log.Error(exception, "Failed to plant the grass {Model:X6}", command.Model);
+            }
+        }
+        return groups.ToLookup(group => group.Model, group => group.Plants);
     }
 
     private static Dictionary<uint, WorkspacePath> BuildPathLookup(
@@ -365,9 +417,10 @@ public sealed class ProjectModelLoader : IDisposable
         uint hash,
         string? nameSuffix = null,
         Vector3? position = null,
-        Vector3? rotation = null)
+        Vector3? rotation = null,
+        IReadOnlyList<Matrix4>? copies = null)
     {
-        var models = MdnSceneRenderer.BuildModels(asset.Document, nameSuffix, position, rotation);
+        var models = MdnSceneRenderer.BuildModels(asset.Document, nameSuffix, position, rotation, copies);
         StageMaterialBuilder.Apply(asset.Materials, models);
         foreach (var model in models)
         {

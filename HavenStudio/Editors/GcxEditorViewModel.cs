@@ -206,7 +206,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
                     OnPropertyChanged(nameof(MissingModels));
                 }),
                 new Progress<ProjectModelLoadProgress>(value => UpdateProgress(value.Value, value.Text)),
-                cancellation.Token);
+                cancellation.Token,
+                geometry: _geometry);
             _isSceneCurrent = !cancellation.IsCancellationRequested;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -487,7 +488,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
             _workspaceSnapshot,
             PublishSceneAsync,
             progress,
-            cancellationToken);
+            cancellationToken,
+            geometry: _geometry);
     }
 
     /// <summary>Loads the models of some objects. The rest of the scene stays as it is.</summary>
