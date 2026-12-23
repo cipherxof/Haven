@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using HavenStudio.Editors;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Dds;
@@ -16,6 +18,8 @@ namespace HavenStudio.Tests.Services;
 
 public sealed class MinimapGeneratorTests
 {
+    static MinimapGeneratorTests() => SettingsStore.Current.IsTemporary = true;
+
     /// <summary>The picture has this many pixels in each direction, and a pixel is <see cref="Pixel"/> wide.</summary>
     private const int Size = 32;
     private const float Pixel = 400;
@@ -153,13 +157,146 @@ public sealed class MinimapGeneratorTests
     }
 
     [Fact]
-    public void The_scale_of_an_unknown_map_describes_the_same_place()
+    public void An_unknown_map_has_the_same_scale_in_both_directions()
     {
-        var plane = MinimapSpawns.GetPlane([], new MinimapProjection(0.078, 0.080, 5500, -1200, 8192, 8192));
+        GeoEffect[] effects =
+        [
+            GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_01"), 2, new Vector3(1000, 0, 0)),
+            GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_02"), 2, new Vector3(5000, 0, 2000))
+        ];
 
-        var projection = MinimapProjection.From(plane, 1);
+        var plane = MinimapSpawns.GetPlane(effects, null);
 
-        Assert.Equal(new MinimapProjection(0.078, 0.080, 5500, -1200, 8192, 8192), projection);
+        Assert.Equal((0, 1), (plane.U(1000), plane.U(5000)));
+        Assert.Equal((0.25, 0.75), (plane.V(0), plane.V(2000)));
+    }
+
+    [Fact]
+    public void A_map_that_lies_somewhere_else_is_fitted_on_the_picture() => SingleThreadPump.Run(async () =>
+    {
+        // As a new map in the stage of n002a, whose own map is far away.
+        using var temp = new TempDirectory();
+        var stage = await OpenAsync(WriteStage(temp, "n002a",
+            ("online_map.txn", WriteList("n002a", "")),
+            ("cache.dld", TextureData(".dld", ("wall", 0, DldPriority.Main, 1)))));
+        var before = stage.ReadAllBytes(PathOf(stage, "cache.dld"));
+        var away = new Vector3(55000, 0, -30000);
+        using var generator = new MinimapGeneratorViewModel(
+            stage, Move(Floor(4, 6, 28, 26, 0), away), Effects(away), changes =>
+            {
+                stage.Edit(changes);
+                return Task.CompletedTask;
+            });
+
+        await generator.LoadAsync();
+
+        Assert.False(generator.IsScaleKnown);
+        Assert.True(generator is { CanUseGameScale: true, HasCode: true, CanApply: true });
+        // The ground is 9600 wide and around 6400, 6400. The game shows this map 9638 units large.
+        Assert.Equal(-61400, generator.OffsetX, 60.0);
+        Assert.Equal(23600, generator.OffsetZ, 60.0);
+        Assert.Equal(9638 * (1 - 2.0 / 32) / 9600, generator.ScaleX, 0.02);
+        Assert.Equal(generator.ScaleX, generator.ScaleZ);
+
+        await generator.ApplyAsync();
+        var scale = new MinimapProjection(generator.ScaleX, generator.ScaleZ, generator.OffsetX, generator.OffsetZ, 9638, 9638);
+        Assert.Equal(scale, Assert.Single(MinimapService.Load(stage)).Projection);
+        // The picture from before belongs to the values of the game again.
+        stage.Edit([new WorkspaceChange(PathOf(stage, "cache.dld"), before)]);
+        Assert.Equal(MinimapService.FindGameScale("n002a"), Assert.Single(MinimapService.Load(stage, withEmpty: true)).Projection);
+
+        generator.UseGameScale();
+        await WaitAsync(generator);
+        Assert.True(generator is { IsScaleKnown: true, CanUseGameScale: false, HasCode: false });
+        Assert.Contains("not on the picture", generator.ScaleText);
+        await generator.FitAsync();
+        Assert.Equal(scale.ScaleX, generator.ScaleX);
+    });
+
+    [Theory]
+    [InlineData("n002a", 9638, 9638)]
+    [InlineData("n012a", 16384, 8192)]
+    [InlineData("n014a", 8192, 8192)]
+    public void The_code_puts_players_where_the_picture_shows_them(string stage, double canvasWidth, double canvasHeight)
+    {
+        var set = MinimapSet.Find(stage)!;
+        var (size, centre) = (new Vector2(48372, 64093), new Vector2(55209, -30549));
+        var projection = new MinimapProjection(0.11, 0.11, -57000, 31000, canvasWidth, canvasHeight);
+        var plane = MinimapSpawns.GetPlane([], projection);
+
+        var code = MinimapCode.Create(stage, set, projection, size, centre, new Vector2(48000, 64000), -250, 8500);
+
+        Assert.Equal($"{{\"{stage}\", 0.11f, 0.11f, -57000.0f, 31000.0f}},", code.FullMap);
+        Assert.Equal(string.Empty, code.Hint);
+        Assert.StartsWith($"{{\"{stage}\", {{\"map_{stage}_alp\"}}, {{}}, Alphas::kNone, ", code.SmallMap);
+        Assert.EndsWith($"kScaleNear, {(stage == "n012a" ? "true" : "false")}, 9350, 600}},", code.SmallMap);
+        var v = Regex.Matches(code.SmallMap!, @"(-?[\d.]+)f").Select(match => double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToArray();
+        foreach (var player in new[] { new Vector2(55209, -30549), new Vector2(36276, -58363), new Vector2(77581, 450) })
+        {
+            // The calculation of UpdateMap in minimap.cpp. The player is in the middle of the part that it shows.
+            var isHalf = stage == "n012a";
+            var u = (v[2] + player.X - centre.X) / (v[0] * size.X * 0.5) * 0.5 + 0.5 + (isHalf ? 0.25 : 0) + v[5];
+            var w = isHalf ? v[4] * 0.5 : v[4];
+            Assert.Equal(plane.U(player.X), u + w / 2, 0.0005);
+            Assert.Equal(plane.V(player.Y), (v[3] + player.Y - centre.Y) / (v[1] * size.Y * 0.5) * 0.5 + v[6] + v[4] / 2, 0.0005);
+        }
+        // The disc is 1712 units large, at 0.052 units for each millimetre.
+        Assert.Equal(2 * 1712 / 0.052 * 0.11 / canvasHeight, v[4], 0.0001);
+    }
+
+    [Fact]
+    public void The_code_for_the_maps_of_the_game_is_close_to_what_the_game_has()
+    {
+        // n005a: 1.05, 1.185, 1500, 1200, 0.95, -0.475, 0.025, 5920 and -4200.
+        var code = MinimapCode.Create(
+            "n005a", MinimapSet.Find("n005a")!, MinimapService.FindGameScale("n005a")!.Value,
+            new Vector2(100000, 90000), new Vector2(-4000, -4000), new Vector2(95000, 80000), -5000, 5300);
+
+        Assert.Equal(
+            "{\"n005a\", {\"map_n005a_1F_alp\", \"map_n005a_2F_alp\", \"map_n005a_B1F_alp\"}, {}, Alphas::kRestHalf, " +
+            "1.05026f, 1.13778f, 1500.0f, 1500.0f, 1.01326f, -0.50663f, -0.00663f, kScaleDefault, false, 6150, -4150},",
+            code.SmallMap);
+    }
+
+    [Theory]
+    [InlineData(4, 5, true)]
+    [InlineData(1, 5, false)]
+    [InlineData(0, 0, false)]
+    public void A_scale_belongs_to_a_map_when_most_start_points_are_on_the_picture(int inside, int count, bool expected)
+    {
+        var spawns = Enumerable.Range(0, count).Select(index => index < inside ? At(6, 6, 0) : new Vector3(90000, 0, 0)).ToArray();
+
+        Assert.Equal(expected, MinimapFit.IsOnPicture(spawns, Plane));
+    }
+
+    [Fact]
+    public void A_map_around_the_origin_has_no_negative_zero()
+    {
+        var projection = MinimapFit.Find([], [], [new Vector3(-9000, 0, -9000), new Vector3(9000, 0, 9000)], Size, Size, 8192, 8192);
+
+        Assert.Equal("0, 0", FormattableString.Invariant($"{projection.OffsetX}, {projection.OffsetZ}"));
+    }
+
+    [Fact]
+    public void Only_the_small_map_shares_its_values_with_the_variants_of_a_map()
+    {
+        var code = MinimapCode.Create(
+            "n002b", MinimapSet.Find("n002b")!, new MinimapProjection(0.1, 0.1, 0, 0, 9638, 9638),
+            new Vector2(80000), Vector2.Zero, new Vector2(80000), 0, 0);
+
+        Assert.StartsWith("{\"n002b\", ", code.FullMap);
+        Assert.StartsWith("{\"n002a\", ", code.SmallMap);
+    }
+
+    [Fact]
+    public void A_new_stage_needs_more_than_the_lines_and_the_size_markers()
+    {
+        var code = MinimapCode.Create(
+            "n030b", MinimapSet.Choices[0], new MinimapProjection(0.1, 0.1, 0, 0, 8192, 8192), null, null, new Vector2(80000), 0, 0);
+
+        Assert.StartsWith("{\"n030b\", ", code.FullMap);
+        Assert.Null(code.SmallMap);
+        Assert.Contains("return \"n014a\" for n030b", code.Hint);
     }
 
     [Fact]
@@ -168,11 +305,7 @@ public sealed class MinimapGeneratorTests
         using var temp = new TempDirectory();
         var stage = await OpenAsync(WriteStage(temp, "n999a", ("online_map.txn", WriteList("n006a", "_1F", "_2F")), ("cache.dld", WriteTextures())));
         var away = new Vector3(500000, 0, -300000);
-        var collision = Floor(4, 4, 28, 28, 0).Select(triangle => triangle with
-        {
-            X0 = triangle.X0 + away.X, X1 = triangle.X1 + away.X, X2 = triangle.X2 + away.X,
-            Z0 = triangle.Z0 + away.Z, Z1 = triangle.Z1 + away.Z, Z2 = triangle.Z2 + away.Z
-        }).ToArray();
+        var collision = Move(Floor(4, 4, 28, 28, 0), away);
         GeoEffect[] effects =
         [
             GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_01"), 2, away),
@@ -231,10 +364,10 @@ public sealed class MinimapGeneratorTests
         generator.Floors[1].To = 9500;
         await generator.Work;
         var plain = generator.Picture!.Rgba;
-        generator.ToggleArea(22.5 / Size, 9.5 / Size);
+        Click(generator, At(22, 9, 0));
         await generator.Work;
         Assert.NotEqual(plain, generator.Picture!.Rgba);
-        generator.ToggleArea(22.5 / Size, 9.5 / Size);
+        Click(generator, At(22, 9, 0));
         await generator.Work;
         Assert.Equal(plain, generator.Picture!.Rgba);
 
@@ -244,8 +377,8 @@ public sealed class MinimapGeneratorTests
         Assert.DoesNotContain(applied, change => change.Path.FileName == "other.dld");
         var written = MinimapService.Load(stage);
         Assert.All(Alpha(written, "1F"), alpha => Assert.Equal(7, alpha));
-        Assert.Equal(65, Alpha(written, "2F")[16 * Size + 8]);
-        Assert.Equal(0, Alpha(written, "2F")[16 * Size + 20]);
+        Assert.Equal(65, Alpha(written, "2F")[PixelOf(generator, At(8, 16, 0))]);
+        Assert.Equal(0, Alpha(written, "2F")[PixelOf(generator, At(20, 24, 0))]);
         stage.Edit([new WorkspaceChange(PathOf(stage, "cache.dld"), before)]);
         Assert.All(Alpha(MinimapService.Load(stage), "2F"), alpha => Assert.Equal(7, alpha));
     });
@@ -416,6 +549,26 @@ public sealed class MinimapGeneratorTests
     private static WorkspacePath PathOf(WorkspaceCatalog stage, string name) =>
         stage.Snapshot!.Files.Single(file => file.Name == name).Path;
 
+    /// <summary>Where a place of the world is on the picture of the generator.</summary>
+    private static (double U, double V) PlaceOf(MinimapGeneratorViewModel generator, Vector3 place)
+    {
+        var plane = MinimapSpawns.GetPlane([], new MinimapProjection(
+            generator.ScaleX, generator.ScaleZ, generator.OffsetX, generator.OffsetZ, 8192, 8192));
+        return (plane.U(place.X), plane.V(place.Z));
+    }
+
+    private static void Click(MinimapGeneratorViewModel generator, Vector3 place)
+    {
+        var (u, v) = PlaceOf(generator, place);
+        generator.ToggleArea(u, v);
+    }
+
+    private static int PixelOf(MinimapGeneratorViewModel generator, Vector3 place)
+    {
+        var (u, v) = PlaceOf(generator, place);
+        return (int)(v * Size) * Size + (int)(u * Size);
+    }
+
     /// <summary>Until the calculation is done that a change has started.</summary>
     private static async Task WaitAsync(MinimapGeneratorViewModel generator)
     {
@@ -426,12 +579,19 @@ public sealed class MinimapGeneratorTests
     }
 
     /// <summary>A stage that is as large as the picture, with spawns on the ground.</summary>
-    private static GeoEffect[] Effects() =>
+    private static GeoEffect[] Effects(Vector3 place = default) =>
     [
-        GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_01"), 2, Vector3.Zero),
-        GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_02"), 2, new Vector3(Size * Pixel, 0, Size * Pixel)),
-        GeomFixtures.Marker(Hash("START"), 2, Vector3.Zero, GeomFixtures.Marker(1, 2, At(6, 6, 0)))
+        GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_01"), 2, place),
+        GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_02"), 2, place + new Vector3(Size * Pixel, 0, Size * Pixel)),
+        GeomFixtures.Marker(Hash("PRP_STAGE_CENTER"), 2, place + new Vector3(Size * Pixel / 2, 0, Size * Pixel / 2)),
+        GeomFixtures.Marker(Hash("START"), 2, place, GeomFixtures.Marker(1, 2, place + At(8, 8, 0)))
     ];
+
+    private static NavTriangle[] Move(NavTriangle[] triangles, Vector3 by) => Array.ConvertAll(triangles, triangle => triangle with
+    {
+        X0 = triangle.X0 + by.X, X1 = triangle.X1 + by.X, X2 = triangle.X2 + by.X,
+        Z0 = triangle.Z0 + by.Z, Z1 = triangle.Z1 + by.Z, Z2 = triangle.Z2 + by.Z
+    });
 
     private static byte[] WriteList(string stage, params string[] pictures)
     {

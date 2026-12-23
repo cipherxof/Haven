@@ -83,6 +83,8 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
     private CancellationTokenSource? _work;
     private MinimapFloor? _selectedFloor;
     private MinimapSet? _set;
+    private MinimapProjection? _gameScale;
+    private IReadOnlyList<Vector3> _spawns = [];
     private MinimapProjection _projection;
     private bool _isBusy = true;
     private bool _showsCurrent;
@@ -182,8 +184,23 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
 
     public bool HasMessage => _message.Length > 0;
 
-    /// <summary>False when neither the game nor the plugin of SaveMGO has values for this map.</summary>
-    public bool IsScaleKnown { get; private set; } = true;
+    /// <summary>Whether the values are those that the game has for the stage.</summary>
+    public bool IsScaleKnown => _projection == _gameScale;
+
+    /// <summary>Whether the user can return to the values of the game.</summary>
+    public bool CanUseGameScale => _gameScale != null && !IsScaleKnown;
+
+    public string ScaleText => IsScaleKnown
+        ? MinimapFit.IsOnPicture(_spawns, MinimapSpawns.GetPlane(_effects, _projection))
+            ? "The game has these values for this map, so it needs no change."
+            : "The game has these values for this stage, but they belong to another map. Yours is not on the picture with them."
+        : _gameScale != null
+            ? "The values that the game has for this stage belong to another map. These fit yours. The game needs them too, see below the picture."
+            : "The game has no values for this stage. These fit the map. The game needs them too, see below the picture.";
+
+    /// <summary>What has to be in the code of the game, or null while the game has the values already.</summary>
+    public MinimapCode? Code { get; private set; }
+    public bool HasCode => Code != null;
 
     /// <summary>How the map lies on the picture. These are the values of the game.</summary>
     public double ScaleX { get => _projection.ScaleX; set => SetProjection(_projection with { ScaleX = value }); }
@@ -248,23 +265,45 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
         OnPropertyChanged(nameof(Floors));
         SelectedFloor = MainFloor;
 
-        IsScaleKnown = true;
-        if (textures[0].Projection is { } known)
+        _spawns = MinimapGround.FindSpawns(_effects);
+        var first = textures[0];
+        _gameScale = MinimapService.FindGameScale(MinimapService.GetStageName(_stage));
+        // A new map often has the stage of another one, and lies somewhere else.
+        if (first.Projection is { } known && MinimapFit.IsOnPicture(_spawns, MinimapSpawns.GetPlane(_effects, known)))
         {
             _projection = known;
             NotifyProjection();
             await Start(FindGroundAsync);
         }
-        // New maps often have the pictures of another one, and lie somewhere else.
-        if (_ground is not { } ground || !ground.Areas.Any(area => area.IsPlayable))
+        else
         {
-            IsScaleKnown = false;
-            _projection = MinimapProjection.From(
-                MinimapSpawns.GetPlane(_effects, null), (double)textures[0].Width / textures[0].Height);
-            NotifyProjection();
-            await Start(FindGroundAsync);
+            await FitAsync();
         }
-        OnPropertyChanged(nameof(IsScaleKnown));
+    }
+
+    /// <summary>Makes the map as large as it fits on its picture.</summary>
+    public Task FitAsync() => Floors.Count == 0 ? Task.CompletedTask : Start(async cancellationToken =>
+    {
+        var texture = MainFloor.Texture;
+        // The game shows the picture of some maps larger than that of others.
+        var canvas = _gameScale ?? new MinimapProjection(
+            0, 0, 0, 0, MinimapProjection.UsualCanvas * texture.Width / texture.Height, MinimapProjection.UsualCanvas);
+        var projection = await Task.Run(
+            () => MinimapFit.Find(
+                _collision, _effects, _spawns, texture.Width, texture.Height, canvas.CanvasWidth, canvas.CanvasHeight, cancellationToken),
+            cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        _projection = projection;
+        NotifyProjection();
+        await FindGroundAsync(cancellationToken);
+    });
+
+    public void UseGameScale()
+    {
+        if (_gameScale is { } scale)
+        {
+            SetProjection(scale);
+        }
     }
 
     /// <summary>Sets the heights of all floors again.</summary>
@@ -324,7 +363,12 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
         try
         {
             var set = _set;
-            await _apply(await Task.Run(() => MinimapService.BuildChanges(_stage, pictures, set)));
+            var (texture, projection) = (MainFloor.Texture, _projection);
+            await _apply(await Task.Run(() =>
+            {
+                MinimapService.RememberScale(pictures.Values, texture.Width, texture.Height, projection);
+                return MinimapService.BuildChanges(_stage, pictures, set);
+            }));
             Message = "The map has the new minimap. Save the map to keep it.";
         }
         catch (Exception exception) when (
@@ -360,6 +404,35 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
         OnPropertyChanged(nameof(ScaleZ));
         OnPropertyChanged(nameof(OffsetX));
         OnPropertyChanged(nameof(OffsetZ));
+        OnPropertyChanged(nameof(IsScaleKnown));
+        OnPropertyChanged(nameof(CanUseGameScale));
+        OnPropertyChanged(nameof(ScaleText));
+    }
+
+    private void UpdateCode()
+    {
+        Code = null;
+        var set = _set ?? MinimapSet.FindByPicture(MainFloor.Name);
+        if (!IsScaleKnown && set != null && _areas.Count > 0 && _ground is { } ground)
+        {
+            var size = MinimapSpawns.FindSize(_effects);
+            var columns = _areas.SelectMany(area => area.Cells).Select(place => place.Cell % ground.Columns).ToArray();
+            var rows = _areas.SelectMany(area => area.Cells).Select(place => place.Cell / ground.Columns).ToArray();
+            var plane = MinimapSpawns.GetPlane(_effects, _projection);
+            Code = MinimapCode.Create(
+                MinimapService.GetStageName(_stage),
+                set,
+                _projection,
+                size?.Size,
+                size?.Centre,
+                new Vector2(
+                    (float)((columns.Max() - columns.Min() + 1) / (ground.Columns * plane.ScaleU)),
+                    (float)((rows.Max() - rows.Min() + 1) / (ground.Rows * plane.ScaleV))),
+                _areas.Min(area => area.Lowest),
+                _areas.Max(area => area.Highest));
+        }
+        OnPropertyChanged(nameof(Code));
+        OnPropertyChanged(nameof(HasCode));
     }
 
     private void OnFloorChanged(object? sender, PropertyChangedEventArgs e)
@@ -412,7 +485,7 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
         var plane = MinimapSpawns.GetPlane(_effects, _projection);
         var ground = await Task.Run(
             () => MinimapGround.Find(
-                _collision, MinimapGround.FindSpawns(_effects), plane, texture.Width, texture.Height, cancellationToken),
+                _collision, _spawns, plane, texture.Width, texture.Height, cancellationToken),
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         _ground = ground;
@@ -468,6 +541,7 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
         {
             floor.Floor.Generated = picture;
         }
+        UpdateCode();
         OnPropertyChanged(nameof(Picture));
     }
 

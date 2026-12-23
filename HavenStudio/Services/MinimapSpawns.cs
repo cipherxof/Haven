@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Utils;
+using OpenTK.Mathematics;
 
 namespace HavenStudio.Services;
 
@@ -18,20 +19,7 @@ public readonly record struct MinimapProjection(
     double CanvasWidth,
     double CanvasHeight)
 {
-    private const double UsualCanvas = 8192;
-
-    /// <summary>The values that the game would need for a map that lies like this on its picture.</summary>
-    public static MinimapProjection From(MinimapPlane plane, double aspectRatio)
-    {
-        var width = UsualCanvas * Math.Max(1, aspectRatio);
-        return new MinimapProjection(
-            Math.Round(plane.ScaleU * width, 3),
-            Math.Round(plane.ScaleV * UsualCanvas, 3),
-            Math.Round((plane.OffsetU - 0.5) / plane.ScaleU),
-            Math.Round((plane.OffsetV - 0.5) / plane.ScaleV),
-            width,
-            UsualCanvas);
-    }
+    public const double UsualCanvas = 8192;
 }
 
 /// <summary>A node in the spawn hierarchy (e.g. RULE, ITEM, CBOX) with its descendant spawns.</summary>
@@ -104,6 +92,23 @@ public static class MinimapSpawns
         };
     }
 
+    /// <summary>The size of a stage by its markers, their middle, and the marker that stands for the centre.</summary>
+    /// <returns>Null when the stage does not have both markers for the size.</returns>
+    public static (Vector2 Size, Vector2 Middle, Vector2? Centre)? FindSize(IReadOnlyList<GeoEffect> rootEffects)
+    {
+        ArgumentNullException.ThrowIfNull(rootEffects);
+        var all = Flatten(rootEffects).ToList();
+        if (FindMarker(all, SizeMarker01) is not { } first || FindMarker(all, SizeMarker02) is not { } second)
+        {
+            return null;
+        }
+        var centre = FindMarker(all, CenterMarker);
+        return (
+            new Vector2(MathF.Abs(second.X - first.X), MathF.Abs(second.Z - first.Z)),
+            new Vector2(first.X + second.X, first.Z + second.Z) / 2,
+            centre == null ? null : new Vector2(centre.X, centre.Z));
+    }
+
     /// <summary>How world positions map to the image: by the values of the game, or by the bounds of the GEOM.</summary>
     public static MinimapPlane GetPlane(IReadOnlyList<GeoEffect> rootEffects, MinimapProjection? mapProjection)
     {
@@ -116,10 +121,12 @@ public static class MinimapSpawns
                 scaleU, 0.5 + projection.OffsetX * scaleU,
                 scaleV, 0.5 + projection.OffsetZ * scaleV);
         }
+        // The maps of the game have about the same scale in both directions.
         var bounds = ResolveBounds(Flatten(rootEffects).ToList());
+        var scale = 1.0 / Math.Max(bounds.SpanX, bounds.SpanZ);
         return new MinimapPlane(
-            1.0 / bounds.SpanX, -(double)bounds.MinX / bounds.SpanX,
-            1.0 / bounds.SpanZ, -(double)bounds.MinZ / bounds.SpanZ);
+            scale, 0.5 - (bounds.MinX + bounds.SpanX / 2.0) * scale,
+            scale, 0.5 - (bounds.MinZ + bounds.SpanZ / 2.0) * scale);
     }
 
     private static (float MinX, float MinZ, float SpanX, float SpanZ) ResolveBounds(

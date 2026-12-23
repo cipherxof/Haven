@@ -16,13 +16,15 @@ public sealed partial record MinimapSet(string Map, IReadOnlyList<string> Floors
     private static readonly string[] SingleFloor = [""];
     private static readonly string[] WithBasement = ["_1F", "_2F", "_B1F"];
 
+    private static readonly MinimapSet ShadowMoses = new("moses", ["_1F", "_2F"]);
+
     private static readonly Dictionary<string, MinimapSet> Stages = new MinimapSet[]
         {
             new("n001a", SingleFloor), new("n002a", SingleFloor), new("n003a", ["_1F", "_2F"]),
             // The small ones are for matches with few players.
             new("n004a", ["_1F_mini", "_2F_mini", "_3F_mini", "_1F", "_2F", "_3F"]),
             new("n005a", WithBasement), new("n006a", WithBasement), new("n007a", ["_1F", "_B1F"]), new("n008a", SingleFloor),
-            new("n009a", WithBasement), new("n010a", ["_1F", "_2F", "_3F"]), new("n012a", SingleFloor, Width: 512),
+            new("n009a", WithBasement), new("n010a", ["_2F", "_3F", "_1F"]), new("n012a", SingleFloor, Width: 512),
             new("n013a", ["_1F", "_2F2", "_3F"]), new("n014a", SingleFloor), new("n015a", ["", "_2F", "_B1F"])
         }
         .ToDictionary(set => set.Map);
@@ -33,6 +35,20 @@ public sealed partial record MinimapSet(string Map, IReadOnlyList<string> Floors
     public string Title => Floors.Count == 1 ? $"One floor, like {Map}" : $"Basement and two floors, like {Map}";
     public IEnumerable<string> Names => Floors.Select(floor => $"map_{Map}{floor}_alp");
     public string GridName => $"map_{Map}_grid_alp";
+
+    /// <summary>How strong the game shows the pictures of the small map. The names are those of SaveMGO.</summary>
+    public string Alphas => Map switch
+    {
+        _ when Floors.Count == 1 => "kNone",
+        "n003a" => "kFirstHalf",
+        "n004a" => "kQuarter",
+        "n007a" or "moses" => "kSecondHalf",
+        _ => "kRestHalf"
+    };
+
+    /// <summary>The set that a picture belongs to, or null.</summary>
+    public static MinimapSet? FindByPicture(string name) =>
+        Stages.Values.Append(ShadowMoses).FirstOrDefault(set => set.Names.Contains(name, StringComparer.OrdinalIgnoreCase));
 
     /// <returns>Null when neither the game nor the plugin of SaveMGO knows the stage.</returns>
     public static MinimapSet? Find(string stage)
@@ -47,7 +63,7 @@ public sealed partial record MinimapSet(string Map, IReadOnlyList<string> Floors
         {
             "sm_ll" or "sm_dd" or "n020a" or "n022a" => Choices[0],
             "n024a" => Choices[1],
-            "n018a" => new MinimapSet("moses", ["_1F", "_2F"]),
+            "n018a" => ShadowMoses,
             // The other letters are variants of the same map.
             _ => Stages.GetValueOrDefault(stage[..4] + "a")
         };

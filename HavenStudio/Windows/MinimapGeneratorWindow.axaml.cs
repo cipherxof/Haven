@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
@@ -37,6 +38,28 @@ public partial class MinimapGeneratorWindow : Window
     private MinimapGeneratorViewModel? Generator => DataContext as MinimapGeneratorViewModel;
 
     private void OnSuggest(object? sender, RoutedEventArgs e) => Generator?.SuggestHeights();
+
+    private async void OnFit(object? sender, RoutedEventArgs e)
+    {
+        if (Generator is { } generator)
+        {
+            await generator.FitAsync();
+        }
+    }
+
+    private void OnUseGameScale(object? sender, RoutedEventArgs e) => Generator?.UseGameScale();
+
+    private async void OnCopyFullMap(object? sender, RoutedEventArgs e) => await CopyAsync(Generator?.Code?.FullMap);
+
+    private async void OnCopySmallMap(object? sender, RoutedEventArgs e) => await CopyAsync(Generator?.Code?.SmallMap);
+
+    private async Task CopyAsync(string? text)
+    {
+        if (text != null && Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
+        }
+    }
 
     private async void OnApply(object? sender, RoutedEventArgs e)
     {

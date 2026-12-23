@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using HavenStudio.Formats.Dds;
 using HavenStudio.Formats.Dld;
 using HavenStudio.Formats.Txn;
@@ -67,6 +68,7 @@ public static class MinimapService
 
         var containers = new LazyContainerSet(workspace, txnFile.Path);
         var textures = new List<MinimapTexture>();
+        MinimapProjection? drawnScale = null;
         var workspaceStage = GetStageName(workspace);
 
         for (int index = 0; index < txn.ImageInfo.Count; index++)
@@ -122,9 +124,11 @@ public static class MinimapService
                 height,
                 rgba,
                 ResolveProjection(label, workspaceStage)));
+            drawnScale ??= hasData ? SettingsStore.Current.GetMinimapScale(GetKey(data)) : null;
         }
 
-        return textures;
+        // All pictures of a map have the same scale.
+        return drawnScale is { } scale ? textures.ConvertAll(texture => texture with { Projection = scale }) : textures;
     }
 
     public static string GetStageName(IWorkspaceCatalog workspace)
@@ -132,6 +136,30 @@ public static class MinimapService
         ArgumentNullException.ThrowIfNull(workspace);
         return Path.GetFileName(Path.TrimEndingDirectorySeparator(workspace.RootPath));
     }
+
+    /// <summary>The values that the game or the plugin of SaveMGO has for a stage, or null.</summary>
+    public static MinimapProjection? FindGameScale(string stage)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        return ResolveStageProjection(stage);
+    }
+
+    /// <summary>
+    /// Remembers with which scale pictures were drawn, so that the map shows the camera at the right place when the game
+    /// has other values for the stage.
+    /// </summary>
+    public static void RememberScale(IEnumerable<byte[]> pictures, int width, int height, MinimapProjection scale)
+    {
+        ArgumentNullException.ThrowIfNull(pictures);
+        // A floor without anything looks the same on every map.
+        foreach (var picture in pictures.Where(picture => picture.Any(alpha => alpha != 0)))
+        {
+            SettingsStore.Current.SetMinimapScale(GetKey(Dxt5Encoder.EncodeWhite(width, height, picture).MainData), scale);
+        }
+    }
+
+    /// <summary>Stands for a picture, by the data of its texture.</summary>
+    public static string GetKey(ReadOnlySpan<byte> data) => Convert.ToHexString(SHA256.HashData(data)[..8]);
 
     /// <summary>Transparent pictures for a stage that has none.</summary>
     public static IReadOnlyList<MinimapTexture> CreateEmpty(string stage, MinimapSet set)

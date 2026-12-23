@@ -51,6 +51,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private bool _isLoaded;
     private Dictionary<GameType, string> _gameDirectories = [];
     private IReadOnlyList<string> _recentStages = [];
+    private Dictionary<string, Services.MinimapProjection> _minimapScales = [];
     private WindowPlacement? _window;
     private double? _prefabTrayHeight;
     private bool _isInspectorMinimized;
@@ -169,6 +170,19 @@ public sealed class SettingsStore : INotifyPropertyChanged
         Save();
     }
 
+    /// <summary>
+    /// The scale that a minimap was drawn with, by <see cref="Services.MinimapService.GetKey"/> of its picture. The files
+    /// of a stage have no place for it.
+    /// </summary>
+    public Services.MinimapProjection? GetMinimapScale(string picture) =>
+        _minimapScales.TryGetValue(picture, out var scale) ? scale : null;
+
+    public void SetMinimapScale(string picture, Services.MinimapProjection scale)
+    {
+        _minimapScales[picture] = scale;
+        Save();
+    }
+
     /// <summary>Where the main window was when it was closed.</summary>
     public WindowPlacement? Window
     {
@@ -267,6 +281,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _selectedGame = dto.SelectedGame;
                 _gameDirectories = dto.GameDirectories ?? [];
                 _recentStages = dto.RecentStages ?? [];
+                _minimapScales = dto.MinimapScales ?? [];
                 _window = dto.Window;
                 _prefabTrayHeight = dto.PrefabTrayHeight;
                 _isInspectorMinimized = dto.IsInspectorMinimized;
@@ -297,6 +312,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 SelectedGame = _selectedGame,
                 GameDirectories = _gameDirectories,
                 RecentStages = _recentStages.ToArray(),
+                MinimapScales = _minimapScales,
                 Window = _window,
                 PrefabTrayHeight = _prefabTrayHeight,
                 IsInspectorMinimized = _isInspectorMinimized,
@@ -324,6 +340,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public GameType SelectedGame { get; set; } = GameType.MetalGearSolid4;
         public Dictionary<GameType, string>? GameDirectories { get; set; }
         public string[]? RecentStages { get; set; }
+        public Dictionary<string, Services.MinimapProjection>? MinimapScales { get; set; }
         public WindowPlacement? Window { get; set; }
         public double? PrefabTrayHeight { get; set; }
         public bool IsInspectorMinimized { get; set; }
