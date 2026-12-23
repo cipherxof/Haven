@@ -85,12 +85,20 @@
                     <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Projection" Content="Overhead" IsChecked="{Binding IsOverhead}"
                                  ToolTip.Tip="Look straight down on the stage (V)"/>
                     <Border Classes="divider"/>
-                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Shaded" IsChecked="{Binding MapEditor.IsShaded}"/>
-                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Wireframe" IsChecked="{Binding MapEditor.IsWireframe}"/>
-                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Content="Game lighting" IsChecked="{Binding MapEditor.IsGameLit}"
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Padding="8" IsChecked="{Binding MapEditor.IsShaded}"
+                                 ToolTip.Tip="Shaded">
+                        <LucideIcon Kind="Contrast"/>
+                    </RadioButton>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Padding="8" IsChecked="{Binding MapEditor.IsWireframe}"
+                                 ToolTip.Tip="Wireframe">
+                        <LucideIcon Kind="Globe"/>
+                    </RadioButton>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Padding="8" IsChecked="{Binding MapEditor.IsGameLit}"
                                  IsEnabled="{Binding MapEditor.HasLights}"
-                                 ToolTip.Tip="Show the stage with the lights, shadows and colors of the game"
-                                 ToolTip.ShowOnDisabled="True"/>
+                                 ToolTip.Tip="Game lighting: show the stage with the lights, shadows and colors of the game"
+                                 ToolTip.ShowOnDisabled="True">
+                        <LucideIcon Kind="Lightbulb"/>
+                    </RadioButton>
                     <Border Classes="divider"/>
                     <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.GridVisible}" ToolTip.Tip="Grid">
                         <LucideIcon Kind="Grid3x3"/>
