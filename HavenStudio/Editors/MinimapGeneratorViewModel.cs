@@ -25,12 +25,14 @@ public sealed class MinimapFloor : INotifyPropertyChanged
     private float _to;
     private bool _isWritten;
 
-    internal MinimapFloor(MinimapService.MinimapTexture texture)
+    /// <param name="isNew">Whether the map does not have the picture yet.</param>
+    internal MinimapFloor(MinimapService.MinimapTexture texture, bool isNew)
     {
         Texture = texture;
         Storey = MinimapFloors.GetStorey(texture.Label);
+        CanStay = !isNew;
         // The game shows these for few players. They are cut by hand.
-        _isWritten = !texture.Label.Contains("mini", StringComparison.OrdinalIgnoreCase);
+        _isWritten = isNew || !texture.Label.Contains("mini", StringComparison.OrdinalIgnoreCase);
     }
 
     internal MinimapService.MinimapTexture Texture { get; }
@@ -42,6 +44,9 @@ public sealed class MinimapFloor : INotifyPropertyChanged
     /// <summary>The heights that the picture shows.</summary>
     public float From { get => _from; set => Set(ref _from, value); }
     public float To { get => _to; set => Set(ref _to, value); }
+
+    /// <summary>Whether the map has a picture that can be kept.</summary>
+    public bool CanStay { get; }
 
     /// <summary>Whether the map gets the new picture.</summary>
     public bool IsWritten { get => _isWritten; set => Set(ref _isWritten, value); }
@@ -77,6 +82,7 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
     private MinimapGround? _ground;
     private CancellationTokenSource? _work;
     private MinimapFloor? _selectedFloor;
+    private MinimapSet? _set;
     private MinimapProjection _projection;
     private bool _isBusy = true;
     private bool _showsCurrent;
@@ -98,6 +104,25 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
     }
 
     public IReadOnlyList<MinimapFloor> Floors { get; private set; } = [];
+
+    /// <summary>Whether the stage has no minimap yet, so that it gets the files for one.</summary>
+    public bool IsNew => _set != null;
+
+    /// <summary>The sets of pictures that a new minimap can have.</summary>
+    public IReadOnlyList<MinimapSet> Sets { get; private set; } = [];
+    public bool HasChoice => Sets.Count > 1;
+
+    public MinimapSet? SelectedSet
+    {
+        get => _set;
+        set
+        {
+            if (value != null && value != _set && IsNew && !_isBusy)
+            {
+                _ = ShowAsync(value);
+            }
+        }
+    }
 
     public MinimapFloor? SelectedFloor
     {
@@ -175,41 +200,16 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
     {
         try
         {
-            var textures = await Task.Run(() => MinimapService.Load(_stage));
+            var textures = await Task.Run(() => MinimapService.Load(_stage, withEmpty: true));
             if (textures.Count == 0)
             {
-                IsBusy = false;
-                Message = "This stage has no online_map.txn with the pictures of the minimap, so there is nothing to replace.";
+                Sets = MinimapSet.Find(MinimapService.GetStageName(_stage)) is { } set ? [set] : MinimapSet.Choices;
+                OnPropertyChanged(nameof(Sets));
+                OnPropertyChanged(nameof(HasChoice));
+                await ShowAsync(Sets[0]);
                 return;
             }
-            Floors = textures
-                .Where(texture => texture.Width == textures[0].Width && texture.Height == textures[0].Height)
-                .Select(texture => new MinimapFloor(texture))
-                .OrderBy(floor => floor.Storey)
-                .ToArray();
-            foreach (var floor in Floors)
-            {
-                floor.PropertyChanged += OnFloorChanged;
-            }
-            OnPropertyChanged(nameof(Floors));
-            SelectedFloor = MainFloor;
-
-            if (textures[0].Projection is { } known)
-            {
-                _projection = known;
-                NotifyProjection();
-                await Start(FindGroundAsync);
-            }
-            // New maps often have the pictures of another one, and lie somewhere else.
-            if (_ground is not { } ground || !ground.Areas.Any(area => area.IsPlayable))
-            {
-                IsScaleKnown = false;
-                _projection = MinimapProjection.From(
-                    MinimapSpawns.GetPlane(_effects, null), (double)textures[0].Width / textures[0].Height);
-                OnPropertyChanged(nameof(IsScaleKnown));
-                NotifyProjection();
-                await Start(FindGroundAsync);
-            }
+            await ShowAsync(textures);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -217,6 +217,54 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
             IsBusy = false;
             Message = $"The minimap of this stage could not be read: {exception.Message}";
         }
+    }
+
+    /// <summary>Starts a minimap that the stage does not have yet.</summary>
+    private Task ShowAsync(MinimapSet set)
+    {
+        _set = set;
+        OnPropertyChanged(nameof(IsNew));
+        OnPropertyChanged(nameof(SelectedSet));
+        return ShowAsync(MinimapService.CreateEmpty(MinimapService.GetStageName(_stage), set));
+    }
+
+    private async Task ShowAsync(IReadOnlyList<MinimapService.MinimapTexture> textures)
+    {
+        foreach (var floor in Floors)
+        {
+            floor.PropertyChanged -= OnFloorChanged;
+        }
+        Floors = textures
+            .Where(texture => texture.Width == textures[0].Width && texture.Height == textures[0].Height)
+            // The data of a picture can be missing although the list has it.
+            .Select(texture => new MinimapFloor(texture, IsNew || texture.Rgba.All(value => value == 0)))
+            .OrderBy(floor => floor.Storey)
+            .ToArray();
+        foreach (var floor in Floors)
+        {
+            floor.PropertyChanged += OnFloorChanged;
+        }
+        _ground = null;
+        OnPropertyChanged(nameof(Floors));
+        SelectedFloor = MainFloor;
+
+        IsScaleKnown = true;
+        if (textures[0].Projection is { } known)
+        {
+            _projection = known;
+            NotifyProjection();
+            await Start(FindGroundAsync);
+        }
+        // New maps often have the pictures of another one, and lie somewhere else.
+        if (_ground is not { } ground || !ground.Areas.Any(area => area.IsPlayable))
+        {
+            IsScaleKnown = false;
+            _projection = MinimapProjection.From(
+                MinimapSpawns.GetPlane(_effects, null), (double)textures[0].Width / textures[0].Height);
+            NotifyProjection();
+            await Start(FindGroundAsync);
+        }
+        OnPropertyChanged(nameof(IsScaleKnown));
     }
 
     /// <summary>Sets the heights of all floors again.</summary>
@@ -275,7 +323,8 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
         Message = string.Empty;
         try
         {
-            await _apply(await Task.Run(() => MinimapService.BuildChanges(_stage, pictures)));
+            var set = _set;
+            await _apply(await Task.Run(() => MinimapService.BuildChanges(_stage, pictures, set)));
             Message = "The map has the new minimap. Save the map to keep it.";
         }
         catch (Exception exception) when (
@@ -379,7 +428,7 @@ public sealed class MinimapGeneratorViewModel : INotifyPropertyChanged, IDisposa
     private void SetFloors()
     {
         var storeys = Floors.Select(floor => floor.Storey).Distinct().ToArray();
-        var ranges = MinimapFloors.Suggest(_ground!, _areas, storeys.Length);
+        var ranges = MinimapFloors.Assign(_ground!, _areas, storeys.Length, Array.IndexOf(storeys, MainFloor.Storey));
         Lowest = ranges[0].From;
         Highest = Math.Max(Lowest + 1, ranges[^1].To);
         _isSettingFloors = true;

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Dlz;
 using HavenStudio.Services;
+using HavenStudio.Services.Game;
 using HavenStudio.Services.Workspace;
 using ModelContextProtocol.Server;
 
@@ -268,7 +269,7 @@ public sealed class FileTools(MapSession session)
             .ToList();
         var added = changes.Where(change => change.Data != null && !known.TryGetFile(change.Path, out _)).Select(change => change.Path);
         var deleted = changes.Where(change => change.Data == null).Select(change => change.Path);
-        if (StageManifest.Change(stage, added, deleted, warnings) is { } manifest && changes.All(change => change.Path != manifest.Path))
+        if (StageManifest.Change(stage.Files, added, deleted, warnings) is { } manifest && changes.All(change => change.Path != manifest.Path))
         {
             changes = [.. changes, manifest];
             items.Add(new ChangedFile(StagePath.Write(stage, manifest.Path), "changed"));

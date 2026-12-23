@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:editors="clr-namespace:HavenStudio.Editors"
+        xmlns:services="clr-namespace:HavenStudio.Services"
         xmlns:windows="clr-namespace:HavenStudio.Windows"
         x:Class="HavenStudio.Windows.MinimapGeneratorWindow"
         x:DataType="editors:MinimapGeneratorViewModel"
@@ -19,6 +20,20 @@
                 </StackPanel>
                 <ScrollViewer>
                     <StackPanel>
+                        <StackPanel Margin="16,14,16,2" Spacing="7" IsVisible="{Binding IsNew}">
+                            <TextBlock Classes="heading" Text="New minimap"/>
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="This map has no minimap yet. Haven adds the list online_map.txn, a picture for each floor and the grid of the full map."/>
+                            <ComboBox HorizontalAlignment="Stretch" IsVisible="{Binding HasChoice}" IsEnabled="{Binding !IsBusy}"
+                                      ItemsSource="{Binding Sets}" SelectedItem="{Binding SelectedSet, Mode=TwoWay}"
+                                      ToolTip.Tip="The game has fixed names for the pictures of every map. The plugin of SaveMGO gives new maps those of n014a or n006a. Choose the one that it gives yours.">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="services:MinimapSet">
+                                        <TextBlock Text="{Binding Title}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
                         <StackPanel Margin="16,14,16,16" Spacing="7">
                             <TextBlock Classes="heading" Text="Floors"/>
                             <TextBlock Classes="muted" TextWrapping="Wrap"
@@ -31,7 +46,7 @@
                                     <StackPanel Margin="4,7" Spacing="3">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <TextBlock Classes="heading" VerticalAlignment="Center" Text="{Binding Title}" ToolTip.Tip="{Binding Name}"/>
-                                            <CheckBox Grid.Column="1" Content="Replace" IsChecked="{Binding IsWritten}" ToolTip.Tip="Whether the map gets the new picture of this floor"/>
+                                            <CheckBox Grid.Column="1" Content="Replace" IsVisible="{Binding CanStay}" IsChecked="{Binding IsWritten}" ToolTip.Tip="Whether the map gets the new picture of this floor"/>
                                         </Grid>
                                         <Grid ColumnDefinitions="42,*,62" RowDefinitions="Auto,Auto">
                                             <TextBlock Classes="label" VerticalAlignment="Center" Text="From"/>
@@ -76,7 +91,7 @@
                 <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
                            Text="Click a part to leave it out or bring it back. Red parts are not on the minimap."/>
                 <ProgressBar Grid.Column="1" Width="110" MinWidth="0" Height="5" VerticalAlignment="Center" IsIndeterminate="True" IsVisible="{Binding IsBusy}"/>
-                <ToggleButton Grid.Column="2" Theme="{StaticResource ChipTheme}" Content="Show the current one" IsChecked="{Binding ShowsCurrent}"
+                <ToggleButton Grid.Column="2" Theme="{StaticResource ChipTheme}" Content="Show the current one" IsChecked="{Binding ShowsCurrent}" IsVisible="{Binding !IsNew}"
                               ToolTip.Tip="Compare with the picture that the map has now"/>
             </Grid>
         </Grid>

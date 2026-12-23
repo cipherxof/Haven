@@ -12,13 +12,17 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
     private readonly List<MinimapLevel> _levels = new();
     private int _selectedIndex = -1;
     private bool _isLoading;
+    private bool _isMissing;
     private MinimapCamera? _camera;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public bool IsLoading => _isLoading;
     public bool HasLevels => _levels.Count > 0;
-    public bool IsVisible => _isLoading || HasLevels;
+    public bool IsVisible => _isLoading || CanGenerate;
+
+    /// <summary>Also a map that has no minimap yet can get one.</summary>
+    public bool CanGenerate => HasLevels || _isMissing;
     public bool CanNavigate => _levels.Count > 1;
 
     public MinimapLevel? CurrentLevel =>
@@ -46,19 +50,22 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
 
     public string CounterText => HasLevels ? $"{_selectedIndex + 1} / {_levels.Count}" : string.Empty;
 
-    public string StatusText => _isLoading ? "Loading minimap…" : string.Empty;
+    public string StatusText => _isLoading ? "Loading minimap…" : _isMissing ? "No minimap yet" : string.Empty;
 
     public void SetLoading()
     {
         ClearLevels();
         _isLoading = true;
+        _isMissing = false;
         RaiseAll();
     }
 
-    public void SetEmpty()
+    /// <param name="isMissing">Whether the stage is a map that should have a minimap.</param>
+    public void SetEmpty(bool isMissing = false)
     {
         ClearLevels();
         _isLoading = false;
+        _isMissing = isMissing;
         RaiseAll();
     }
 
@@ -69,6 +76,7 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
         _levels.AddRange(levels);
         _selectedIndex = _levels.Count > 0 ? 0 : -1;
         _isLoading = false;
+        _isMissing = false;
         RaiseAll();
     }
 
@@ -115,6 +123,7 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(IsLoading));
         OnPropertyChanged(nameof(HasLevels));
         OnPropertyChanged(nameof(IsVisible));
+        OnPropertyChanged(nameof(CanGenerate));
         OnPropertyChanged(nameof(CanNavigate));
         OnPropertyChanged(nameof(StatusText));
         RaiseSelection();

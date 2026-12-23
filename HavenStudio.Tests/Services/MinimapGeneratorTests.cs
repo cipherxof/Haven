@@ -102,6 +102,19 @@ public sealed class MinimapGeneratorTests
         Assert.Equal(3, three.Count);
     }
 
+    [Theory]
+    [InlineData(28, 12, "-, 0, 4000")]
+    [InlineData(12, 28, "0, 4000, -")]
+    public void A_map_with_fewer_floors_than_pictures_is_on_the_main_one(int lower, int upper, string expected)
+    {
+        var ground = Find([.. Floor(4, 4, lower, 28, 0), .. Floor(4, 4, upper, 28, 4000)], At(6, 6, 0), At(6, 6, 4000));
+
+        var ranges = MinimapFloors.Assign(ground, ground.Areas.ToArray(), 3, main: 1);
+
+        Assert.Equal(expected.Split(", "), ranges.Select(range =>
+            range.Contains(0) ? "0" : range.Contains(4000) ? "4000" : range.To > range.From ? "?" : "-"));
+    }
+
     [Fact]
     public void Stairs_are_hatched_across_the_way_up()
     {
@@ -153,7 +166,7 @@ public sealed class MinimapGeneratorTests
     public void A_map_with_the_pictures_of_another_one_gets_a_scale_of_its_own() => SingleThreadPump.Run(async () =>
     {
         using var temp = new TempDirectory();
-        var stage = await OpenAsync(WriteStage(temp, "n999a", ("online_map.txn", WriteList("n006a")), ("cache.dld", WriteTextures())));
+        var stage = await OpenAsync(WriteStage(temp, "n999a", ("online_map.txn", WriteList("n006a", "_1F", "_2F")), ("cache.dld", WriteTextures())));
         var away = new Vector3(500000, 0, -300000);
         var collision = Floor(4, 4, 28, 28, 0).Select(triangle => triangle with
         {
@@ -183,7 +196,7 @@ public sealed class MinimapGeneratorTests
         DictionaryFile.Lookup[Hash("map_test_1F_alp")] = "map_test_1F_alp";
         DictionaryFile.Lookup[Hash("map_test_2F_alp")] = "map_test_2F_alp";
         var stage = await OpenAsync(WriteStage(temp, "n999a",
-            ("online_map.txn", WriteList("test")),
+            ("online_map.txn", WriteList("test", "_1F", "_2F")),
             ("cache.dld", WriteTextures()),
             ("other.dld", TextureData(".dld", ("wall", 0, DldPriority.Main, 1)))));
         var before = stage.ReadAllBytes(PathOf(stage, "cache.dld"));
@@ -237,18 +250,163 @@ public sealed class MinimapGeneratorTests
         Assert.All(Alpha(MinimapService.Load(stage), "2F"), alpha => Assert.Equal(7, alpha));
     });
 
+    [Theory]
+    [InlineData("n005a", "map_n005a_B1F_alp map_n005a_1F_alp map_n005a_2F_alp")]
+    [InlineData("n018a", "map_moses_1F_alp map_moses_2F_alp")]
+    [InlineData("n012b", "map_n012a_alp")]
+    [InlineData("n022a", "map_n014a_alp")]
+    [InlineData("n024a", "map_n006a_B1F_alp map_n006a_1F_alp map_n006a_2F_alp")]
+    public void The_pictures_of_a_map_have_the_names_that_the_game_looks_for(string stage, string names) =>
+        Assert.Equal(names.Split(' ').Order(), MinimapSet.Find(stage)!.Names.Order());
+
     [Fact]
-    public void A_stage_without_a_minimap_says_so() => SingleThreadPump.Run(async () =>
+    public void A_new_map_can_choose_between_the_sets_of_the_plugin()
+    {
+        Assert.Null(MinimapSet.Find("n999a"));
+        Assert.Null(MinimapSet.Find("s01a10l"));
+        Assert.Equal(["n014a", "n006a"], MinimapSet.Choices.Select(set => set.Map));
+    }
+
+    [Fact]
+    public void A_map_without_a_minimap_gets_the_list_the_pictures_and_the_grid() => SingleThreadPump.Run(async () =>
     {
         using var temp = new TempDirectory();
-        var stage = await OpenAsync(WriteStage(temp, "n999a", ("a.txt", [1])));
-        using var generator = new MinimapGeneratorViewModel(stage, [], [], _ => Task.CompletedTask);
+        var stage = await OpenAsync(WriteStage(temp, "n999a",
+            ("cache.qar", Qar(("stage_01.txn", TextureList("stage_01", "wall")))),
+            ("cache.dld", TextureData(".dld", ("wall", 0, DldPriority.Main, 1))),
+            ("cache_nodld.dld", TextureData(".dld", ("other", 0, DldPriority.Main, 1)))));
+        var count = stage.Snapshot!.Files.Count;
+        using var generator = new MinimapGeneratorViewModel(stage, Floor(4, 4, 28, 28, 0), Effects(), changes =>
+        {
+            stage.Edit(changes);
+            return Task.CompletedTask;
+        });
+
+        await generator.LoadAsync();
+        Assert.True(generator is { IsNew: true, HasChoice: true, CanApply: true });
+        Assert.Equal("map_n014a_alp", Assert.Single(generator.Floors).Name);
+        generator.SelectedSet = generator.Sets[1];
+        await WaitAsync(generator);
+        Assert.Equal([-1, 1, 2], generator.Floors.Select(floor => floor.Storey));
+        // The map has only one floor, which is on the main picture.
+        Assert.Equal([false, true, false], generator.Floors.Select(floor => floor.To > floor.From));
+        Assert.All(generator.Floors, floor => Assert.False(floor.CanStay));
+        await generator.ApplyAsync();
+
+        // The other archives stay as they are.
+        Assert.Equal(count + 1, stage.Snapshot!.Files.Count);
+        Assert.Single(TextureContainer.Read(stage, PathOf(stage, "cache.dld")).Textures);
+        var written = MinimapService.Load(stage);
+        Assert.Equal(["map_n006a_1F_alp", "map_n006a_2F_alp", "map_n006a_B1F_alp"], written.Select(picture => picture.Label));
+        Assert.Contains((byte)26, Alpha(written, "_1F_alp"));
+
+        // As in the lists of the game, but for the places of the data, which are in the other file.
+        using var stream = stage.OpenRead(PathOf(stage, "online_map.txn"));
+        var list = new TxnFile(stream, Endianness.Big);
+        Assert.Equal(0x160u, list.Header.Flags);
+        Assert.Equal(
+            new[] { "map_n006a_1F_alp", "map_n006a_2F_alp", "map_n006a_B1F_alp", "map_n006a_grid_alp" }.Select(Hash),
+            list.ImageInfo.Select(info => info.TexId));
+        Assert.All(list.ImageInfo, info => Assert.Equal((4u, Hash("online_map"), 256, 256), (info.Flag, info.TriId, info.Width, info.Height)));
+        Assert.All(list.Images, image => Assert.Equal((11, 0xF1), (image.FourCC, image.Flag)));
+        var data = TextureContainer.Read(stage, PathOf(stage, "cache_nodld.dld")).Textures.Where(texture => texture.HashId == Hash("online_map"));
+        Assert.Equal(8, data.Count());
+
+        // Drawn a second time, everything is there already.
+        await generator.ApplyAsync();
+        Assert.Equal(count + 1, stage.Snapshot!.Files.Count);
+        Assert.Equal(3, MinimapService.Load(stage).Count);
+    });
+
+    [Fact]
+    public void Pictures_that_the_list_has_but_not_the_data_are_added() => SingleThreadPump.Run(async () =>
+    {
+        using var temp = new TempDirectory();
+        var stage = await OpenAsync(WriteStage(temp, "n014a",
+            ("online_map.txn", WriteList("n006a", "_1F", "_grid")),
+            ("cache.dld", TextureData(".dld", ("wall", 0, DldPriority.Main, 1)))));
+        Assert.Empty(MinimapService.Load(stage));
+        using var generator = new MinimapGeneratorViewModel(stage, Floor(4, 4, 28, 28, 0), Effects(), changes =>
+        {
+            stage.Edit(changes);
+            return Task.CompletedTask;
+        });
+
+        await generator.LoadAsync();
+        Assert.False(generator.IsNew || Assert.Single(generator.Floors).CanStay);
+        await generator.ApplyAsync();
+
+        Assert.Equal("map_n006a_1F_alp", Assert.Single(MinimapService.Load(stage)).Label);
+        Assert.Equal(4, TextureContainer.Read(stage, PathOf(stage, "cache.dld")).Textures.Count(texture => texture.HashId == Hash("online_map")));
+    });
+
+    [Fact]
+    public void A_list_that_cannot_be_read_is_not_replaced_by_a_new_one() => SingleThreadPump.Run(async () =>
+    {
+        using var temp = new TempDirectory();
+        var stage = await OpenAsync(WriteStage(temp, "n005a",
+            ("online_map.txn", [.. new byte[8], .. Enumerable.Repeat((byte)0x7F, 0x40)]),
+            ("cache.dld", TextureData(".dld", ("wall", 0, DldPriority.Main, 1)))));
+        using var generator = new MinimapGeneratorViewModel(stage, Floor(4, 4, 28, 28, 0), Effects(), _ => Task.CompletedTask);
 
         await generator.LoadAsync();
 
-        Assert.False(generator.IsBusy || generator.CanApply);
-        Assert.Contains("online_map.txn", generator.Message);
+        Assert.False(generator.IsNew || generator.CanApply || generator.IsBusy);
+        Assert.Contains("could not be read", generator.Message);
     });
+
+    [Fact]
+    public void A_list_outside_of_an_archive_is_added_to_the_manifest() => SingleThreadPump.Run(async () =>
+    {
+        using var temp = new TempDirectory();
+        var stage = await OpenAsync(WriteStage(temp, "n005a",
+            ("data.cnf", ".cache\r\nstage_01.txn\r\n.delayload\r\ncache.dld\r\n"u8.ToArray()),
+            ("stage_01.txn", TextureList("stage_01", "wall")),
+            ("cache.dld", TextureData(".dld", ("wall", 0, DldPriority.Main, 1)))));
+        var pictures = MinimapSet.Find("n005a")!.Names.ToDictionary(Hash, _ => new byte[256 * 256]);
+
+        stage.Edit(MinimapService.BuildChanges(stage, pictures, MinimapSet.Find("n005a")));
+
+        Assert.Equal(3, MinimapService.Load(stage).Count);
+        Assert.Equal(
+            ".cache\r\nstage_01.txn\r\nonline_map.txn\r\n.delayload\r\ncache.dld\r\n",
+            System.Text.Encoding.ASCII.GetString(stage.ReadAllBytes(PathOf(stage, "data.cnf"))));
+    });
+
+    [Fact]
+    public async Task A_stage_without_a_place_for_textures_says_so()
+    {
+        using var temp = new TempDirectory();
+        var stage = await OpenAsync(WriteStage(temp, "n005a", ("a.txt", [1]), ("stage_01.txn", TextureList("stage_01", "wall"))));
+
+        var problem = Assert.Throws<InvalidOperationException>(
+            () => MinimapService.BuildChanges(stage, new Dictionary<uint, byte[]>(), MinimapSet.Find("n005a")));
+
+        Assert.Contains(".dlz", problem.Message);
+    }
+
+    [Fact]
+    public void The_grid_goes_around_the_map_with_a_cross_at_every_corner_of_a_field()
+    {
+        const int size = 256;
+        var floor = new byte[size * size];
+        for (var y = 80; y < 180; y++)
+        {
+            floor.AsSpan(y * size + 26, 201).Fill(26);
+        }
+
+        var grid = MinimapGrid.Paint(size, size, [floor]);
+
+        // From 20 to 232 and from 74 to 185: five fields of 42 pixels, and three of 37.
+        Assert.Equal(20, Array.IndexOf(grid[(74 * size)..(75 * size)], (byte)48));
+        Assert.Equal(232, Array.LastIndexOf(grid[(74 * size)..(75 * size)], (byte)48));
+        Assert.Equal(185, Array.LastIndexOf(grid, (byte)48) / size);
+        Assert.All(Enumerable.Range(-3, 7), arm => Assert.Equal(48, grid[(111 + arm) * size + 62]));
+        Assert.All(Enumerable.Range(-3, 7), arm => Assert.Equal(48, grid[111 * size + 62 + arm]));
+        Assert.Equal(0, grid[111 * size + 66]);
+        Assert.Contains((byte)141, grid);
+        Assert.All([0, 255], corner => Assert.Equal(0, grid[corner * size + corner]));
+    }
 
     private static byte[] Alpha(IReadOnlyList<MinimapService.MinimapTexture> pictures, string floor) => pictures
         .Single(picture => picture.Label.Contains(floor)).Rgba
@@ -258,10 +416,27 @@ public sealed class MinimapGeneratorTests
     private static WorkspacePath PathOf(WorkspaceCatalog stage, string name) =>
         stage.Snapshot!.Files.Single(file => file.Name == name).Path;
 
-    private static byte[] WriteList(string stage)
+    /// <summary>Until the calculation is done that a change has started.</summary>
+    private static async Task WaitAsync(MinimapGeneratorViewModel generator)
+    {
+        while (generator.IsBusy)
+        {
+            await generator.Work;
+        }
+    }
+
+    /// <summary>A stage that is as large as the picture, with spawns on the ground.</summary>
+    private static GeoEffect[] Effects() =>
+    [
+        GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_01"), 2, Vector3.Zero),
+        GeomFixtures.Marker(Hash("PRP_STAGE_SIZE_02"), 2, new Vector3(Size * Pixel, 0, Size * Pixel)),
+        GeomFixtures.Marker(Hash("START"), 2, Vector3.Zero, GeomFixtures.Marker(1, 2, At(6, 6, 0)))
+    ];
+
+    private static byte[] WriteList(string stage, params string[] pictures)
     {
         var list = new TxnFile();
-        foreach (var name in new[] { $"map_{stage}_1F_alp", $"map_{stage}_2F_alp" })
+        foreach (var name in pictures.Select(picture => $"map_{stage}{picture}_alp"))
         {
             var info = new TxnInfo(Hash(name), Hash("online_map"), Size, Size, 0, 0, 0, 1, 1, 0, 0);
             list.Images.Add(new TxnImage(Size, Size, 11, 1, 0, 0));

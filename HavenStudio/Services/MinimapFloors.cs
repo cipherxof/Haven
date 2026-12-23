@@ -90,6 +90,30 @@ public static partial class MinimapFloors
     }
 
     /// <summary>
+    /// Gives the floors of a map to its pictures. A map can have fewer floors than pictures. Its largest floor is then on
+    /// the main picture if possible, and the pictures that are left stay empty.
+    /// </summary>
+    /// <param name="main">Which of the pictures, from the lowest floor up, is the main one.</param>
+    public static IReadOnlyList<MinimapRange> Assign(
+        MinimapGround ground, IReadOnlyCollection<MinimapArea> areas, int count, int main)
+    {
+        var suggested = Suggest(ground, areas, count);
+        var floors = suggested.Where(range => range.To > range.From).ToArray();
+        if (floors.Length is 0 || floors.Length == count)
+        {
+            return suggested;
+        }
+        var places = areas.SelectMany(area => area.Cells).Select(place => ground.HeightOf(place.Step)).ToArray();
+        var largest = Array.IndexOf(floors, floors.MaxBy(floor => places.Count(floor.Contains)));
+        var first = Math.Clamp(main - largest, 0, count - floors.Length);
+        return Enumerable.Range(0, count)
+            .Select(picture => picture < first ? new MinimapRange(floors[0].From, floors[0].From)
+                : picture < first + floors.Length ? floors[picture - first]
+                : new MinimapRange(floors[^1].To, floors[^1].To))
+            .ToArray();
+    }
+
+    /// <summary>
     /// The height that a floor is drawn weakest at: its ground, without single deep places. The floors above the main one
     /// are drawn stronger, but a basement starts again.
     /// </summary>

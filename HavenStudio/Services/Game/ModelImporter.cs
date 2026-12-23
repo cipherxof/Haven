@@ -82,7 +82,7 @@ public sealed class ModelImporter
         AddTextures(model, cancellationToken);
         if (FindByName(_target, ModelExtension, HashOf(modelPath)) == null)
         {
-            var path = ChoosePlace(modelPath) ?? throw new InvalidOperationException(
+            var path = ChoosePlace(_target, modelPath.FileName) ?? throw new InvalidOperationException(
                 "This stage has no other models, so there is no archive or folder to add one to.");
             Add(path, data);
         }
@@ -162,7 +162,7 @@ public sealed class ModelImporter
             return;
         }
 
-        var path = existing ?? ChoosePlace(sourcePath);
+        var path = existing ?? ChoosePlace(_target, sourcePath.FileName);
         if (path == null)
         {
             _warnings.Add("This stage has no texture lists, so the model will have no textures.");
@@ -286,9 +286,10 @@ public sealed class ModelImporter
     }
 
     /// <summary>New files go where the stage keeps most files of that kind.</summary>
-    private WorkspacePath? ChoosePlace(WorkspacePath source)
+    /// <returns>Null when the stage has no file of that kind.</returns>
+    public static WorkspacePath? ChoosePlace(IWorkspaceCatalog stage, string fileName)
     {
-        var place = _target.Snapshot!.WithExtension(source.Extension)
+        var place = stage.Snapshot!.WithExtension(Path.GetExtension(fileName))
             .GroupBy(file => (
                 Folder: file.Path.IsArchiveEntry
                     ? file.Path.PhysicalPath
@@ -302,9 +303,9 @@ public sealed class ModelImporter
             return null;
         }
         return place.Key.IsArchiveEntry
-            ? WorkspacePath.ArchiveEntry(place.Key.Folder, source.FileName)
-            : WorkspacePath.Physical(_target.GetPhysicalPath(
-                _target.GetRelativePath(Path.Combine(place.Key.Folder, source.FileName))));
+            ? WorkspacePath.ArchiveEntry(place.Key.Folder, fileName)
+            : WorkspacePath.Physical(stage.GetPhysicalPath(
+                stage.GetRelativePath(Path.Combine(place.Key.Folder, fileName))));
     }
 
     /// <summary>The game only loads loose files that the stage's manifest lists.</summary>

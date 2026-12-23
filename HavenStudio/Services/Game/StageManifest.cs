@@ -2,25 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using HavenStudio.Services.Game;
 using HavenStudio.Services.Workspace;
 
-namespace HavenStudio.Mcp.Tools;
+namespace HavenStudio.Services.Game;
 
 /// <summary>Keeps data.cnf up to date. The game only loads loose files that are listed there.</summary>
 internal static class StageManifest
 {
     /// <returns>The new data.cnf, or null when it stays as it is.</returns>
     public static WorkspaceChange? Change(
-        OpenStage stage, IEnumerable<WorkspacePath> added, IEnumerable<WorkspacePath> removed, List<string> warnings)
+        IWorkspaceCatalog stage, IEnumerable<WorkspacePath> added, IEnumerable<WorkspacePath> removed, List<string> warnings)
     {
-        var files = stage.Files.Snapshot!;
+        var files = stage.Snapshot!;
         if (files.Files.FirstOrDefault(file => !file.IsArchiveEntry &&
                 file.Name.Equals(ModelImporter.ManifestName, StringComparison.OrdinalIgnoreCase)) is not { } manifest)
         {
             return null;
         }
-        var before = Encoding.Latin1.GetString(stage.Files.ReadAllBytes(manifest.Path));
+        var before = Encoding.Latin1.GetString(stage.ReadAllBytes(manifest.Path));
         var text = before;
         foreach (var path in removed.Where(path => !path.IsArchiveEntry))
         {

@@ -621,7 +621,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
             if (textures.Count == 0)
             {
-                Minimap.SetEmpty();
+                Minimap.SetEmpty(isMissing: MinimapSet.IsMap(MinimapService.GetStageName(catalog)));
                 return;
             }
 

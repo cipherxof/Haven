@@ -5,6 +5,7 @@ using System.Linq;
 using HavenStudio.Formats.Dds;
 using HavenStudio.Formats.Dld;
 using HavenStudio.Formats.Txn;
+using HavenStudio.Services.Game;
 using HavenStudio.Services.Workspace;
 using HavenStudio.Utils;
 using Serilog;
@@ -19,6 +20,9 @@ namespace HavenStudio.Services;
 public static class MinimapService
 {
     private const string OnlineMapFileName = "online_map.txn";
+
+    /// <summary>What the minimaps of the game have in this field. Other textures have 6. Its meaning is not known.</summary>
+    private const uint MinimapFlag = 4;
 
     private static readonly ILogger Log = Serilog.Log.ForContext(typeof(MinimapService));
 
@@ -39,7 +43,9 @@ public static class MinimapService
         byte[] Rgba,
         MinimapProjection? Projection);
 
-    public static IReadOnlyList<MinimapTexture> Load(IWorkspaceCatalog workspace)
+    /// <param name="withEmpty">Also gives textures of the list that have no data. They are transparent.</param>
+    /// <exception cref="InvalidDataException">The list cannot be read. That is not the same as having none.</exception>
+    public static IReadOnlyList<MinimapTexture> Load(IWorkspaceCatalog workspace, bool withEmpty = false)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         var snapshot = workspace.Snapshot;
@@ -54,20 +60,14 @@ public static class MinimapService
         }
 
         TxnFile txn;
-        try
+        using (var stream = workspace.OpenRead(txnFile.Path))
         {
-            using var stream = workspace.OpenRead(txnFile.Path);
             txn = new TxnFile(stream, workspace.Endianness);
-        }
-        catch (Exception exception)
-        {
-            Log.Warning(exception, "Failed to read minimap TXN '{TxnPath}'.", txnFile.Path);
-            return [];
         }
 
         var containers = new LazyContainerSet(workspace, txnFile.Path);
         var textures = new List<MinimapTexture>();
-        var workspaceStage = Path.GetFileName(Path.TrimEndingDirectorySeparator(workspace.RootPath));
+        var workspaceStage = GetStageName(workspace);
 
         for (int index = 0; index < txn.ImageInfo.Count; index++)
         {
@@ -98,7 +98,8 @@ public static class MinimapService
                 continue;
             }
 
-            if (!containers.TryFindMainTexture(info.TriId, imageIndex, out var data))
+            var hasData = containers.TryFindMainTexture(info.TriId, imageIndex, out var data);
+            if (!hasData && !withEmpty)
             {
                 continue;
             }
@@ -106,7 +107,7 @@ public static class MinimapService
             byte[] rgba;
             try
             {
-                rgba = DxtDecoder.DecodeToRgba(width, height, format, data);
+                rgba = hasData ? DxtDecoder.DecodeToRgba(width, height, format, data) : new byte[width * height * 4];
             }
             catch (Exception exception)
             {
@@ -126,33 +127,108 @@ public static class MinimapService
         return textures;
     }
 
-    /// <summary>Builds the files for new pictures. The pictures keep their size.</summary>
+    public static string GetStageName(IWorkspaceCatalog workspace)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        return Path.GetFileName(Path.TrimEndingDirectorySeparator(workspace.RootPath));
+    }
+
+    /// <summary>Transparent pictures for a stage that has none.</summary>
+    public static IReadOnlyList<MinimapTexture> CreateEmpty(string stage, MinimapSet set)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        return set.Names
+            .Select(name => new MinimapTexture(
+                Utils.String.HashString(name),
+                name,
+                set.Width,
+                set.Height,
+                new byte[set.Width * set.Height * 4],
+                ResolveStageProjection(stage)))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Builds the files for new pictures. The pictures keep their size. What the stage does not have yet is added: the
+    /// list, the pictures in it and the grid over them.
+    /// </summary>
     /// <param name="pictures">How opaque every pixel is, by the number of the texture.</param>
-    /// <exception cref="InvalidOperationException">The stage has no minimap.</exception>
+    /// <param name="newSet">The set that the pictures are from if the stage does not have them.</param>
+    /// <exception cref="InvalidOperationException">The stage has no place for a minimap.</exception>
     public static IReadOnlyList<WorkspaceChange> BuildChanges(
-        IWorkspaceCatalog workspace, IReadOnlyDictionary<uint, byte[]> pictures)
+        IWorkspaceCatalog workspace, IReadOnlyDictionary<uint, byte[]> pictures, MinimapSet? newSet = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(pictures);
-        if (workspace.Snapshot is not { } snapshot || FindList(snapshot) is not { } list)
+        var snapshot = workspace.Snapshot ?? throw new InvalidOperationException("The stage was not read yet.");
+        var path = FindList(snapshot)?.Path;
+        var isNew = path == null;
+        if (isNew && newSet == null)
         {
             throw new InvalidOperationException($"The stage has no {OnlineMapFileName}.");
         }
-        var textures = new TxnTextureEditorService(list.Path, workspace);
+        path ??= ModelImporter.ChoosePlace(workspace, OnlineMapFileName) ??
+            throw new InvalidOperationException("The stage has no texture lists, so there is no archive or folder to add one to.");
+        var textures = isNew
+            ? TxnTextureEditorService.CreateList(path, workspace)
+            : new TxnTextureEditorService(path, workspace);
+        var container = ChooseContainer(textures);
+
+        foreach (var name in newSet?.Names ?? [])
+        {
+            var id = Utils.String.HashString(name);
+            if (textures.Entries.All(entry => entry.Info.TexId != id) && pictures.TryGetValue(id, out var alpha))
+            {
+                Add(id, Dxt5Encoder.EncodeWhite(newSet!.Width, newSet.Height, alpha));
+            }
+        }
+        if (newSet != null && !textures.Entries.Any(IsGridEntry))
+        {
+            Add(
+                Utils.String.HashString(newSet.GridName),
+                Dxt5Encoder.EncodeWhite(
+                    newSet.Width, newSet.Height, MinimapGrid.Paint(newSet.Width, newSet.Height, pictures.Values.ToArray())));
+        }
+
         for (var index = 0; index < textures.Entries.Count; index++)
         {
             var entry = textures.Entries[index];
+            if (IsGridEntry(entry) && entry is { MainTexture: null, MipTexture: null })
+            {
+                var floors = pictures.Values.Where(floor => floor.Length == entry.Image.Width * entry.Image.Height).ToArray();
+                textures.ReplaceTexture(
+                    index,
+                    Dxt5Encoder.EncodeWhite(
+                        entry.Image.Width, entry.Image.Height, MinimapGrid.Paint(entry.Image.Width, entry.Image.Height, floors)),
+                    container);
+                continue;
+            }
             if (pictures.TryGetValue(entry.Info.TexId, out var alpha))
             {
                 if (alpha.Length != entry.Image.Width * entry.Image.Height)
                 {
                     throw new InvalidDataException("The new minimap does not have the size of the one before.");
                 }
-                textures.ReplaceTexture(index, Dxt5Encoder.EncodeWhite(entry.Image.Width, entry.Image.Height, alpha));
+                textures.ReplaceTexture(index, Dxt5Encoder.EncodeWhite(entry.Image.Width, entry.Image.Height, alpha), container);
             }
         }
-        return textures.BuildChanges();
+
+        var changes = textures.BuildChanges();
+        // The game only loads loose files that are listed.
+        return isNew && StageManifest.Change(workspace, [path], [], []) is { } manifest ? [.. changes, manifest] : changes;
+
+        void Add(uint id, DdsTextureData data) => textures.AddTexture(data, id, container, container).Info.Flag = MinimapFlag;
+
+        static bool IsGridEntry(TxnTextureEditorService.TxnTextureEntry entry) => IsGrid(ResolveName(entry.Info.TexId));
     }
+
+    /// <summary>The stages of the game have their minimap in cache_nodld.dlz, or in a version of it from an update.</summary>
+    private static TxnTextureEditorService.ContainerRef ChooseContainer(TxnTextureEditorService textures) =>
+        textures.Containers
+            .OrderByDescending(container => container.Name.StartsWith("cache_nodld", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(container => container.Name.Length)
+            .FirstOrDefault() ??
+        throw new InvalidOperationException("The stage has no files with texture data (.dlz), so there is no place for the pictures.");
 
     private static WorkspaceFile? FindList(WorkspaceSnapshot snapshot) => snapshot.Files.FirstOrDefault(file =>
         string.Equals(file.Name, OnlineMapFileName, StringComparison.OrdinalIgnoreCase));
@@ -170,7 +246,11 @@ public static class MinimapService
             return null;
         }
 
-        return ResolveStageProjection(label.Substring(mapPrefix + 4, 5));
+        // A new map can have the pictures of another one, but it lies somewhere else.
+        var map = label.Substring(mapPrefix + 4, 5);
+        return MinimapSet.IsMap(workspaceStage) && !workspaceStage.StartsWith(map[..4], StringComparison.OrdinalIgnoreCase)
+            ? null
+            : ResolveStageProjection(map);
     }
 
     private static MinimapProjection? ResolveStageProjection(string stage)

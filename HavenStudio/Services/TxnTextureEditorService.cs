@@ -28,28 +28,49 @@ public sealed class TxnTextureEditorService
     private const byte PayloadType = 2;
     /// <summary>See <see cref="SetData"/>.</summary>
     private const uint AllLevels = 0b1111;
+    /// <summary>What the lists of the game have in their header. Its meaning is not known.</summary>
+    private const uint HeaderFlags = 0x160;
 
     public IReadOnlyList<TxnTextureEntry> Entries => _entries;
     public IReadOnlyList<ContainerRef> Containers => _containers;
 
     public TxnTextureEditorService(WorkspacePath txnPath, IWorkspaceCatalog workspace)
+        : this(txnPath, workspace, Read(txnPath, workspace))
     {
-        ArgumentNullException.ThrowIfNull(txnPath);
-        ArgumentNullException.ThrowIfNull(workspace);
+    }
+
+    private TxnTextureEditorService(WorkspacePath txnPath, IWorkspaceCatalog workspace, TxnFile txn)
+    {
         _txnWorkspacePath = txnPath;
         _workspace = workspace;
         _endianness = workspace.Endianness;
         _dci = new DciSet(workspace);
-        using var stream = workspace.OpenRead(txnPath);
-        _txn = new TxnFile(stream, _endianness);
+        _txn = txn;
 
         LoadContainers();
         RebuildEntries();
     }
 
+    /// <summary>Starts a list that the stage does not have yet.</summary>
+    public static TxnTextureEditorService CreateList(WorkspacePath txnPath, IWorkspaceCatalog workspace)
+    {
+        ArgumentNullException.ThrowIfNull(txnPath);
+        ArgumentNullException.ThrowIfNull(workspace);
+        return new TxnTextureEditorService(txnPath, workspace, new TxnFile { Header = { Flags = HeaderFlags } });
+    }
+
+    private static TxnFile Read(WorkspacePath txnPath, IWorkspaceCatalog workspace)
+    {
+        ArgumentNullException.ThrowIfNull(txnPath);
+        ArgumentNullException.ThrowIfNull(workspace);
+        using var stream = workspace.OpenRead(txnPath);
+        return new TxnFile(stream, workspace.Endianness);
+    }
+
     public void ReplaceTexture(int entryIndex, string ddsPath) => ReplaceTexture(entryIndex, DdsFile.Read(ddsPath));
 
-    public void ReplaceTexture(int entryIndex, DdsTextureData dds)
+    /// <param name="container">Where the data goes if the texture has none yet.</param>
+    public void ReplaceTexture(int entryIndex, DdsTextureData dds, ContainerRef? container = null)
     {
         ArgumentNullException.ThrowIfNull(dds);
         if (entryIndex < 0 || entryIndex >= _entries.Count)
@@ -72,16 +93,17 @@ public sealed class TxnTextureEditorService
             return;
         }
 
-        if (entry is { MainTexture: null, MipTexture: { } single, MipContainer: { } container })
+        if (entry is { MainTexture: null, MipTexture: { } single, MipContainer: { } singleContainer })
         {
             // Small textures have all their levels together.
             SetData(single, DldPriority.Mipmaps, [.. dds.MainData, .. dds.MipData], 0);
             single.MipmapCount = AllLevels;
-            container.IsDirty = true;
+            singleContainer.IsDirty = true;
         }
         else
         {
             var mainContainer = entry.MainContainer
+                ?? container
                 ?? _containers.FirstOrDefault()
                 ?? throw new InvalidOperationException("No DLD/DLZ containers were found.");
             RemoveData(entry.Info.TriId, entry.ImageIndex, priority => priority is not (DldPriority.Main or DldPriority.Mipmaps));
@@ -217,15 +239,23 @@ public sealed class TxnTextureEditorService
 
     public void AddTexture(string ddsPath, uint texId, string mainContainerPath, string? mipContainerPath)
     {
+        var mainContainer = ResolveContainer(mainContainerPath);
+        AddTexture(
+            DdsFile.Read(ddsPath),
+            texId,
+            mainContainer,
+            string.IsNullOrWhiteSpace(mipContainerPath) ? mainContainer : ResolveContainer(mipContainerPath));
+    }
+
+    public TxnTextureEntry AddTexture(
+        DdsTextureData dds, uint texId, ContainerRef mainContainer, ContainerRef mipContainer)
+    {
+        ArgumentNullException.ThrowIfNull(dds);
         var listId = GetListId();
-        var dds = DdsFile.Read(ddsPath);
         if (!TryGetTxnFourCc(dds.FourCc, out var txnFourCc))
         {
             throw new InvalidDataException($"Unsupported DDS format '{dds.FourCc}'.");
         }
-
-        var mainContainer = ResolveContainer(mainContainerPath);
-        var mipContainer = string.IsNullOrWhiteSpace(mipContainerPath) ? null : ResolveContainer(mipContainerPath);
 
         var image = new TxnImage((ushort)dds.Width, (ushort)dds.Height, txnFourCc, NewImageFlag, 0, 0);
         _txn.Images.Add(image);
@@ -250,10 +280,11 @@ public sealed class TxnTextureEditorService
 
         if (dds.MipData.Length > 0)
         {
-            UpsertDldTexture(mipContainer ?? mainContainer, listId, imageIndex, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
+            UpsertDldTexture(mipContainer, listId, imageIndex, DldPriority.Mipmaps, dds.MipData, dds.MainData.Length);
         }
 
         RebuildEntries();
+        return _entries[^1];
     }
 
     /// <summary>
