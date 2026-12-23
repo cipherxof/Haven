@@ -56,6 +56,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private double? _prefabTrayHeight;
     private bool _isInspectorMinimized;
     private bool _isScenePanelMinimized;
+    private bool _isGameModeBarMinimized;
     private bool _letAgentsUseWindow = true;
 
     private SettingsStore()
@@ -237,6 +238,19 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    public bool IsGameModeBarMinimized
+    {
+        get => _isGameModeBarMinimized;
+        set
+        {
+            if (_isGameModeBarMinimized != value)
+            {
+                _isGameModeBarMinimized = value;
+                Save();
+            }
+        }
+    }
+
     /// <summary>Whether AI agents can work in the window of Haven.</summary>
     public bool LetAgentsUseWindow
     {
@@ -286,6 +300,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _prefabTrayHeight = dto.PrefabTrayHeight;
                 _isInspectorMinimized = dto.IsInspectorMinimized;
                 _isScenePanelMinimized = dto.IsScenePanelMinimized;
+                _isGameModeBarMinimized = dto.IsGameModeBarMinimized;
                 _letAgentsUseWindow = dto.LetAgentsUseWindow;
             }
         }
@@ -317,6 +332,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 PrefabTrayHeight = _prefabTrayHeight,
                 IsInspectorMinimized = _isInspectorMinimized,
                 IsScenePanelMinimized = _isScenePanelMinimized,
+                IsGameModeBarMinimized = _isGameModeBarMinimized,
                 LetAgentsUseWindow = _letAgentsUseWindow
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
@@ -345,6 +361,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public double? PrefabTrayHeight { get; set; }
         public bool IsInspectorMinimized { get; set; }
         public bool IsScenePanelMinimized { get; set; }
+        public bool IsGameModeBarMinimized { get; set; }
         public bool LetAgentsUseWindow { get; set; } = true;
     }
 }

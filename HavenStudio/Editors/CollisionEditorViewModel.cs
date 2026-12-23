@@ -547,6 +547,17 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _sceneController.UpdateEffectVisibility();
     }
 
+    /// <summary>Leaves out effects that are not for the chosen game mode, whatever the user shows or hides.</summary>
+    public void LeaveOutEffects(IReadOnlySet<GeoEffect> others)
+    {
+        ArgumentNullException.ThrowIfNull(others);
+        foreach (var effect in TreeTraversal.Flatten(Effects, effect => effect.Children))
+        {
+            effect.IsInMode = !others.Contains(effect.Effect);
+        }
+        _sceneController.UpdateEffectVisibility();
+    }
+
     public void SetPainter(ICollisionPainter? painter) => _sceneController.SetPainter(painter);
     public void Repaint() => _sceneController.Repaint();
     public void PaintAfter(Action changes) => _sceneController.PaintAfter(changes);

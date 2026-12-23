@@ -635,6 +635,13 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(HasSelectedScript));
     }
 
+    /// <summary>Finds out which markers the stage uses in each game mode.</summary>
+    public Task<StageModes> ReadModesAsync(CancellationToken cancellationToken)
+    {
+        var document = _documentSession.Document ?? throw new InvalidOperationException("No script is loaded.");
+        return Task.Run(() => StageModes.Read(document, Names, cancellationToken), cancellationToken);
+    }
+
     /// <summary>Reads again what the script sets up, after bytes of it were typed.</summary>
     private async Task RefreshStageScriptAsync(CancellationToken cancellationToken)
     {

@@ -95,11 +95,13 @@ public sealed record ScriptCommand(
 
 /// <summary>
 /// Follows a script from its start through calls, loops and conditions. The conditions are not decided, because they
-/// depend on the game that is played. Only a switch over a fixed value has just one way.
+/// depend on the game that is played. Only a switch over a fixed value has just one way. When it is known what some
+/// commands answer, the conditions that depend on nothing else are decided as well.
 /// </summary>
 public sealed partial class ScriptWalker
 {
     private const int MostCalls = 20000;
+    private const int MostNestedResults = 16;
     private const string MainName = "main";
 
     private static readonly ILogger Log = Serilog.Log.ForContext<ScriptWalker>();
@@ -109,6 +111,7 @@ public sealed partial class ScriptWalker
     private static readonly uint Data = Name("data");
     private static readonly uint ArgumentCount = Name("argc");
     private static readonly uint Execute = Name("exec");
+    private static readonly uint Return = Name("return");
 
     private readonly List<List<GclNode>?> _procs = [];
     private readonly Dictionary<GclNode, int> _decisions = new(ReferenceEqualityComparer.Instance);
@@ -116,24 +119,28 @@ public sealed partial class ScriptWalker
     private readonly HashSet<int> _called = [];
     private readonly List<ScriptCommand> _commands = [];
     private readonly GclNames _names;
+    private readonly IReadOnlyDictionary<uint, long>? _answers;
     private readonly CancellationToken _cancellationToken;
     private int _calls;
 
-    private ScriptWalker(GclNames names, CancellationToken cancellationToken)
+    private ScriptWalker(GclNames names, IReadOnlyDictionary<uint, long>? answers, CancellationToken cancellationToken)
     {
         _names = names;
+        _answers = answers;
         _cancellationToken = cancellationToken;
     }
 
+    /// <param name="answers">What commands answer in the game to follow, by what they do.</param>
     /// <returns>The commands in the order in which they run. One can be there several times.</returns>
     public static IReadOnlyList<ScriptCommand> Walk(
         Gcx document,
         GclNames names,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<uint, long>? answers = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(names);
-        var walker = new ScriptWalker(names, cancellationToken);
+        var walker = new ScriptWalker(names, answers, cancellationToken);
         walker.WalkDocument(document);
         return walker._commands;
     }
@@ -209,7 +216,10 @@ public sealed partial class ScriptWalker
                 case GclKind.Call:
                     var values = node.Body.Where(value => !value.IsEnd).Select(value => Resolve(value, frame.Values)).ToArray();
                     Call((int)node.Value & ~GclSyntax.SelectCall, values, frame.Branches);
-                    WalkValues(node.Body, frame);
+                    // A proc that is handed over runs where the called one uses it, which can be under a condition.
+                    WalkValues(
+                        _answers == null ? node.Body : node.Body.Where(value => !IsProc(Resolve(value, frame.Values))),
+                        frame);
                     break;
                 case GclKind.Command when node.Value == GclSyntax.If && node.Arguments is [_, { Kind: GclKind.Block }]:
                     WalkIf(node, frame);
@@ -232,18 +242,35 @@ public sealed partial class ScriptWalker
         var condition = Describe(node.Arguments[0]);
         var others = node.Body.Where(option => option.Kind == GclKind.Option).ToArray();
         WalkValues([node.Arguments[0]], frame);
-        WalkStatements(node.Arguments[1].Body, Branch(node, frame, 0, $"if {condition}"));
+        if (IsDecided(node.Arguments[0], node.Arguments[1], 0, $"if {condition}"))
+        {
+            return;
+        }
         for (var index = 0; index < others.Length; index++)
         {
             if (others[index].Body is [{ Kind: GclKind.Expression } next, { Kind: GclKind.Block } block])
             {
-                WalkStatements(block.Body, Branch(node, frame, index + 1, $"else if {Describe(next)}"));
+                if (IsDecided(next, block, index + 1, $"else if {Describe(next)}"))
+                {
+                    return;
+                }
             }
             else if (others[index].Body is [{ Kind: GclKind.Block } rest])
             {
                 var text = others.Length == 1 ? $"unless {condition}" : "otherwise";
                 WalkStatements(rest.Body, Branch(node, frame, index + 1, text));
             }
+        }
+
+        // Follows a side unless its condition is known to be false. When it is known to be true, no other side runs.
+        bool IsDecided(GclNode test, GclNode block, int choice, string text)
+        {
+            var result = Evaluate(test, frame.Values);
+            if (result != 0)
+            {
+                WalkStatements(block.Body, Branch(node, frame, choice, text));
+            }
+            return result is not (null or 0);
         }
     }
 
@@ -256,12 +283,9 @@ public sealed partial class ScriptWalker
                 : node.Arguments[0],
             frame.Values);
         var cases = node.Body.Where(option => option.Kind == GclKind.Option).ToArray();
-        if (IsNumber(value))
+        if ((IsNumber(value) ? value.Value : Evaluate(value, frame.Values)) is { } known)
         {
-            var match = Array.Find(cases, option => option.Body is [var number, { Kind: GclKind.Block }] &&
-                    IsNumber(number) && number.Value == value.Value) ??
-                Array.Find(cases, option => option.Body is [{ Kind: GclKind.Block }]);
-            WalkStatements(match?.Body.Where(part => part.Kind == GclKind.Block) ?? [], frame);
+            WalkStatements(FindCase(cases, known)?.Body ?? [], frame);
             return;
         }
 
@@ -281,6 +305,14 @@ public sealed partial class ScriptWalker
         }
     }
 
+    private static GclNode? FindCase(GclNode[] cases, long value)
+    {
+        var match = Array.Find(cases, option => option.Body is [var number, { Kind: GclKind.Block }] &&
+                IsNumber(number) && number.Value == value) ??
+            Array.Find(cases, option => option.Body is [{ Kind: GclKind.Block }]);
+        return match?.Body.Find(part => part.Kind == GclKind.Block);
+    }
+
     private void WalkCommand(GclNode node, Frame frame)
     {
         var command = new ScriptCommand(node, frame.Values, frame.Script, frame.Branches);
@@ -292,6 +324,10 @@ public sealed partial class ScriptWalker
         }
 
         _commands.Add(command);
+        if (_answers != null)
+        {
+            WalkValues(node.Arguments.Where(value => value.Kind == GclKind.Argument), frame);
+        }
         foreach (var part in node.Body)
         {
             // What an event runs gets other values than the proc around it.
@@ -315,14 +351,15 @@ public sealed partial class ScriptWalker
     /// <summary>Blocks and procs can be values of a command that runs them later.</summary>
     private void WalkValues(IEnumerable<GclNode> values, Frame frame)
     {
-        foreach (var value in values)
+        foreach (var item in values)
         {
+            var value = _answers != null && Resolve(item, frame.Values) is var resolved && IsProc(resolved) ? resolved : item;
             switch (value.Kind)
             {
                 case GclKind.Block or GclKind.Call or GclKind.Command:
                     WalkStatements([value], frame);
                     break;
-                case GclKind.Literal when value is { Type: GclLiteral.Proc, Mark: GclProcMark.Number }:
+                case GclKind.Literal when IsProc(value):
                     Call((int)value.Value & ~GclSyntax.SelectCall, [], frame.Branches);
                     break;
                 case GclKind.Expression or GclKind.Option:
@@ -330,6 +367,126 @@ public sealed partial class ScriptWalker
                     break;
             }
         }
+    }
+
+    /// <returns>Null for a value that depends on more than the answers.</returns>
+    private long? Evaluate(GclNode node, IReadOnlyList<GclNode> values, int depth = 0)
+    {
+        if (_answers == null || depth > MostNestedResults)
+        {
+            return null;
+        }
+        node = Unwrap(Resolve(node, values));
+        return node.Kind switch
+        {
+            GclKind.Expression => EvaluateExpression(node.Body, values, depth),
+            GclKind.Command => _answers.TryGetValue(new ScriptCommand(node, values, string.Empty, []).Kind, out var answer)
+                ? answer
+                : null,
+            GclKind.Call => FindResult(
+                (int)node.Value & ~GclSyntax.SelectCall,
+                node.Body.Where(value => !value.IsEnd).Select(value => Resolve(value, values)).ToArray(),
+                depth + 1),
+            _ => IsNumber(node) ? node.Value : null
+        };
+    }
+
+    private long? EvaluateExpression(List<GclNode> nodes, IReadOnlyList<GclNode> values, int depth)
+    {
+        var stack = new Stack<long?>();
+        foreach (var node in nodes)
+        {
+            if (node is { Kind: GclKind.Operator, Value: GclSyntax.OperatorTag })
+            {
+                break;
+            }
+            if (node.Kind != GclKind.Operator)
+            {
+                stack.Push(Evaluate(node, values, depth + 1));
+                continue;
+            }
+            if (stack.Count < 2)
+            {
+                return null;
+            }
+            // An operator with one operand has a 0 before it.
+            var right = stack.Pop();
+            var left = stack.Pop();
+            stack.Push(GclSyntax.OperatorText((int)node.Value & 0x1F) switch
+            {
+                "&&" => left == 0 || right == 0 ? 0 : left == null || right == null ? null : 1,
+                "||" => left is not (null or 0) || right is not (null or 0) ? 1 : left == null || right == null ? null : 0,
+                "!" => right == null ? null : ToNumber(right == 0),
+                _ when left == null || right == null => null,
+                "==" => ToNumber(left == right),
+                "!=" => ToNumber(left != right),
+                "<" => ToNumber(left < right),
+                "<=" => ToNumber(left <= right),
+                ">" => ToNumber(left > right),
+                ">=" => ToNumber(left >= right),
+                _ => null
+            });
+        }
+        return stack.Count == 1 ? stack.Pop() : null;
+
+        static long ToNumber(bool value) => value ? 1 : 0;
+    }
+
+    /// <summary>What a proc returns.</summary>
+    private long? FindResult(int proc, IReadOnlyList<GclNode> values, int depth)
+    {
+        return proc >= 1 && proc <= _procs.Count && _procs[proc - 1] is { } body && Follow(body, out var result) ? result : null;
+
+        // Whether the statements end in a return. What is not known when the way to it is not clear.
+        bool Follow(IEnumerable<GclNode> nodes, out long? found)
+        {
+            found = null;
+            foreach (var node in nodes)
+            {
+                switch (node.Kind)
+                {
+                    case GclKind.Block when Follow(node.Body, out found):
+                        return true;
+                    case GclKind.Command when node.Value == Return:
+                        found = node.Arguments is [var value, ..] ? Evaluate(value, values, depth) : null;
+                        return true;
+                    case GclKind.Command when node.Value == GclSyntax.Switch:
+                        return true;
+                    case GclKind.Command when node.Value == GclSyntax.If && node.Arguments is [_, { Kind: GclKind.Block }]:
+                        if (!FindSide(node, values, depth, out var side))
+                        {
+                            return true;
+                        }
+                        if (Follow(side, out found))
+                        {
+                            return true;
+                        }
+                        break;
+                }
+            }
+            return false;
+        }
+    }
+
+    private bool FindSide(GclNode node, IReadOnlyList<GclNode> values, int depth, out IReadOnlyList<GclNode> side)
+    {
+        side = [];
+        IEnumerable<IReadOnlyList<GclNode>> sides =
+            [node.Arguments, .. node.Body.Where(option => option.Kind == GclKind.Option).Select(option => option.Body)];
+        foreach (var candidate in sides)
+        {
+            var result = candidate.Count > 1 ? Evaluate(candidate[0], values, depth) : 1;
+            if (result == null)
+            {
+                return false;
+            }
+            if (result != 0)
+            {
+                side = candidate[^1].Body;
+                return true;
+            }
+        }
+        return true;
     }
 
     private Frame Branch(GclNode node, Frame frame, int choice, string text)
@@ -345,6 +502,20 @@ public sealed partial class ScriptWalker
         node.Kind == GclKind.Argument && node.Value >= 1 && node.Value <= values.Count
             ? values[(int)node.Value - 1]
             : node;
+
+    /// <summary>What a command or a proc answers is in brackets.</summary>
+    private static GclNode Unwrap(GclNode node)
+    {
+        while (node is { Kind: GclKind.Block, Body: [_] or [_, { IsEnd: true }] } or
+               { Kind: GclKind.Expression, Body: [_, { Kind: GclKind.Operator }] })
+        {
+            node = node.Body[0];
+        }
+        return node;
+    }
+
+    private static bool IsProc(GclNode node) =>
+        node is { Kind: GclKind.Literal, Type: GclLiteral.Proc, Mark: GclProcMark.Number };
 
     /// <returns>0 for a value that is not known before the script runs.</returns>
     internal static uint GetHash(GclNode node) => node.Kind switch

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -38,10 +39,23 @@ public partial class MapEditorView : UserControl
     {
         ModeBar.IsVisible = ViewModel is { } viewModel &&
             (viewModel.MapEditor.IsCollisionMode || viewModel.MapEditor.IsNavigationMode);
-        var stackTop = ViewBar.Bounds.Width + ModeBar.Bounds.Width + 3 * Gap > Bounds.Width;
-        SetMargin(ModeBar, new Thickness(Gap, stackTop ? ViewBar.Bounds.Height + 2 * Gap : Gap, Gap, Gap));
+        PlaceOnTheRight(GameModeBar, ViewBar, LookBar);
+        PlaceOnTheRight(ModeBar, ViewBar, LookBar, GameModeBar);
         var stackBottom = Dock.Bounds.Width + 2 * (Minimap.Bounds.Width + 2 * Gap) > Bounds.Width;
         SetMargin(Minimap, new Thickness(Gap, Gap, Gap, stackBottom ? Dock.Bounds.Height + 2 * Gap : Gap));
+
+        void PlaceOnTheRight(Control bar, params Control[] others)
+        {
+            var place = new Rect(Bounds.Width - Gap - bar.Bounds.Width, Gap, bar.Bounds.Width, bar.Bounds.Height);
+            foreach (var other in others.Where(other => other.IsVisible).Select(other => other.Bounds).OrderBy(other => other.Top))
+            {
+                if (place.Left < other.Right + Gap && place.Top < other.Bottom && place.Bottom > other.Top)
+                {
+                    place = place.WithY(other.Bottom + Gap);
+                }
+            }
+            SetMargin(bar, new Thickness(Gap, place.Top, Gap, Gap));
+        }
 
         static void SetMargin(Control control, Thickness margin)
         {

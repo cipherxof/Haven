@@ -37,4 +37,28 @@ public sealed class WindowPanelTests
         }
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public void The_game_mode_bar_stays_minimized() => SingleThreadPump.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        var before = SettingsStore.Current.IsGameModeBarMinimized;
+        SettingsStore.Current.IsGameModeBarMinimized = false;
+        try
+        {
+            using (var window = new MainWindowViewModel(library))
+            {
+                Assert.True(window.MapEditor.IsGameModeBarOpen);
+                window.MapEditor.IsGameModeBarOpen = false;
+            }
+            using var next = new MainWindowViewModel(library);
+            Assert.False(next.MapEditor.IsGameModeBarOpen);
+        }
+        finally
+        {
+            SettingsStore.Current.IsGameModeBarMinimized = before;
+        }
+        return Task.CompletedTask;
+    });
 }

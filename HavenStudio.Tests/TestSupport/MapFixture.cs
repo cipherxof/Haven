@@ -52,8 +52,8 @@ internal static class MapFixture
         MdnFile.Write(file, GameFixtures.Square(0x77), EndianBinaryReader.DefaultEndianness);
     }
 
-    public static byte[] Compile(string script) =>
-        GclCompiler.Compile(new GclSource(Header + script, string.Empty, [])).Container.Build();
+    public static byte[] Compile(string script, string resources = "") =>
+        GclCompiler.Compile(new GclSource(Header + script, resources, [])).Container.Build();
 
     public static async Task<T> Pump<T>(Task<T> task)
     {

@@ -66,7 +66,7 @@
         </Border>
 
         <!-- Below the view controls, which fill a narrow window already -->
-        <Border Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,64,14,14"
+        <Border x:Name="LookBar" Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,64,14,14"
                 IsVisible="{Binding MapEditor.HasExposure}">
             <StackPanel Orientation="Horizontal" Spacing="5">
                 <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.LockExposure}"
@@ -103,6 +103,57 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="GameModeBar" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14"
+                IsVisible="{Binding MapEditor.HasGameModes}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+                <LucideIcon Kind="Gamepad2" Margin="9,0,2,0"/>
+                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding MapEditor.IsGameModeBarOpen}">
+                    <ComboBox Width="190"
+                              ToolTip.Tip="Show only the spawns, bases, targets and items that the game uses in one mode"
+                              ItemsSource="{Binding MapEditor.GameModes}"
+                              SelectedItem="{Binding MapEditor.SelectedGameMode}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="editors:GameModeOption">
+                                <TextBlock Text="{Binding Name}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.IsSmallRoom}"
+                                  IsVisible="{Binding MapEditor.HasGameMode}"
+                                  ToolTip.Tip="Show the spawns that the game uses with 8 players or fewer">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <LucideIcon Kind="Users"/>
+                            <TextBlock Text="Small room"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" IsChecked="{Binding MapEditor.ShowSharedEffects}"
+                                  IsVisible="{Binding MapEditor.HasGameMode}"
+                                  ToolTip.Tip="Also show the effects that are the same in every mode, such as sounds, smoke and boxes">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <LucideIcon Kind="Layers"/>
+                            <TextBlock Text="Shared effects"/>
+                        </StackPanel>
+                    </ToggleButton>
+                </StackPanel>
+                <!-- Effects are missing on the map while a mode is chosen, so its name stays. -->
+                <TextBlock VerticalAlignment="Center" Margin="2,0" Text="{Binding MapEditor.SelectedGameMode.Name}">
+                    <TextBlock.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="!MapEditor.IsGameModeBarOpen"/>
+                            <Binding Path="MapEditor.HasGameMode"/>
+                        </MultiBinding>
+                    </TextBlock.IsVisible>
+                </TextBlock>
+                <ToggleButton x:Name="GameModeToggle" Theme="{StaticResource ChipTheme}" Classes="bare" Padding="7"
+                              IsChecked="{Binding MapEditor.IsGameModeBarOpen}" ToolTip.Tip="Show or hide the game modes">
+                    <Panel>
+                        <LucideIcon Kind="ChevronRight" Size="16" IsVisible="{Binding #GameModeToggle.IsChecked}"/>
+                        <LucideIcon Kind="ChevronLeft" Size="16" IsVisible="{Binding !#GameModeToggle.IsChecked}"/>
+                    </Panel>
+                </ToggleButton>
             </StackPanel>
         </Border>
 

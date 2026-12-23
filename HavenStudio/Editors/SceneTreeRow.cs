@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Media;
@@ -151,7 +152,7 @@ public static class SceneTreeText
         CollisionGeoPrimViewModel polygon => (polygon.ShortName, polygon.AttributeText),
         CollisionEffectViewModel effect => (
             effect.DisplayName,
-            effect.Children.Count == 0 ? string.Empty : effect.Children.Count.ToString("N0")),
+            effect.Children.Count(child => child.IsInMode) is > 0 and var count ? count.ToString("N0") : string.Empty),
         LightFileOutline file => (file.DisplayName, string.Empty),
         LightGroupOutline group => ($"Group {group.Index}", $"{group.Group.Lights.Count:N0} {group.Kind}"),
         LightEntity light when light.IsGlobal => ("Global light", string.Empty),

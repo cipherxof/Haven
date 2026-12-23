@@ -488,7 +488,7 @@ public sealed class CollisionSceneController
     {
         foreach (var (viewModel, model) in _effectModels)
         {
-            _sceneHost.SetModelVisible(SceneLayer.Effects, model, viewModel.IsVisible);
+            _sceneHost.SetModelVisible(SceneLayer.Effects, model, viewModel is { IsVisible: true, IsInMode: true });
         }
     }
 

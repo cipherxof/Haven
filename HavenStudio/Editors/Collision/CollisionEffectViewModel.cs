@@ -49,6 +49,9 @@ public sealed class CollisionEffectViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>False while the map is shown for a game mode that the effect is not for.</summary>
+    public bool IsInMode { get; internal set; } = true;
+
     public string NameText
     {
         get => _nameText;

@@ -1,0 +1,203 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using HavenStudio.Formats.Gcl;
+using HavenStudio.Formats.Gcx;
+using HavenStudio.Formats.Geo;
+using HavenStudio.Utils;
+
+namespace HavenStudio.Editors.GcxEditing;
+
+/// <summary>A game mode, with the number that the game and the scripts of its stages have for it.</summary>
+public enum GameMode
+{
+    Deathmatch = 0,
+    TeamDeathmatch = 1,
+    RescueMission = 2,
+    CaptureMission = 3,
+    SneakingMission = 4,
+    BaseMission = 5,
+    BombMission = 6,
+    TeamSneaking = 7,
+    StealthDeathmatch = 12,
+    Interval = 13,
+    SoloCapture = 15,
+    RaceMission = 16
+}
+
+/// <summary>
+/// The markers that a stage uses in each game mode. Its script asks the game for the mode, and names the markers of the
+/// spawns, bases, targets and items under these conditions. Small rooms have markers of their own.
+/// </summary>
+public sealed class StageModes
+{
+    private const uint RuleCommand = 0xF576C7; // COM_svGetRule
+    private const uint SmallRoomCommand = 0x47E592; // ComHostingSmallRoom
+    private const uint SpawnsCommand = 0x4EF1F0; // ComNetPlayerSetArgs
+
+    /// <summary>The scripts also ask for modes without a name here, such as the training. This is the last one.</summary>
+    private const int LastRule = 20;
+    private const uint LargestName = 0xFFFFFF;
+
+    /// <summary>
+    /// Where Snake spawns. The scripts name these markers in every mode, but only Sneaking Mission has a team for him.
+    /// </summary>
+    private static readonly HashSet<uint> SnakeOptions = [GclNames.Hash("sne_init"), GclNames.Hash("sna_resx")];
+
+    /// <summary>The targets of small rooms and of others are options of the same command.</summary>
+    private static readonly HashSet<uint> SmallRoomOptions = [GclNames.Hash("propM")];
+    private static readonly HashSet<uint> LargeRoomOptions = [GclNames.Hash("prop0"), GclNames.Hash("prop1")];
+
+    /// <summary>The goals, which the game knows by name without the script.</summary>
+    private static readonly Dictionary<(GameMode, bool IsSmallRoom), uint[]> Goals = new()
+    {
+        [(GameMode.RescueMission, false)] = [GclNames.Hash("PRP_RES_GOAL_01")],
+        [(GameMode.RescueMission, true)] = [GclNames.Hash("PRP_RES_GOAL_00")],
+        [(GameMode.CaptureMission, false)] = [GclNames.Hash("PRP_RUGBY_GOAL_A1"), GclNames.Hash("PRP_RUGBY_GOAL_B1")],
+        [(GameMode.CaptureMission, true)] = [GclNames.Hash("PRP_RUGBY_GOAL_A0"), GclNames.Hash("PRP_RUGBY_GOAL_B0")],
+        [(GameMode.TeamSneaking, false)] = [GclNames.Hash("PRP_TEAM_SNEAKING_GOAL_01")],
+        [(GameMode.TeamSneaking, true)] = [GclNames.Hash("PRP_MINI_TEAM_SNEAKING_GOAL_01")]
+    };
+
+    private readonly Dictionary<(GameMode Mode, bool IsSmallRoom), HashSet<uint>> _used;
+    private readonly HashSet<uint> _always;
+    private readonly HashSet<uint> _sometimes;
+    private readonly HashSet<uint> _byRoomSize = [];
+
+    private StageModes(Dictionary<(GameMode Mode, bool IsSmallRoom), HashSet<uint>> used)
+    {
+        _used = used;
+        _sometimes = used.Values.SelectMany(names => names).ToHashSet();
+        _always = _sometimes.Where(name => used.Values.All(names => names.Contains(name))).ToHashSet();
+        _sometimes.ExceptWith(_always);
+        foreach (var (key, names) in used.Where(pair => pair.Key.IsSmallRoom))
+        {
+            _byRoomSize.UnionWith(names.Except(used[key with { IsSmallRoom = false }]));
+            _byRoomSize.UnionWith(used[key with { IsSmallRoom = false }].Except(names));
+        }
+    }
+
+    /// <summary>Whether the script asks for the mode at all.</summary>
+    public static bool IsAskedFor(StageScript script)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        return script.Commands.Any(command => command.Kind == RuleCommand);
+    }
+
+    /// <summary>Follows the script once for every mode, which takes a moment.</summary>
+    public static StageModes Read(Gcx document, GclNames names, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var used = new Dictionary<(GameMode, bool), HashSet<uint>>();
+        for (var rule = 0; rule <= LastRule; rule++)
+        {
+            foreach (var isSmallRoom in new[] { false, true })
+            {
+                var mode = (GameMode)rule;
+                var answers = new Dictionary<uint, long>
+                {
+                    [RuleCommand] = rule,
+                    [SmallRoomCommand] = isSmallRoom ? 1 : 0
+                };
+                used[(mode, isSmallRoom)] = ScriptWalker.Walk(document, names, cancellationToken, answers)
+                    .Where(command => command.IsCalled)
+                    .SelectMany(command => FindNames(command, document, mode, isSmallRoom))
+                    .Concat(Goals.GetValueOrDefault((mode, isSmallRoom)) ?? [])
+                    .ToHashSet();
+            }
+        }
+        return new StageModes(used);
+    }
+
+    /// <summary>The markers to leave out to see those of one mode, with the folders that hold nothing else.</summary>
+    /// <param name="withShared">Keeps the markers that are the same in every mode, such as those of sounds and smoke.</param>
+    public IReadOnlySet<GeoEffect> FindOthers(
+        IReadOnlyList<GeoEffect> markers,
+        GameMode mode,
+        bool isSmallRoom,
+        bool withShared)
+    {
+        ArgumentNullException.ThrowIfNull(markers);
+        var used = _used[(mode, isSmallRoom)];
+        var others = new HashSet<GeoEffect>(ReferenceEqualityComparer.Instance);
+        foreach (var marker in markers)
+        {
+            Visit(marker, withShared);
+        }
+        return others;
+
+        // A marker that the script does not name is as good as the folder it is in.
+        bool Visit(GeoEffect marker, bool isFolderKept)
+        {
+            var name = unchecked((uint)marker.Name);
+            bool? isNamedKept = _always.Contains(name) ? withShared : _sometimes.Contains(name) ? used.Contains(name) : null;
+            bool isKept;
+            if (marker.Children.Count > 0)
+            {
+                // The scripts leave out some spawns and bases, which no mode uses.
+                var areChildrenKept = isNamedKept ?? (isFolderKept && !IsForModes(marker));
+                isKept = marker.Children.Count(child => Visit(child, areChildrenKept)) > 0;
+            }
+            else
+            {
+                // One that was just added has no name yet.
+                isKept = isNamedKept ?? (isFolderKept || name == 0);
+            }
+            if (!isKept)
+            {
+                others.Add(marker);
+            }
+            return isKept;
+        }
+    }
+
+    /// <summary>
+    /// Whether a folder is for spawns and the like. They depend on the size of the room, unlike the items that only a few
+    /// modes leave out.
+    /// </summary>
+    private bool IsForModes(GeoEffect folder)
+    {
+        var names = TreeTraversal.Flatten(folder.Children, marker => marker.Children)
+            .Select(marker => unchecked((uint)marker.Name))
+            .ToHashSet();
+        return names.Overlaps(_byRoomSize) && !names.Overlaps(_always);
+    }
+
+    private static IEnumerable<uint> FindNames(ScriptCommand command, Gcx document, GameMode mode, bool isSmallRoom)
+    {
+        var hasNoSnake = command.Kind == SpawnsCommand && Enum.IsDefined(mode) && mode != GameMode.SneakingMission;
+        return command.Node.Body
+            .Where(option => option.Kind == GclKind.Option)
+            .Select(option => (uint)option.Value)
+            .Where(option => !(hasNoSnake && SnakeOptions.Contains(option)) &&
+                             !(isSmallRoom ? LargeRoomOptions : SmallRoomOptions).Contains(option))
+            .SelectMany(command.Read)
+            .SelectMany(value => value is { Kind: GclKind.Literal, Type: GclLiteral.Resource }
+                ? ReadNames(document, (int)value.Value)
+                : [ScriptWalker.GetHash(value)])
+            .Where(name => name != 0);
+    }
+
+    /// <summary>
+    /// A resource with names, four bytes each and a zero behind them. They are big-endian on the PS3 and in stages that
+    /// were converted from there, and little-endian in the stages of Arcade. A name has three bytes, so only one fits.
+    /// </summary>
+    private static uint[] ReadNames(Gcx document, int index)
+    {
+        var bytes = document.StringDefinitions.ElementAtOrDefault(index)?.Script?.Bytes ?? [];
+        if (bytes.Length % sizeof(uint) != 0)
+        {
+            return [];
+        }
+        var names = MemoryMarshal.Cast<byte, uint>(bytes).ToArray();
+        if (names.All(name => name <= LargestName))
+        {
+            return names;
+        }
+        BinaryPrimitives.ReverseEndianness(names, names);
+        return names.All(name => name <= LargestName) ? names : [];
+    }
+}

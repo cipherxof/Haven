@@ -9,7 +9,9 @@ namespace HavenStudio.Tests.TestSupport;
 internal static class ScriptText
 {
     /// <param name="script">GCL text without its header.</param>
-    public static Gcx Compile(string script) => GcxFile.Read(new MemoryStream(MapFixture.Compile(script)));
+    /// <param name="resources">What the script uses as $res:0 and so on.</param>
+    public static Gcx Compile(string script, string resources = "") =>
+        GcxFile.Read(new MemoryStream(MapFixture.Compile(script, resources)));
 
     public static StageScript Read(string script) => StageScript.Read(Compile(script), GclLanguageStore.Current.Names);
 

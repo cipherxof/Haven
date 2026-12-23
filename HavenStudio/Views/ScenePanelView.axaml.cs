@@ -155,6 +155,10 @@ public partial class ScenePanelView : UserControl
     {
         ViewModel?.CollisionEditor.SetAllBlocksVisible(visible);
         ViewModel?.CollisionEditor.SetAllEffectsVisible(visible);
+        if (visible)
+        {
+            ViewModel?.MapEditor.ShowAllGameModes();
+        }
     }
 
     private void OnCollapseAll(object? sender, RoutedEventArgs e) => _tree?.CollapseAll();

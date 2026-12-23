@@ -1765,6 +1765,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             session.Changed -= OnLightDocumentChanged;
         }
         CancelLightingBake();
+        _gameModeReading?.Cancel();
         CancelManipulation();
     }
 
@@ -2149,9 +2150,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private void RefreshCollisionOutline()
     {
         _collisionGroup.Count = _collisionEditor.Blocks.Count;
-        _effectsGroup.Count = TreeTraversal.Flatten(_collisionEditor.Effects, effect => effect.Children).Count();
         ReplaceChildren(_collisionGroup, _collisionEditor.Blocks);
-        ReplaceChildren(_effectsGroup, _collisionEditor.Effects);
+        ApplyGameMode();
         OnPropertyChanged(nameof(SceneSummary));
         if (_selectedEntity is MultiSelectionEntity)
         {
@@ -2648,6 +2648,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             RefreshPlacements();
             RefreshCameras();
             RefreshStageModels();
+            RefreshGameModes();
             ApplyGameLighting();
         }
         NotifyLayerVisibility(layer);
@@ -2682,6 +2683,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             RefreshCameras();
             RefreshStageModels();
+            RefreshGameModes();
             ApplyGameLighting();
             return;
         }
