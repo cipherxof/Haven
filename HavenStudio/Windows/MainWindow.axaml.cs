@@ -20,6 +20,7 @@ using HavenStudio.Utils;
 using HavenStudio.Editors;
 using HavenStudio.Rendering;
 using HavenStudio;
+using HavenStudio.Navigation;
 using HavenStudio.Services;
 using HavenStudio.Services.FileExplorer;
 using HavenStudio.Services.FileOpening;
@@ -64,6 +65,7 @@ public partial class MainWindow : Window
         _fileExplorerView?.InitializeOperations(operations);
         MapEditorView.InitializeOperations(operations);
         MapEditorView.MinimapCard.OpenRequested += OpenMinimapWindow;
+        MapEditorView.MinimapCard.GenerateRequested += OpenMinimapGenerator;
         StageSelector.Owner = this;
         ConfigureWindowChrome();
         WindowPlacer.Restore(this, SettingsStore.Current.Window);
@@ -229,6 +231,27 @@ public partial class MainWindow : Window
 
         void ShowCamera() =>
             viewModel.Camera = MinimapCamera.Create(viewport.Scene.Camera, plane, viewModel.AspectRatio);
+    }
+
+    private void OnGenerateMinimap(object? sender, RoutedEventArgs e) => OpenMinimapGenerator();
+
+    private async void OpenMinimapGenerator()
+    {
+        if (_viewModel.Workspace is not { } stage || _viewModel.CollisionEditor.GeomFile is not { } geometry)
+        {
+            MessageDialog.Info("No collision open", "The minimap is drawn from the collision, so open a stage that has some first.");
+            return;
+        }
+
+        using var generator = new MinimapGeneratorViewModel(
+            stage, NavigationSource.Extract(geometry), geometry.GeoEffects, ApplyAsync);
+        var window = new MinimapGeneratorWindow { DataContext = generator };
+        _ = generator.LoadAsync();
+        await window.ShowDialog(this);
+
+        Task ApplyAsync(IReadOnlyList<WorkspaceChange> changes) => stage == _viewModel.Workspace
+            ? _viewModel.MapEditor.EditFilesAsync("generate minimap", changes)
+            : throw new InvalidOperationException("Another stage was opened in the meantime.");
     }
 
     private async void OnEncryptDecryptFile(object? sender, RoutedEventArgs e)

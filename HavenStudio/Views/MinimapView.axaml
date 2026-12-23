@@ -14,7 +14,7 @@
                 <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Text="{Binding StatusText}" IsVisible="{Binding IsLoading}"/>
             </Panel>
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
                 <TextBlock Margin="8,0,5,0" FontSize="13.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            Text="{Binding CurrentLabel, TargetNullValue=Minimap}"/>
                 <Button Grid.Column="1" Theme="{StaticResource QuietButtonTheme}" Padding="6" IsVisible="{Binding CanNavigate}" Click="OnPrevious" ToolTip.Tip="Previous map">
@@ -24,7 +24,11 @@
                 <Button Grid.Column="3" Theme="{StaticResource QuietButtonTheme}" Padding="6" IsVisible="{Binding CanNavigate}" Click="OnNext" ToolTip.Tip="Next map">
                     <LucideIcon Kind="ChevronRight" Size="15"/>
                 </Button>
-                <ToggleButton Grid.Column="4" x:Name="OpenToggle" Theme="{StaticResource ChipTheme}" Classes="bare" Padding="7" IsChecked="True" ToolTip.Tip="Show or hide the minimap">
+                <Button Grid.Column="4" Theme="{StaticResource QuietButtonTheme}" Padding="6" IsVisible="{Binding HasLevels}" Click="OnGenerate"
+                        ToolTip.Tip="Draw a new minimap from the collision">
+                    <LucideIcon Kind="WandSparkles" Size="15"/>
+                </Button>
+                <ToggleButton Grid.Column="5" x:Name="OpenToggle" Theme="{StaticResource ChipTheme}" Classes="bare" Padding="7" IsChecked="True" ToolTip.Tip="Show or hide the minimap">
                     <Panel>
                         <LucideIcon Kind="ChevronDown" Size="16" IsVisible="{Binding #OpenToggle.IsChecked}"/>
                         <LucideIcon Kind="ChevronUp" Size="16" IsVisible="{Binding !#OpenToggle.IsChecked}"/>

@@ -16,7 +16,23 @@ public readonly record struct MinimapProjection(
     double OffsetX,
     double OffsetZ,
     double CanvasWidth,
-    double CanvasHeight);
+    double CanvasHeight)
+{
+    private const double UsualCanvas = 8192;
+
+    /// <summary>The values that the game would need for a map that lies like this on its picture.</summary>
+    public static MinimapProjection From(MinimapPlane plane, double aspectRatio)
+    {
+        var width = UsualCanvas * Math.Max(1, aspectRatio);
+        return new MinimapProjection(
+            Math.Round(plane.ScaleU * width, 3),
+            Math.Round(plane.ScaleV * UsualCanvas, 3),
+            Math.Round((plane.OffsetU - 0.5) / plane.ScaleU),
+            Math.Round((plane.OffsetV - 0.5) / plane.ScaleV),
+            width,
+            UsualCanvas);
+    }
+}
 
 /// <summary>A node in the spawn hierarchy (e.g. RULE, ITEM, CBOX) with its descendant spawns.</summary>
 public sealed class SpawnGroup

@@ -1,0 +1,84 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editors="clr-namespace:HavenStudio.Editors"
+        xmlns:windows="clr-namespace:HavenStudio.Windows"
+        x:Class="HavenStudio.Windows.MinimapGeneratorWindow"
+        x:DataType="editors:MinimapGeneratorViewModel"
+        Title="Generate minimap"
+        Width="1080" Height="760" MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource AppTextBrush}">
+    <Grid ColumnDefinitions="352,*">
+        <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="16" Spacing="9">
+                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" Text="{Binding Message}"/>
+                    <Button Classes="primary" HorizontalAlignment="Stretch" Content="Put into the map" IsEnabled="{Binding CanApply}" Click="OnApply"
+                            ToolTip.Tip="Replace the chosen pictures. This can be undone, and is saved with the map."/>
+                </StackPanel>
+                <ScrollViewer>
+                    <StackPanel>
+                        <StackPanel Margin="16,14,16,16" Spacing="7">
+                            <TextBlock Classes="heading" Text="Floors"/>
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="The game lays these pictures over each other. Choose which heights each of them shows."/>
+                            <Button Content="Suggest heights" Click="OnSuggest" ToolTip.Tip="Set the heights again so that places above each other are on different floors"/>
+                        </StackPanel>
+                        <ListBox ItemsSource="{Binding Floors}" SelectedItem="{Binding SelectedFloor, Mode=TwoWay}" Background="Transparent">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="editors:MinimapFloor">
+                                    <StackPanel Margin="4,7" Spacing="3">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Classes="heading" VerticalAlignment="Center" Text="{Binding Title}" ToolTip.Tip="{Binding Name}"/>
+                                            <CheckBox Grid.Column="1" Content="Replace" IsChecked="{Binding IsWritten}" ToolTip.Tip="Whether the map gets the new picture of this floor"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="42,*,62" RowDefinitions="Auto,Auto">
+                                            <TextBlock Classes="label" VerticalAlignment="Center" Text="From"/>
+                                            <Slider Grid.Column="1" TickFrequency="50" IsSnapToTickEnabled="True" Value="{Binding From, Mode=TwoWay}"
+                                                    Minimum="{Binding $parent[windows:MinimapGeneratorWindow].((editors:MinimapGeneratorViewModel)DataContext).Lowest}"
+                                                    Maximum="{Binding $parent[windows:MinimapGeneratorWindow].((editors:MinimapGeneratorViewModel)DataContext).Highest}"/>
+                                            <TextBlock Grid.Column="2" Classes="muted" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding From, StringFormat={}{0:0}}"/>
+                                            <TextBlock Grid.Row="1" Classes="label" VerticalAlignment="Center" Text="To"/>
+                                            <Slider Grid.Row="1" Grid.Column="1" TickFrequency="50" IsSnapToTickEnabled="True" Value="{Binding To, Mode=TwoWay}"
+                                                    Minimum="{Binding $parent[windows:MinimapGeneratorWindow].((editors:MinimapGeneratorViewModel)DataContext).Lowest}"
+                                                    Maximum="{Binding $parent[windows:MinimapGeneratorWindow].((editors:MinimapGeneratorViewModel)DataContext).Highest}"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding To, StringFormat={}{0:0}}"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Margin="16" Spacing="9">
+                            <TextBlock Classes="heading" Text="Scale"/>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsScaleKnown}"
+                                       Text="The game has these values for this map. With others, players would not be where the picture shows them."/>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !IsScaleKnown}"
+                                       Text="The game has no values for this map. These fit the size markers of the stage. The plugin of SaveMGO has to set the same ones."/>
+                            <Grid ColumnDefinitions="88,*,*" ColumnSpacing="7" RowDefinitions="Auto,Auto" RowSpacing="7">
+                                <TextBlock Classes="label" VerticalAlignment="Center" Text="Scale"/>
+                                <TextBox Grid.Column="1" Classes="x" Text="{Binding ScaleX, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBox Grid.Column="2" Classes="z" Text="{Binding ScaleZ, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBlock Grid.Row="1" Classes="label" VerticalAlignment="Center" Text="Offset"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Classes="x" Text="{Binding OffsetX, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBox Grid.Row="1" Grid.Column="2" Classes="z" Text="{Binding OffsetZ, UpdateSourceTrigger=LostFocus}"/>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="19">
+            <Image x:Name="Preview" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="None" PointerPressed="OnPreviewPressed"
+                   Source="{Binding Picture, Converter={x:Static windows:MinimapGeneratorWindow.ToBitmap}}"/>
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14" Margin="0,14,0,0">
+                <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="Click a part to leave it out or bring it back. Red parts are not on the minimap."/>
+                <ProgressBar Grid.Column="1" Width="110" MinWidth="0" Height="5" VerticalAlignment="Center" IsIndeterminate="True" IsVisible="{Binding IsBusy}"/>
+                <ToggleButton Grid.Column="2" Theme="{StaticResource ChipTheme}" Content="Show the current one" IsChecked="{Binding ShowsCurrent}"
+                              ToolTip.Tip="Compare with the picture that the map has now"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

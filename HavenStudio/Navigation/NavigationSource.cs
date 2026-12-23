@@ -5,17 +5,17 @@ using HavenStudio.Formats.Geo;
 namespace HavenStudio.Navigation;
 
 /// <summary>
-/// A decoded collision triangle with the low byte of the attribute of its part.
+/// A decoded collision triangle with the attribute of its part.
 /// 0x10 (player) / 0x20 (enemy) mark navigation surfaces; 0x04 marks floor height.
 /// </summary>
 public readonly record struct NavTriangle(
     float X0, float Y0, float Z0,
     float X1, float Y1, float Z1,
     float X2, float Y2, float Z2,
-    byte Attribute)
+    ulong Attribute)
 {
-    public const byte CollisionMask = 0x30;
-    public const byte FloorMask = 0x04;
+    public const ulong CollisionMask = 0x30;
+    public const ulong FloorMask = 0x04;
 
     public bool IsCollision => (Attribute & CollisionMask) != 0;
     public bool IsFloor => (Attribute & FloorMask) != 0;
@@ -57,7 +57,7 @@ public static class NavigationSource
                     position[0], position[1], position[2],
                     position[3], position[4], position[5],
                     position[6], position[7], position[8],
-                    (byte)face.Attribute));
+                    face.Attribute));
             }
         }
 

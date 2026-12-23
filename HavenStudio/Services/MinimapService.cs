@@ -22,7 +22,17 @@ public static class MinimapService
 
     private static readonly ILogger Log = Serilog.Log.ForContext(typeof(MinimapService));
 
+    /// <summary>The names of the pictures of the maps from the disc. Not all of them are in the dictionary.</summary>
+    private static readonly Dictionary<uint, string> FloorNames = (
+            from stage in Enumerable.Range(1, 18).Select(number => $"n{number:000}a").Append("moses")
+            from floor in new[] { "", "_B1F", "_1F", "_2F", "_2F2", "_3F" }
+            from kind in new[] { "", "_mini", "_grid" }
+            select $"map_{stage}{floor}{kind}_alp")
+        .ToDictionary(name => Utils.String.HashString(name));
+
+    /// <param name="Id">The number of the texture in the list.</param>
     public sealed record MinimapTexture(
+        uint Id,
         string Label,
         int Width,
         int Height,
@@ -38,9 +48,7 @@ public static class MinimapService
             return [];
         }
 
-        var txnFile = snapshot.Files.FirstOrDefault(file =>
-            string.Equals(file.Name, OnlineMapFileName, StringComparison.OrdinalIgnoreCase));
-        if (txnFile is null)
+        if (FindList(snapshot) is not { } txnFile)
         {
             return [];
         }
@@ -107,6 +115,7 @@ public static class MinimapService
             }
 
             textures.Add(new MinimapTexture(
+                info.TexId,
                 label,
                 width,
                 height,
@@ -116,6 +125,37 @@ public static class MinimapService
 
         return textures;
     }
+
+    /// <summary>Builds the files for new pictures. The pictures keep their size.</summary>
+    /// <param name="pictures">How opaque every pixel is, by the number of the texture.</param>
+    /// <exception cref="InvalidOperationException">The stage has no minimap.</exception>
+    public static IReadOnlyList<WorkspaceChange> BuildChanges(
+        IWorkspaceCatalog workspace, IReadOnlyDictionary<uint, byte[]> pictures)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(pictures);
+        if (workspace.Snapshot is not { } snapshot || FindList(snapshot) is not { } list)
+        {
+            throw new InvalidOperationException($"The stage has no {OnlineMapFileName}.");
+        }
+        var textures = new TxnTextureEditorService(list.Path, workspace);
+        for (var index = 0; index < textures.Entries.Count; index++)
+        {
+            var entry = textures.Entries[index];
+            if (pictures.TryGetValue(entry.Info.TexId, out var alpha))
+            {
+                if (alpha.Length != entry.Image.Width * entry.Image.Height)
+                {
+                    throw new InvalidDataException("The new minimap does not have the size of the one before.");
+                }
+                textures.ReplaceTexture(index, Dxt5Encoder.EncodeWhite(entry.Image.Width, entry.Image.Height, alpha));
+            }
+        }
+        return textures.BuildChanges();
+    }
+
+    private static WorkspaceFile? FindList(WorkspaceSnapshot snapshot) => snapshot.Files.FirstOrDefault(file =>
+        string.Equals(file.Name, OnlineMapFileName, StringComparison.OrdinalIgnoreCase));
 
     private static MinimapProjection? ResolveProjection(string label, string workspaceStage)
     {
@@ -172,7 +212,9 @@ public static class MinimapService
         label.Contains("grid", StringComparison.OrdinalIgnoreCase);
 
     private static string ResolveName(uint hash) =>
-        DictionaryFile.TryGetLookupName(hash, out var name) ? name : hash.ToString("X8");
+        DictionaryFile.TryGetLookupName(hash, out var name) || FloorNames.TryGetValue(hash, out name)
+            ? name
+            : hash.ToString("X8");
 
     private static string? GetDxtFormat(ushort fourCc) => fourCc switch
     {

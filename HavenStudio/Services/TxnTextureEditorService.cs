@@ -47,14 +47,16 @@ public sealed class TxnTextureEditorService
         RebuildEntries();
     }
 
-    public void ReplaceTexture(int entryIndex, string ddsPath)
+    public void ReplaceTexture(int entryIndex, string ddsPath) => ReplaceTexture(entryIndex, DdsFile.Read(ddsPath));
+
+    public void ReplaceTexture(int entryIndex, DdsTextureData dds)
     {
+        ArgumentNullException.ThrowIfNull(dds);
         if (entryIndex < 0 || entryIndex >= _entries.Count)
         {
             throw new ArgumentOutOfRangeException(nameof(entryIndex));
         }
 
-        var dds = DdsFile.Read(ddsPath);
         var entry = _entries[entryIndex];
 
         if (!TryGetTxnFourCc(dds.FourCc, out var txnFourCc))

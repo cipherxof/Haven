@@ -92,6 +92,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private bool _isWorkspaceScanning;
     private int _runningLoads;
     private WorkspaceScanProgress? _workspaceScanProgress;
+    private WorkspaceFile[] _minimapTextures = [];
     private DispatcherTimer? _statusTimer;
     private readonly bool _ownsLibrary;
     private bool _disposed;
@@ -242,6 +243,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         GcxEditor.OpenShared = token => Library.OpenSharedAsync(Extensions.EndianBinaryReader.DefaultEndianness, token);
         Library.PropertyChanged += OnLibraryChanged;
         MapEditor.FilesChanged += RefreshFileLists;
+        MapEditor.FilesChanged += RefreshMinimap;
         MapEditor.FindPatternFile = () => OctocamoPatterns.FindFile(Library.Index);
         ShowLibrary();
         SettingsStore.Current.PropertyChanged += OnSettingsChanged;
@@ -589,16 +591,30 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         await MapEditor.DiscoverNavigationAsync(catalog, stageStem, anchor: geomPath ?? gcxPath);
         if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration)) return;
 
-        _ = LoadMinimapAsync(catalog, loadGeneration);
+        Minimap.SetLoading();
+        _ = LoadMinimapAsync(catalog);
     }
 
-    private async Task LoadMinimapAsync(IWorkspaceCatalog catalog, long loadGeneration)
+    /// <summary>Reads the minimap again after an edit or undo, if the textures of the stage changed.</summary>
+    private void RefreshMinimap()
     {
-        Minimap.SetLoading();
+        if (Workspace is { } stage && !FindTextures(stage).SequenceEqual(_minimapTextures))
+        {
+            _ = LoadMinimapAsync(stage);
+        }
+    }
+
+    private static WorkspaceFile[] FindTextures(IWorkspaceCatalog stage) => stage.Snapshot is { } snapshot
+        ? [.. snapshot.Files.Where(file => TextureContainer.IsContainer(file.Extension))]
+        : [];
+
+    private async Task LoadMinimapAsync(IWorkspaceCatalog catalog)
+    {
+        var files = _minimapTextures = FindTextures(catalog);
         try
         {
             var textures = await Task.Run(() => MinimapService.Load(catalog));
-            if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration))
+            if (files != _minimapTextures || catalog != Workspace)
             {
                 return;
             }
@@ -784,6 +800,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         GcxEditor.PropertyChanged -= OnGcxEditorChanged;
         Library.PropertyChanged -= OnLibraryChanged;
         MapEditor.FilesChanged -= RefreshFileLists;
+        MapEditor.FilesChanged -= RefreshMinimap;
         Prefabs.Dispose();
         GameBrowser.Dispose();
         StageSelector.Dispose();

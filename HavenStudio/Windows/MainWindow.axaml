@@ -93,6 +93,8 @@
                                 <MenuItem Header="Encrypt or decrypt a file…" Click="OnEncryptDecryptFile"/>
                                 <MenuItem Header="Encrypt or decrypt a folder…" Click="OnEncryptDecryptFolder"/>
                                 <MenuItem Header="String hashing" Click="OnStringHashing"/>
+                                <Separator/>
+                                <MenuItem Header="Generate minimap…" IsEnabled="{Binding HasStage}" Click="OnGenerateMinimap"/>
                             </MenuItem>
                         </Menu>
                     </StackPanel>
