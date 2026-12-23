@@ -421,7 +421,8 @@ namespace Avalonia3DControl.Rendering
             yield return stage;
         }
 
-        private static bool IsInPicture(Model3D model) =>
+        /// <summary>Some models are only there for their shadow. This is only for models that have the look of the game.</summary>
+        public static bool IsInPicture(Model3D model) =>
             model.StageMaterial!.Shader != StageShader.Hidden && !model.StageMesh!.IsOnlyShadow;
 
         private static bool ThrowsShadow(Model3D model) =>

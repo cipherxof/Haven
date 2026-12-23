@@ -53,6 +53,7 @@ public sealed class SceneHost
     private readonly Dictionary<Model3D, PlacedModelReference> _placementByModel = new();
     private bool _stageModelsVisible = true;
     private float _visualModelsMute;
+    private IReadOnlyList<Model3D> _outlinedModels = [];
     private static readonly Vector3 ViewportBackground = new(0.102f, 0.110f, 0.125f);
 
     private bool _placementsVisible = true;
@@ -226,6 +227,26 @@ public sealed class SceneHost
         {
             model.Mute = mute;
         }
+        ViewportControl.RequestNextFrameRendering();
+    }
+
+    /// <summary>Draws a line around these models, and around no others.</summary>
+    public void OutlineModels(IReadOnlyList<Model3D> models)
+    {
+        if (_outlinedModels.SequenceEqual(models))
+        {
+            return;
+        }
+
+        foreach (var model in _outlinedModels)
+        {
+            model.HasOutline = false;
+        }
+        foreach (var model in models)
+        {
+            model.HasOutline = true;
+        }
+        _outlinedModels = models;
         ViewportControl.RequestNextFrameRendering();
     }
 

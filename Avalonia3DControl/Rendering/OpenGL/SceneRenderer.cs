@@ -23,6 +23,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
         private readonly GradientBar? _gradientBar;
         private readonly AxisLabelRenderer _axisLabelRenderer;
         private readonly StageRenderer _stageRenderer = new();
+        private readonly OutlineRenderer _outlineRenderer = new();
         private RenderMode _currentRenderMode = RenderMode.Fill;
         private bool _hasStage;
 
@@ -71,6 +72,14 @@ namespace Avalonia3DControl.Rendering.OpenGL
 
             // 渲染所有模型
             RenderModels(models.Where(model => !model.IsSky || IsSkyAround(model, camera)).ToList(), shaderProgram);
+
+            _outlineRenderer.Draw(
+                camera,
+                models.Where(HasVisibleOutline).ToArray(),
+                (float)dpiScale,
+                // The outline goes around the whole object, also when only its edges are drawn.
+                (model, program) => RenderModel(model, program, RenderMode.Fill));
+            GL.UseProgram(shaderProgram);
             
             // 渲染包围盒
             if (boundingBoxRenderer != null && boundingBoxRenderer.Visible)
@@ -183,27 +192,34 @@ namespace Avalonia3DControl.Rendering.OpenGL
             foreach (var model in models)
             {
                 if (model.Visible && ModelRenderer.IsTransparent(model) == transparent &&
-                    !(_hasStage && StageRenderer.CanDraw(model, _currentRenderMode)))
+                    !HasGameLook(model))
                 {
-                    // 如果顶点需要更新，更新顶点缓冲区
-                    if (model.VerticesNeedUpdate)
-                    {
-                        _modelRenderer.UpdateModelVertexBuffer(model);
-                        model.VerticesNeedUpdate = false;
-                    }
-                    if (model.IndicesNeedUpdate)
-                    {
-                        _modelRenderer.UpdateModelIndexBuffer(model);
-                        model.IndicesNeedUpdate = false;
-                    }
-                    
-                    _modelRenderer.RenderModel(
-                        model,
-                        shaderProgram,
-                        model.RenderModeOverride ?? _currentRenderMode);
+                    RenderModel(model, shaderProgram, model.RenderModeOverride ?? _currentRenderMode);
                 }
             }
         }
+
+        private void RenderModel(Model3D model, int shaderProgram, RenderMode renderMode)
+        {
+            // 如果顶点需要更新，更新顶点缓冲区
+            if (model.VerticesNeedUpdate)
+            {
+                _modelRenderer.UpdateModelVertexBuffer(model);
+                model.VerticesNeedUpdate = false;
+            }
+            if (model.IndicesNeedUpdate)
+            {
+                _modelRenderer.UpdateModelIndexBuffer(model);
+                model.IndicesNeedUpdate = false;
+            }
+
+            _modelRenderer.RenderModel(model, shaderProgram, renderMode);
+        }
+
+        private bool HasGameLook(Model3D model) => _hasStage && StageRenderer.CanDraw(model, _currentRenderMode);
+
+        private bool HasVisibleOutline(Model3D model) =>
+            model is { HasOutline: true, Visible: true } && (!HasGameLook(model) || StageRenderer.IsInPicture(model));
 
         /// <summary>
         /// 渲染迷你坐标轴
@@ -373,6 +389,10 @@ namespace Avalonia3DControl.Rendering.OpenGL
             }
         }
 
-        public void Dispose() => _stageRenderer.Dispose();
+        public void Dispose()
+        {
+            _stageRenderer.Dispose();
+            _outlineRenderer.Dispose();
+        }
     }
 }

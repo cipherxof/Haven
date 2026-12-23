@@ -2026,6 +2026,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         var previousLights = SelectedTogether().OfType<LightEntity>().ToArray();
         _selectedEntity = entity;
+        _sceneHost.OutlineModels(
+            SelectedTogether().OfType<PlacementEntity>().SelectMany(placement => placement.Models).ToArray());
         SelectedAttributes?.Dispose();
         SelectedAttributes = entity switch
         {

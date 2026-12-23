@@ -59,6 +59,9 @@ namespace Avalonia3DControl.Core.Models
         /// <summary>Draws the model grey and dark, from 0 (unchanged) to 1, so that other things stand out.</summary>
         public float Mute { get; set; }
 
+        /// <summary>Draws a line around the model that is also seen through what is in front of it.</summary>
+        public bool HasOutline { get; set; }
+
         /// <summary>What the look of the game needs, for models from the files of a stage.</summary>
         public StageMesh? StageMesh { get; set; }
 

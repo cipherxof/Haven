@@ -344,6 +344,34 @@ public sealed class ObjectEditTests
     });
 
     [Fact]
+    public void Exactly_the_models_of_the_selected_objects_have_an_outline() => Run(TwoCrates, NoMarkers(), (map, _, _) =>
+    {
+        void AssertOutlined(params int[] indices) => Assert.All(Objects(map), entity =>
+        {
+            Assert.NotEmpty(entity.Models);
+            Assert.All(entity.Models, model => Assert.Equal(indices.Contains((int)entity.PositionX), model.HasOutline));
+        });
+
+        AssertOutlined();
+        map.SelectItems([Object(map, 1)]);
+        AssertOutlined(1);
+        map.SelectItems([Object(map, 4)]);
+        AssertOutlined(4);
+        map.SelectItems([Object(map, 1), Object(map, 4)]);
+        AssertOutlined(1, 4);
+
+        var models = Objects(map).SelectMany(entity => entity.Models).ToArray();
+        map.DeleteSelected();
+        Assert.All(models, model => Assert.False(model.HasOutline));
+        map.Undo();
+        AssertOutlined(1, 4);
+
+        map.ClearSelection();
+        AssertOutlined();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Rows_of_one_loop_are_deleted_together() => Run(
         "main {\n    chara 5\n    " + string.Format(Loop, 3, "crate [aaaaaa] crate [bbbbbb] crate [cccccc]") + "}\n",
         Markers(

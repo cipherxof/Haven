@@ -6,7 +6,7 @@ using OpenTK.Mathematics;
 
 namespace Avalonia3DControl.Rendering
 {
-    /// <summary>A shader program for the look of the game. It remembers where its values are.</summary>
+    /// <summary>A shader program for the look of the game or for outlines. It remembers where its values are.</summary>
     internal sealed class StageProgram : IDisposable
     {
         private readonly int _program;
@@ -37,6 +37,9 @@ namespace Avalonia3DControl.Rendering
                 GL.DeleteShader(fragment);
             }
         }
+
+        /// <summary>For code that sets the values itself.</summary>
+        public int Id => _program;
 
         public void Use() => GL.UseProgram(_program);
 
