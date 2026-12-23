@@ -23,6 +23,11 @@ public sealed class EffectMarker : Model3D
     private const float SizeByDistance = 0.034f;
     private const float SmallestSize = 420f;
     private const float LargestSize = 5200f;
+    /// <summary>
+    /// Pins stand on the ground, and far away the depth buffer cannot tell the two apart. So a pin is moved towards the
+    /// camera by this part of the way for each unit of distance: the error of the buffer grows with its square, too.
+    /// </summary>
+    private const float LiftByDistance = 1 / 40_000_000f;
     /// <summary>Many groups of effects share one position. The selected one has to be in front.</summary>
     private const float SelectedOffset = 0.05f;
 
@@ -67,11 +72,12 @@ public sealed class EffectMarker : Model3D
         var up = Vector3.Cross(back, right);
         var distance = Vector3.Dot(_camera.Position - Position, back);
         var size = Math.Clamp(distance * SizeByDistance, SmallestSize, LargestSize);
+        var place = Position + (_camera.Position - Position) * MathF.Max(0, distance) * LiftByDistance;
         return new Matrix4(
             new Vector4(right * size, 0),
             new Vector4(up * size, 0),
             new Vector4(back * size, 0),
-            new Vector4(_isSelected ? Position + back * size * SelectedOffset : Position, 1));
+            new Vector4(_isSelected ? place + back * size * SelectedOffset : place, 1));
     }
 
     /// <summary>

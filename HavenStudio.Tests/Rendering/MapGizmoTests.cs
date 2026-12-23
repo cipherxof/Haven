@@ -148,6 +148,23 @@ public sealed class MapGizmoTests
     }
 
     [Fact]
+    public void Pins_on_the_ground_are_in_front_of_it_when_seen_from_high_above()
+    {
+        var camera = Camera(new Vector3(0, 540000, 0), Vector3.Zero);
+        camera.Up = -Vector3.UnitZ;
+        var pin = new EffectMarker(camera) { Position = new Vector3(100000, 0, 0) };
+        var tip = Vector3.TransformPosition(Vector3.Zero, pin.GetModelMatrix());
+
+        // The depth buffer cannot tell less than 1738 units apart there.
+        Assert.InRange(tip.Y, 2 * 1738, 10000);
+        // It is still seen at the same place.
+        Assert.Equal(100000, tip.X * 540000 / (540000 - tip.Y), 0);
+
+        camera.Position = new Vector3(100000, 5000, 0);
+        Assert.InRange(Vector3.TransformPosition(Vector3.Zero, pin.GetModelMatrix()).Y, 0, 1);
+    }
+
+    [Fact]
     public void Effect_pins_stand_on_their_position_and_face_the_camera()
     {
         var camera = Camera(new Vector3(0, 0, 30000), Vector3.Zero);
