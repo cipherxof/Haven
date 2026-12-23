@@ -19,7 +19,6 @@ namespace HavenStudio.Services;
 public static class MinimapService
 {
     private const string OnlineMapFileName = "online_map.txn";
-    private const double PatchedScaleUnit = 0.05;
 
     private static readonly ILogger Log = Serilog.Log.ForContext(typeof(MinimapService));
 
@@ -141,41 +140,33 @@ public static class MinimapService
             return null;
         }
 
+        // The values that the game has for its full map. They are part of the program.
         return stage[..5].ToLowerInvariant() switch
         {
-            "n001a" => new MinimapProjection(0.080, 0.080, 0, -5000, 8192, 8192),
+            "n001a" => new MinimapProjection(0.079, 0.080, 500, -5000, 8192, 8192),
             "n002a" => new MinimapProjection(0.085, 0.088, 1500, 98500, 9638, 9638),
             "n003a" => new MinimapProjection(0.090, 0.090, -1420, -12700, 8192, 8192),
             "n004a" => new MinimapProjection(0.060, 0.060, -17500, 63000, 8192, 8192),
             "n005a" => new MinimapProjection(0.078, 0.080, 5500, 5500, 8192, 8192),
+            "n006a" => new MinimapProjection(0.092, 0.096, 1300, -3800, 8192, 8192),
             "n007a" => new MinimapProjection(0.118, 0.118, 200, -1600, 8192, 8192),
             "n008a" => new MinimapProjection(0.078, 0.078, 1800, -1000, 8192, 8192),
+            "n009a" => new MinimapProjection(0.081, 0.080, 40, 34500, 8192, 8192),
+            "n010a" => new MinimapProjection(0.096, 0.099, -23800, 3500, 8192, 8192),
             "n012a" => new MinimapProjection(0.068, 0.068, 7000, 88500, 16384, 8192),
+            "n013a" => new MinimapProjection(0.059, 0.059, -11000, 8500, 8192, 8192),
             "n014a" => new MinimapProjection(0.048, 0.048, 2000, -39000, 8192, 8192),
-            // These stages patch scale values consumed in 0.05-unit increments before
-            // calling the game's minimap actor. The other patched globals control HUD
-            // presentation and do not change texture-local marker coordinates.
-            "sm_ll" => PatchedProjection(2.2, 1.0, -8000, 0),
-            "n020a" => PatchedProjection(1.4, 2.0, -4000, 104000),
-            "sm_dd" => PatchedProjection(1.4, 1.4, -23000, -11500),
-            "n022a" => PatchedProjection(3.5, 1.35, -17000, -20000),
-            "n024a" => PatchedProjection(1.15, 1.45, -9000, -18000),
+            "n015a" => new MinimapProjection(0.070, 0.068, 5800, 8500, 8192, 8192),
+            "n018a" => new MinimapProjection(0.047, 0.047, -40050, -83520, 8192, 8192),
+            // The maps of SaveMGO, whose plugin sets the values.
+            "sm_ll" => new MinimapProjection(0.060, 0.060, 0, -8000, 8192, 8192),
+            "sm_dd" => new MinimapProjection(0.065, 0.064, -105000, -100000, 8192, 8192),
+            "n020a" => new MinimapProjection(0.048, 0.044, -1800, 108000, 8192, 8192),
+            "n022a" => new MinimapProjection(0.075, 0.075, 45000, -59500, 8192, 8192),
+            "n024a" => new MinimapProjection(0.077, 0.077, 102000, 205000, 8192, 8192),
             _ => null
         };
     }
-
-    private static MinimapProjection PatchedProjection(
-        double scaleX,
-        double scaleZ,
-        double offsetX,
-        double offsetZ) =>
-        new(
-            scaleX * PatchedScaleUnit,
-            scaleZ * PatchedScaleUnit,
-            offsetX,
-            offsetZ,
-            8192,
-            8192);
 
     private static bool IsGrid(string label) =>
         label.Contains("grid", StringComparison.OrdinalIgnoreCase);

@@ -59,11 +59,11 @@ public sealed class MinimapServiceTests
     }
 
     [Theory]
-    [InlineData("sm_ll", 0.110, 0.050, -8000.0, 0.0)]
-    [InlineData("n020a", 0.070, 0.100, -4000.0, 104000.0)]
-    [InlineData("sm_dd", 0.070, 0.070, -23000.0, -11500.0)]
-    [InlineData("n022a", 0.175, 0.0675, -17000.0, -20000.0)]
-    [InlineData("n024a", 0.0575, 0.0725, -9000.0, -18000.0)]
+    [InlineData("sm_ll", 0.060, 0.060, 0.0, -8000.0)]
+    [InlineData("n020a", 0.048, 0.044, -1800.0, 108000.0)]
+    [InlineData("sm_dd", 0.065, 0.064, -105000.0, -100000.0)]
+    [InlineData("n022a", 0.075, 0.075, 45000.0, -59500.0)]
+    [InlineData("n024a", 0.077, 0.077, 102000.0, 205000.0)]
     public async Task Load_prefers_the_workspace_stage_for_custom_map_calibration(
         string stage,
         double scaleX,
