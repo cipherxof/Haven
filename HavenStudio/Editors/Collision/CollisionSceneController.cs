@@ -501,7 +501,7 @@ public sealed class CollisionSceneController
             }
             foreach (var (source, copy) in part.Source.Models.Zip(part.Models))
             {
-                viewport.CopyTexture(source, copy);
+                copy.Texture = source.Texture;
             }
         }
     }

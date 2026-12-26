@@ -93,7 +93,6 @@ namespace Avalonia3DControl.Rendering
             try
             {
                 Prepare(viewport[2], viewport[3]);
-                _resources!.Clean(models);
                 Draw(
                     camera,
                     models.Where(model => CanDraw(model, renderMode)).ToArray(),
@@ -126,6 +125,9 @@ namespace Avalonia3DControl.Rendering
                 GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
             }
         }
+
+        /// <summary>Frees the memory of all models but these, also while they are drawn without the look of the game.</summary>
+        public void Keep(IReadOnlyCollection<Model3D> models) => _resources?.Clean(models);
 
         public void Dispose()
         {

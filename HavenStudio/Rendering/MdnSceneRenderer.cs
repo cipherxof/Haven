@@ -91,7 +91,9 @@ public static class MdnSceneRenderer
         foreach (var model in models)
         {
             var texture = ResolveTextureForModel(document, model, textures) ?? primaryTexture;
-            viewport.ApplyTextureFromDds(model, texture.Width, texture.Height, texture.FourCC, texture.Data);
+            model.Texture = texture.Data.Length == 0
+                ? null
+                : new ModelTexture(texture.Width, texture.Height, texture.FourCC, texture.Data);
         }
     }
 

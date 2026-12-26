@@ -48,6 +48,9 @@ namespace Avalonia3DControl.Rendering.OpenGL
         {
             // 更新动画
             
+            _modelRenderer.Keep(models.Concat(new[] { coordinateAxes, miniAxes?.AxesModel }.OfType<Model3D>()));
+            _stageRenderer.Keep(models);
+
             // 准备渲染环境
             PrepareRenderEnvironment(backgroundColor, renderMode);
             

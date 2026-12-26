@@ -208,60 +208,12 @@ namespace Avalonia3DControl
             _cameraController?.SetZoomScale(scale);
         }
 
-        public void ApplyTextureFromDds(Core.Models.Model3D model, int width, int height, ushort fourCc, byte[] data)
-        {
-            if (model == null || data == null || data.Length == 0)
-            {
-                Console.WriteLine("[Texture] Upload skipped: missing model or data.");
-                return;
-            }
-
-            EnqueueGlAction(() =>
-            {
-                var textureId = GL.GenTexture();
-                GL.BindTexture(TextureTarget.Texture2D, textureId);
-
-                // Select appropriate DXT format based on FourCC:
-                // 9 = DXT1 (RGB, no alpha or 1-bit alpha)
-                // 10 = DXT3 (RGBA, explicit alpha)
-                // 11 = DXT5 (RGBA, interpolated alpha)
-                InternalFormat internalFormat;
-                if (fourCc == 11)
-                {
-                    internalFormat = (InternalFormat)All.CompressedRgbaS3tcDxt5Ext;
-                }
-                else if (fourCc == 10)
-                {
-                    internalFormat = (InternalFormat)All.CompressedRgbaS3tcDxt3Ext;
-                }
-                else
-                {
-                    internalFormat = (InternalFormat)All.CompressedRgbS3tcDxt1Ext;
-                }
-
-                GL.CompressedTexImage2D(TextureTarget.Texture2D, 0, internalFormat, width, height, 0, data.Length, data);
-                GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-                GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-                GL.BindTexture(TextureTarget.Texture2D, 0);
-
-                model.TextureId = textureId;
-                //Console.WriteLine($"[Texture] Uploaded id={textureId} size={width}x{height} fourCc={fourCc} data={data.Length}.");
-                RequestNextFrameRendering();
-            });
-        }
-
         private (int Id, byte[]? Pixels) _sharedTexture;
 
         /// <summary>
         /// Gives several models one texture of uncompressed RGBA pixels. It replaces the earlier shared texture and is
         /// uploaded again only for other pixels. Null takes the texture from the models.
         /// </summary>
-        /// <summary>Gives a model the texture that another one has, or gets with what is waiting to be uploaded.</summary>
-        public void CopyTexture(Core.Models.Model3D source, Core.Models.Model3D target)
-        {
-            EnqueueGlAction(() => target.TextureId = source.TextureId);
-        }
-
         public void SetSharedTexture(Core.Models.Model3D[] models, int width, int height, byte[]? rgba)
         {
             EnqueueGlAction(() =>

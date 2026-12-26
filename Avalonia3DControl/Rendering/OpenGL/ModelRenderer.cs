@@ -2,6 +2,7 @@ using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Materials;
 using Avalonia3DControl.Core;
@@ -14,7 +15,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
     public class ModelRenderer : IDisposable
     {
         #region 私有字段
-        private Dictionary<Model3D, ModelRenderData> _modelRenderData;
+        private readonly SceneCache<Model3D, ModelRenderData> _modelRenderData;
+        private readonly SceneCache<ModelTexture, int> _textures;
         private int _defaultTexture;
         private readonly HashSet<Model3D> _loggedMissingTexture = new();
         #endregion
@@ -34,7 +36,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
         #region 构造函数
         public ModelRenderer(int defaultTexture)
         {
-            _modelRenderData = new Dictionary<Model3D, ModelRenderData>();
+            _modelRenderData = new SceneCache<Model3D, ModelRenderData>(CreateModelRenderData, Delete);
+            _textures = new SceneCache<ModelTexture, int>(UploadTexture, GL.DeleteTexture);
             _defaultTexture = defaultTexture;
         }
         #endregion
@@ -54,12 +57,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
             }
 
             // 确保模型有渲染数据
-            if (!_modelRenderData.ContainsKey(model))
-            {
-                CreateModelRenderData(model);
-            }
-
-            var renderData = _modelRenderData[model];
+            var renderData = _modelRenderData.Get(model);
+            var texture = model.Texture is { } picture ? _textures.Get(picture) : model.TextureId;
 
             // 设置模型矩阵
             Matrix4 modelMatrix = model.GetModelMatrix();
@@ -97,13 +96,13 @@ namespace Avalonia3DControl.Rendering.OpenGL
             int hasTextureLocation = GL.GetUniformLocation(shaderProgram, "hasTexture");
             if (hasTextureLocation != -1)
             {
-                GL.Uniform1(hasTextureLocation, model.TextureId > 0 ? 1 : 0);
+                GL.Uniform1(hasTextureLocation, texture > 0 ? 1 : 0);
             }
 
-            if (model.TextureId <= 0 && !_loggedMissingTexture.Contains(model))
+            if (texture <= 0 && !_loggedMissingTexture.Contains(model))
             {
                 _loggedMissingTexture.Add(model);
-                Console.WriteLine($"[Render] Model '{model.Name}' has no texture id; using default texture.");
+                Console.WriteLine($"[Render] Model '{model.Name}' has no texture; using default texture.");
             }
 
             // 绑定纹理采样器到纹理单元0（如果着色器需要）
@@ -125,7 +124,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 renderMode == RenderMode.Fill && model.ShowEdges && renderData.EdgeVBO != 0);
 
             // 处理纹理
-            HandleTexture(model);
+            GL.ActiveTexture(TextureUnit.Texture0);
+            GL.BindTexture(TextureTarget.Texture2D, texture > 0 ? texture : _defaultTexture);
 
             // Check if model has transparency and disable depth writing for transparent objects
             bool isAxesModel = model.Name == "MiniAxes" || model.Name == "CoordinateAxes";
@@ -202,16 +202,16 @@ namespace Avalonia3DControl.Rendering.OpenGL
         /// <param name="model">要更新的模型</param>
         public void UpdateModelVertexBuffer(Model3D model)
         {
-            if (!_modelRenderData.TryGetValue(model, out var renderData))
+            if (!_modelRenderData.TryGet(model, out var renderData))
             {
-                CreateModelRenderData(model);
+                _modelRenderData.Get(model);
                 return;
             }
 
             // 检查缓冲区是否有效
             if (!GL.IsBuffer(renderData.VBO))
             {
-                CreateModelRenderData(model);
+                Renew(model);
                 return;
             }
 
@@ -226,8 +226,14 @@ namespace Avalonia3DControl.Rendering.OpenGL
             {
                 System.Diagnostics.Debug.WriteLine($"更新顶点缓冲区时出错: {ex.Message}");
                 // 重新创建渲染数据
-                CreateModelRenderData(model);
+                Renew(model);
             }
+        }
+
+        private void Renew(Model3D model)
+        {
+            _modelRenderData.Remove(model);
+            _modelRenderData.Get(model);
         }
 
         /// <summary>
@@ -235,9 +241,9 @@ namespace Avalonia3DControl.Rendering.OpenGL
         /// </summary>
         public void UpdateModelIndexBuffer(Model3D model)
         {
-            if (!_modelRenderData.TryGetValue(model, out var renderData))
+            if (!_modelRenderData.TryGet(model, out var renderData))
             {
-                CreateModelRenderData(model);
+                _modelRenderData.Get(model);
                 return;
             }
 
@@ -275,20 +281,23 @@ namespace Avalonia3DControl.Rendering.OpenGL
             GL.BindVertexArray(0);
         }
 
+        /// <summary>Frees the memory of all models but these, which are all that can be drawn next.</summary>
+        public void Keep(IEnumerable<Model3D> models)
+        {
+            var used = models.ToHashSet();
+            _modelRenderData.Keep(used);
+            _textures.Keep(used.Select(model => model.Texture).OfType<ModelTexture>().ToHashSet());
+            _loggedMissingTexture.IntersectWith(used);
+        }
+
         /// <summary>
         /// 清理资源
         /// </summary>
         public void Cleanup()
         {
-            foreach (var renderData in _modelRenderData.Values)
-            {
-                GL.DeleteVertexArray(renderData.VAO);
-                GL.DeleteBuffer(renderData.VBO);
-                GL.DeleteBuffer(renderData.EBO);
-                if (renderData.LineEBO != 0) GL.DeleteBuffer(renderData.LineEBO);
-                if (renderData.EdgeVBO != 0) GL.DeleteBuffer(renderData.EdgeVBO);
-            }
             _modelRenderData.Clear();
+            _textures.Clear();
+            _loggedMissingTexture.Clear();
         }
         #endregion
 
@@ -309,18 +318,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
         /// 创建模型渲染数据
         /// </summary>
         /// <param name="model">模型</param>
-        private void CreateModelRenderData(Model3D model)
+        private ModelRenderData CreateModelRenderData(Model3D model)
         {
-            // 如果已存在，先清理
-            if (_modelRenderData.TryGetValue(model, out var existingData))
-            {
-                GL.DeleteVertexArray(existingData.VAO);
-                GL.DeleteBuffer(existingData.VBO);
-                GL.DeleteBuffer(existingData.EBO);
-                if (existingData.LineEBO != 0) GL.DeleteBuffer(existingData.LineEBO);
-                if (existingData.EdgeVBO != 0) GL.DeleteBuffer(existingData.EdgeVBO);
-            }
-
             var renderData = new ModelRenderData();
 
             // 创建VAO
@@ -358,7 +357,33 @@ namespace Avalonia3DControl.Rendering.OpenGL
             CreateLineIndices(model, renderData);
 
             GL.BindVertexArray(0);
-            _modelRenderData[model] = renderData;
+            return renderData;
+        }
+
+        private static void Delete(ModelRenderData renderData)
+        {
+            GL.DeleteVertexArray(renderData.VAO);
+            GL.DeleteBuffer(renderData.VBO);
+            GL.DeleteBuffer(renderData.EBO);
+            if (renderData.LineEBO != 0) GL.DeleteBuffer(renderData.LineEBO);
+            if (renderData.EdgeVBO != 0) GL.DeleteBuffer(renderData.EdgeVBO);
+        }
+
+        private static int UploadTexture(ModelTexture picture)
+        {
+            var texture = GL.GenTexture();
+            GL.BindTexture(TextureTarget.Texture2D, texture);
+            var format = (InternalFormat)(picture.FourCc switch
+            {
+                10 => All.CompressedRgbaS3tcDxt3Ext,
+                11 => All.CompressedRgbaS3tcDxt5Ext,
+                _ => All.CompressedRgbS3tcDxt1Ext
+            });
+            GL.CompressedTexImage2D(
+                TextureTarget.Texture2D, 0, format, picture.Width, picture.Height, 0, picture.Data.Length, picture.Data);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+            return texture;
         }
 
         /// <summary>
@@ -567,24 +592,6 @@ namespace Avalonia3DControl.Rendering.OpenGL
             if (alphaLocation != -1)
             {
                 GL.Uniform1(alphaLocation, material.Alpha);
-            }
-        }
-
-        /// <summary>
-        /// 处理纹理
-        /// </summary>
-        /// <param name="model">模型</param>
-        private void HandleTexture(Model3D model)
-        {
-            if (model.TextureId > 0)
-            {
-                GL.ActiveTexture(TextureUnit.Texture0);
-                GL.BindTexture(TextureTarget.Texture2D, model.TextureId);
-            }
-            else
-            {
-                GL.ActiveTexture(TextureUnit.Texture0);
-                GL.BindTexture(TextureTarget.Texture2D, _defaultTexture);
             }
         }
 
