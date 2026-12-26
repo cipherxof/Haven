@@ -612,16 +612,14 @@ public sealed class FileExplorerOperations
             var oldGroups = geometry.GeomGroups.Count;
             var (summary, markers, compiled) = GeomMeshExchange.BuildMap(
                 geometry, file.Path.LocalPath, workspace.Endianness);
+            var volumes = StageVolumes.UpdateForOneGroup(workspace, oldGroups);
             _cancellationToken.ThrowIfCancellationRequested();
-            workspace.Replace(fileNode.WorkspacePath, compiled);
+            workspace.Apply([new WorkspaceChange(fileNode.WorkspacePath, compiled), .. volumes.Changes]);
             geometry.CloseStream();
             geometry = null;
 
             await _viewModel.LoadGeomFromWorkspacePathAsync(fileNode.WorkspacePath);
-            var volumeText = oldGroups > 1
-                ? $"\n\nThe stage had {oldGroups} collision groups and now has one. Also replace its .vlm in cache.dar " +
-                  "with the empty one of a stage with one group, or players fall through the floor."
-                : string.Empty;
+            var volumeText = (volumes.Notice ?? volumes.Warning) is { } text ? $"\n\n{text}" : string.Empty;
             var warningText = summary.Warnings.Count == 0
                 ? string.Empty
                 : $"\n\nWarnings:\n{string.Join("\n", summary.Warnings.Take(5))}";

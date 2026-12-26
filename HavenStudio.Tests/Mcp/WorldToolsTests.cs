@@ -1,7 +1,9 @@
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Mcp.Tools;
+using HavenStudio.Services.Workspace;
 using HavenStudio.Tests.Formats;
+using HavenStudio.Tests.Services;
 using HavenStudio.Tests.TestSupport;
 using OpenTK.Mathematics;
 using static HavenStudio.Tests.TestSupport.AgentTools;
@@ -92,6 +94,26 @@ public sealed class WorldToolsTests
             await Fails(() => tools.Navigation.EditNode(0, 9999, [1, 2, 3]), "no node 9999");
 
             NodeInfo Node(int id) => tools.Navigation.ListNodes().Nodes.Single(item => item.Node == id);
+        });
+
+    [Theory]
+    [InlineData("mgs4", Endianness.Big)]
+    [InlineData("arcade", Endianness.Little)]
+    public void New_collision_empties_the_volumes_of_the_old_groups(string game, Endianness endianness) =>
+        Run(game, GeomFixtures.Build(endianness, Mesh), async (tools, temp) =>
+        {
+            File.WriteAllBytes(
+                Path.Combine(tools.Folder, "cache.dar"),
+                GameFixtures.Dar(("n001a.vlm", StageVolumesTests.Volumes(endianness, 8))));
+            await tools.Stage.OpenStage(tools.Folder);
+
+            var built = await tools.Collision.ImportCollision(WriteFloor(temp), "replace");
+
+            Assert.Contains("emptied n001a.vlm", built.Result);
+            Assert.Null(built.Warnings);
+            var volumes = WorkspacePath.ArchiveEntry(Path.Combine(tools.Folder, "cache.dar"), "n001a.vlm");
+            Assert.Equal([volumes], tools.Session.Stage.Files.UnsavedFiles.Where(path => path.IsArchiveEntry));
+            Assert.Equal(0x10, tools.Session.Stage.Files.ReadAllBytes(volumes).Length);
         });
 
     [Fact]

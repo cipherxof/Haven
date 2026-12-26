@@ -133,7 +133,7 @@ public static partial class GeomMeshExchange
     /// </summary>
     /// <remarks>
     /// The new collision is one group. The game asks the volumes of the stage (stage.vlm) for the group of a position,
-    /// so a stage that had several groups also needs volumes without them.
+    /// so a stage that had several groups also needs volumes without them, see <see cref="Services.StageVolumes"/>.
     /// </remarks>
     public static GeomMeshNewImportSummary ReplaceCollision(
         GeomFile geometry,

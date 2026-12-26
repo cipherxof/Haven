@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using HavenStudio.Editors;
 using HavenStudio.Formats.Geo;
+using HavenStudio.Services;
 using HavenStudio.Services.Workspace;
 using ModelContextProtocol.Server;
 
@@ -134,11 +135,11 @@ public sealed class CollisionTools(MapSession session)
         var data = stage.GeometryPath == null ? null : stage.Read(path);
         var (changed, text, warnings) = await RunAsync(() => Task.Run(() =>
             data == null ? CreateNew() : Edit(stage, data, geometry => Import(geometry, data, input, kind, stage.Files.Endianness))));
-        if (kind == "replace" && groups > 1)
-        {
-            warnings = [.. warnings, $"The stage had {groups} groups of collision and now has one. Also replace the .vlm file in cache.dar with the empty one of a stage with one group, or players fall through the floor."];
-        }
-        var result = await FileTools.ChangeAsync(stage, "import collision", [new WorkspaceChange(path, changed)], 0, [.. warnings], discardEdits: true);
+        var volumes = kind == "replace" ? StageVolumes.UpdateForOneGroup(stage.Files, groups) : new VolumeUpdate([]);
+        text = volumes.Notice == null ? text : $"{text} {volumes.Notice}";
+        warnings = volumes.Warning == null ? warnings : [.. warnings, volumes.Warning];
+        var result = await FileTools.ChangeAsync(
+            stage, "import collision", [new WorkspaceChange(path, changed), .. volumes.Changes], 0, [.. warnings], discardEdits: true);
         return new CollisionImport(text, result.Notice, result.Warnings);
 
         (byte[], string, IReadOnlyList<string>) CreateNew()
