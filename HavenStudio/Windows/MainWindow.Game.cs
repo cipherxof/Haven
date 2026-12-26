@@ -293,15 +293,20 @@ public partial class MainWindow
         return await Task.Run(() => ModelImporter.Prepare(source, card.Source.Path, target, shared, token), token);
     }
 
+    /// <summary>Shows what the script says about the selected object, marker or camera.</summary>
+    internal Task ShowSelectionInScriptAsync() => RunGcxOperationAsync(
+        async token => ShowInScript(await _viewModel.MapEditor.FindSelectedInScriptAsync(token)));
+
     /// <summary>Shows the command that was added for the object placed last.</summary>
-    internal async Task ShowPlacedInScriptAsync()
+    internal Task ShowPlacedInScriptAsync() => RunGcxOperationAsync(
+        async token => ShowInScript(await _viewModel.MapEditor.FindLastPlacedInScriptAsync(token)));
+
+    private void ShowInScript(Services.Scripting.GclLocation? location)
     {
-        _viewModel.Mode = EditorMode.Scripting;
-        var text = _viewModel.GcxEditor.Text;
-        await text.RefreshAsync(_lifetimeCancellation.Token);
-        if (_viewModel.MapEditor.FindLastPlaced(text.Script.Text) is { } offset)
+        if (location is { } found)
         {
-            text.Navigate(new Services.Scripting.GclLocation(offset, false));
+            _viewModel.Mode = EditorMode.Scripting;
+            _viewModel.GcxEditor.Text.Navigate(found);
         }
     }
 

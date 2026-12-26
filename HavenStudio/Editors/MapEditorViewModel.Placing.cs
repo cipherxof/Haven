@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -11,6 +9,7 @@ using Avalonia3DControl;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Rendering;
+using HavenStudio.Services.Scripting;
 using HavenStudio.Utils;
 using OpenTK.Mathematics;
 
@@ -231,38 +230,53 @@ public sealed partial class MapEditorViewModel
         }
     }
 
-    /// <summary>Finds the command of the object placed last in the script text.</summary>
-    public int? FindLastPlaced(string script)
+    /// <summary>Finds the command of the object placed last in the text of the script.</summary>
+    public Task<GclLocation?> FindLastPlacedInScriptAsync(CancellationToken cancellationToken = default) =>
+        FindInScriptAsync(_lastPlaced, cancellationToken);
+
+    public bool CanShowInScript =>
+        _selectedEntity is PlacementEntity { Placement.Binding: not null } or EffectEntity or CameraEntity;
+
+    /// <summary>
+    /// Finds the command behind the selected object or camera in the text of the script. A marker has none, so the text
+    /// lists where the script uses it.
+    /// </summary>
+    /// <returns>Null when it is not in the script, which the notice explains.</returns>
+    public async Task<GclLocation?> FindSelectedInScriptAsync(CancellationToken cancellationToken = default)
     {
-        if (_lastPlaced is not { Position: { } position } placed)
+        switch (_selectedEntity)
         {
-            return null;
+            case PlacementEntity { Placement: var placement }:
+                return await FindInScriptAsync(placement, cancellationToken);
+            case EffectEntity { Effect: var effect }:
+                await _gcxEditor.Text.RefreshAsync(cancellationToken);
+                // Scripts use a group of markers by the name of the group.
+                for (var marker = effect; marker != null; marker = marker.Parent)
+                {
+                    if (_gcxEditor.Text.ShowUsesOfName(marker.DisplayName, unchecked((uint)marker.Effect.Name)) is { } use)
+                    {
+                        return use;
+                    }
+                }
+                SetManipulationStatus("The script of this stage does not use this marker.");
+                return null;
+            case CameraEntity when _gcxEditor.FindCameraList() is { Command: var command }:
+                return await FindInScriptAsync(command.Script, command.Node.Offset, cancellationToken);
+            default:
+                return null;
         }
-        // Numbers can be followed by their type.
-        var positions = Regex.Matches(
-            script, $@"-pos {position.X:0}(:\w+)? {position.Y:0}(:\w+)? {position.Z:0}\b", RegexOptions.CultureInvariant);
-        foreach (var match in positions.Reverse())
-        {
-            var start = FindCommandStart(script, match.Index);
-            // A model is written as its number, with or without a name, or only as its name.
-            if (Regex.Matches(script[start..match.Index], @"\w+").Any(word =>
-                    word.Value.Equals(placed.ModelHash.ToString("x6", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase) ||
-                    Utils.String.HashString(word.Value) == placed.ModelHash))
-            {
-                return start;
-            }
-        }
-        return null;
     }
 
-    /// <summary>A command continues on the next line after a backslash.</summary>
-    private static int FindCommandStart(string script, int offset)
+    private async Task<GclLocation?> FindInScriptAsync(PlacedModelReference? placement, CancellationToken cancellationToken) =>
+        placement?.Binding is { } binding
+            ? await FindInScriptAsync(binding.ScriptName, binding.Site.CommandOffset, cancellationToken)
+            : null;
+
+    private async Task<GclLocation?> FindInScriptAsync(string script, int offset, CancellationToken cancellationToken)
     {
-        var start = script.LastIndexOf('\n', offset) + 1;
-        while (start > 1 && script.AsSpan(0, start - 1).TrimEnd('\r').EndsWith("\\"))
-        {
-            start = script.LastIndexOf('\n', start - 2) + 1;
-        }
-        return start;
+        await _gcxEditor.Text.RefreshAsync(cancellationToken);
+        return _gcxEditor.ScriptItems.FirstOrDefault(item => item.Name == script) is { } node
+            ? _gcxEditor.Text.FindCommand(script, node.Script.Bytes, offset)
+            : null;
     }
 }

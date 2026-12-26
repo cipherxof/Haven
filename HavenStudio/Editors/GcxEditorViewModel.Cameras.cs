@@ -16,9 +16,7 @@ public sealed partial class GcxEditorViewModel
     public (ScriptState Before, ScriptState After) UpdateCameras(IReadOnlyList<StageCamera> cameras)
     {
         ArgumentNullException.ThrowIfNull(cameras);
-        // Read again, because edits of objects move the commands behind them.
-        if (_documentSession.Document is not { } document ||
-            StageCameraList.Find(StageScript.Read(document, Names)) is not { } list)
+        if (_documentSession.Document is not { } document || FindCameraList() is not { } list)
         {
             throw new InvalidOperationException("The script of this stage has no list of cameras that can be changed here.");
         }
@@ -35,4 +33,9 @@ public sealed partial class GcxEditorViewModel
         OnPropertyChanged(nameof(StageScript));
         return (before, after);
     }
+
+    /// <summary>The list as it is now, because edits of objects move the commands behind them.</summary>
+    public StageCameraList? FindCameraList() => _documentSession.Document is { } document
+        ? StageCameraList.Find(StageScript.Read(document, Names))
+        : null;
 }

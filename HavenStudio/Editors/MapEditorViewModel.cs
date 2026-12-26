@@ -2209,6 +2209,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(HasInspectorItem));
         OnPropertyChanged(nameof(CanFrameSelection));
         OnPropertyChanged(nameof(CanDeleteSelection));
+        OnPropertyChanged(nameof(CanShowInScript));
         OnPropertyChanged(nameof(CanDuplicateSelection));
         OnPropertyChanged(nameof(CanPutOnGround));
         OnPropertyChanged(nameof(CanHideSelection));

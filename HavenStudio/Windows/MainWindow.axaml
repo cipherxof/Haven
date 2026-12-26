@@ -74,6 +74,7 @@
                                 <MenuItem Header="Drop to ground" InputGesture="End" IsEnabled="{Binding MapEditor.CanPutOnGround}" Click="OnDropToGround"/>
                                 <MenuItem Header="Align to ground" InputGesture="Shift+End" IsEnabled="{Binding MapEditor.CanPutOnGround}" Click="OnAlignToGround"/>
                                 <MenuItem Header="Delete selection" InputGesture="Delete" IsEnabled="{Binding MapEditor.CanDeleteSelection}" Click="OnDeleteSelection"/>
+                                <MenuItem Header="Show in script" IsEnabled="{Binding MapEditor.CanShowInScript}" Click="OnShowInScript"/>
                                 <MenuItem Header="-"/>
                                 <MenuItem Header="Filter the scene list" InputGesture="Ctrl+F" Click="OnFilterScene"/>
                                 <MenuItem Header="Search or run a command" InputGesture="Ctrl+K" Click="OnOpenPalette"/>

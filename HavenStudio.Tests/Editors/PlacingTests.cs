@@ -20,18 +20,12 @@ public sealed class PlacingTests
         var placed = Assert.IsType<PlacementEntity>(map.SelectedEntity);
         Assert.Equal(new Vector3(100, 20, -300), placed.Placement.Position);
         Assert.Equal("proc1", placed.Placement.Binding?.ScriptName);
-        await Pump(gcx.Text.RefreshAsync());
-        var text = gcx.Text.Script.Text;
-        var offset = Assert.IsType<int>(map.FindLastPlaced(text));
-        Assert.Contains("NewPutObject", text[offset..].Split('\n')[0]);
-        Assert.Equal(offset, map.FindLastPlaced(text.Replace("[6a92eb]", "crate")));
-        Assert.Equal(offset, map.FindLastPlaced(text.Replace("[6a92eb]", "[6A92EB/Crate]")));
-        Assert.Null(map.FindLastPlaced(text.Replace("[6a92eb]", "barrel")));
+        var offset = Assert.NotNull(await Pump(map.FindLastPlacedInScriptAsync())).Offset;
+        Assert.StartsWith("chara [07a516/NewPutObject]", gcx.Text.Script.Text[offset..]);
 
         placed.PositionX += 50;
         Assert.Equal("Undo move placement (Ctrl+Z)", map.UndoToolTip);
-        await Pump(gcx.Text.RefreshAsync());
-        Assert.NotNull(map.FindLastPlaced(gcx.Text.Script.Text));
+        Assert.NotNull(await Pump(map.FindLastPlacedInScriptAsync()));
         map.Undo();
         Assert.Equal("Undo place crate (Ctrl+Z)", map.UndoToolTip);
         map.Undo();

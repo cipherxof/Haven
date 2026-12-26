@@ -293,17 +293,85 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
         {
             return;
         }
-        var items = proc.Ids
-            .SelectMany(references.FindUses)
+        ListUses(references, proc.Title, proc.Ids.SelectMany(references.FindUses));
+    }
+
+    /// <summary>Lists where the script uses a name, for example that of a marker.</summary>
+    /// <returns>The first use. Null when there is none.</returns>
+    public GclLocation? ShowUsesOfName(string title, uint hash)
+    {
+        if (References is not { } references)
+        {
+            return null;
+        }
+        var uses = references.References
+            .Where(reference => reference.Kind == GclReferenceKind.Word && reference.Value == hash)
+            .ToArray();
+        return uses.Length == 0 ? null : ListUses(references, title, uses)[0].Location;
+    }
+
+    private IReadOnlyList<GclResultItem> ListUses(GclAnalysis analysis, string title, IEnumerable<GclReference> uses)
+    {
+        var items = uses
             .OrderBy(reference => reference.Token.Offset)
             .Select(reference => new GclResultItem(
                 null,
-                LineText(references.Source.Script, reference.Token.Offset),
-                $"{references.FindOutlineItem(reference.Token.Offset)?.Title}, line {reference.Token.Line}",
+                LineText(analysis.Source.Script, reference.Token.Offset),
+                $"{analysis.FindOutlineItem(reference.Token.Offset)?.Title}, line {reference.Token.Line}",
                 new GclLocation(reference.Token.Offset, false)))
             .ToArray();
-        _uses = ($"Uses of {proc.Title} ({items.Length})", items);
+        _uses = ($"Uses of {title} ({items.Length})", items);
         NotifyResults();
+        return items;
+    }
+
+    /// <summary>Finds a command of the file in the text.</summary>
+    /// <param name="script">The name of its script: main, or proc with a number.</param>
+    /// <param name="offset">Where the command starts in the bytes of the script.</param>
+    /// <returns>The start of the script when the text is not the same as the file. Null when it is not there.</returns>
+    public GclLocation? FindCommand(string script, byte[] bytes, int offset)
+    {
+        if (References is not { } references ||
+            references.Outline.FirstOrDefault(item => item.IsMain
+                ? script == "main"
+                : item.Ids.Any(id => script == $"proc{id}")) is not { } item)
+        {
+            return null;
+        }
+        if (HasPendingEdits || State is GclTextState.Unreadable)
+        {
+            return new GclLocation(item.Offset, false);
+        }
+
+        var commands = new List<GclNode>();
+        Collect(new GclBytecodeReader(bytes, 0, GclDialect.Mgs4).ReadSequence(bytes.Length));
+        if (commands.Find(command => command.Offset == offset) is not { } wanted)
+        {
+            return new GclLocation(item.Offset, false);
+        }
+        // The text has the same commands in the same order.
+        var index = commands.Where(command => command.Value == wanted.Value).TakeWhile(command => command != wanted).Count();
+        var found = references.References
+            .Where(reference => reference.Kind == GclReferenceKind.Command && reference.Value == wanted.Value &&
+                reference.Token.Offset >= item.Offset && reference.Token.Offset <= item.EndOffset)
+            .OrderBy(reference => reference.Token.Offset)
+            .Skip(index)
+            .Select(reference => reference.Token.Offset)
+            .FirstOrDefault(item.Offset);
+        return new GclLocation(found, false);
+
+        void Collect(IEnumerable<GclNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Kind == GclKind.Command)
+                {
+                    commands.Add(node);
+                }
+                Collect(node.Arguments);
+                Collect(node.Body);
+            }
+        }
     }
 
     public void CloseUses()
