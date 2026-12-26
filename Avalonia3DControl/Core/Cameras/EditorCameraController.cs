@@ -13,7 +13,8 @@ namespace Avalonia3DControl.Core.Cameras
 
         private float _rotationSensitivity = 0.003f;
         private float _panSensitivity = 1.0f;
-        private float _flySensitivity = 500.0f;
+        /// <summary>How far the camera flies in a second.</summary>
+        private float _flySpeed = 5000.0f;
         private float _zoomSensitivity = 2000.0f;
 
         private Vector3 _position = new Vector3(0f, 5000f, 5000f);
@@ -43,7 +44,7 @@ namespace Avalonia3DControl.Core.Cameras
         {
             if (scale <= 0) return;
             _panSensitivity = 1.0f * scale;
-            _flySensitivity = 500.0f * scale;
+            _flySpeed = 5000.0f * scale;
             _zoomSensitivity = 2000.0f * scale;
         }
 
@@ -66,15 +67,13 @@ namespace Avalonia3DControl.Core.Cameras
             OnCameraChanged();
         }
 
-        public void HandleFly(Vector3 localDirection)
+        /// <param name="way">The seconds of flight to the right (X), up (Y) and forward (Z).</param>
+        public void HandleFly(Vector3 way)
         {
-            var forward = GetForward();
-            var right = GetRight();
-            var up = Vector3.UnitY;
-
-            _position += forward * localDirection.Z * _flySensitivity;
-            _position -= right   * localDirection.X * _flySensitivity;
-            _position += up      * localDirection.Y * _flySensitivity;
+            _position += GetForward() * way.Z * _flySpeed;
+            // GetRight points to the left of the picture.
+            _position -= GetRight() * way.X * _flySpeed;
+            _position += Vector3.UnitY * way.Y * _flySpeed;
 
             OnCameraChanged();
         }

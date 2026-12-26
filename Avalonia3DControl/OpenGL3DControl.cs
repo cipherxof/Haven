@@ -2,6 +2,7 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
 using Avalonia.Threading;
@@ -57,6 +58,11 @@ namespace Avalonia3DControl
         private EditorCameraController? _editorCameraController;
         private EditorInputHandler? _editorInputHandler;
         private CameraMode _cameraMode = CameraMode.Orbital;
+        /// <summary>How far the camera in the orbital mode flies in a second.</summary>
+        private const float OrbitalFlightSpeed = 10000f;
+        private readonly FlightKeys _flightKeys = new();
+        private Window? _window;
+        private bool _allowHotkeys;
         private bool _gradientBarVisible = false;
         private float _cameraSpeedScale = 1.0f;
 
@@ -72,7 +78,21 @@ namespace Avalonia3DControl
         /// </summary>
         public Scene3D Scene { get; private set; } = new Scene3D();
 
-        public bool AllowHotkeys { get; set; }
+        public bool AllowHotkeys
+        {
+            get => _allowHotkeys;
+            set
+            {
+                _allowHotkeys = value;
+                if (!value)
+                {
+                    StopFlying();
+                }
+            }
+        }
+
+        /// <summary>Held keys are moving the camera.</summary>
+        internal bool IsFlying => _flightKeys.IsFlying;
 
         public bool IsOpenGlInitialized => _isOpenGLInitialized;
 
@@ -247,6 +267,9 @@ namespace Avalonia3DControl
             // 设置控件布局属性，确保填充整个容器
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+
+            // The window handles shortcuts first, and they end a flight as well.
+            AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         }
 
         private void InitializeScene()
@@ -346,6 +369,8 @@ namespace Avalonia3DControl
                 }
                 
                 GL.Viewport(0, 0, pixelWidth, pixelHeight);
+
+                Fly();
 
                 // 更新相机参数
                 UpdateCamera((float)bounds.Width / (float)bounds.Height);
@@ -448,23 +473,85 @@ namespace Avalonia3DControl
         {
             base.OnKeyDown(e);
 
-            if (AllowHotkeys)
+            if (AllowHotkeys && (e.KeyModifiers & FlightKeys.ShortcutModifiers) == 0 &&
+                _flightKeys.Press(e.Key, e.KeyModifiers))
+            {
+                e.Handled = true;
+                RequestNextFrameRendering();
+            }
+        }
+
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            base.OnKeyUp(e);
+            _flightKeys.Release(e.Key, e.KeyModifiers);
+        }
+
+        private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
+        {
+            if ((e.KeyModifiers & FlightKeys.ShortcutModifiers) != 0 ||
+                e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin)
+            {
+                StopFlying();
+            }
+        }
+
+        protected override void OnLostFocus(RoutedEventArgs e)
+        {
+            base.OnLostFocus(e);
+            StopFlying();
+        }
+
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+            _window = TopLevel.GetTopLevel(this) as Window;
+            if (_window != null)
+            {
+                _window.Deactivated += OnWindowDeactivated;
+            }
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnDetachedFromVisualTree(e);
+            if (_window != null)
+            {
+                _window.Deactivated -= OnWindowDeactivated;
+                _window = null;
+            }
+            StopFlying();
+        }
+
+        private void OnWindowDeactivated(object? sender, EventArgs e) => StopFlying();
+
+        /// <summary>The control does not hear of keys that are released elsewhere.</summary>
+        private void StopFlying() => _flightKeys.ReleaseAll();
+
+        /// <summary>Moves the camera on by what the held keys did since the last frame.</summary>
+        private void Fly()
+        {
+            var way = _flightKeys.TakeWay();
+            if (way != Vector3.Zero)
             {
                 if (_cameraMode == CameraMode.Editor)
                 {
-                    HandleEditorCamKey(e);
+                    _editorCameraController?.HandleFly(way);
                 }
                 else
                 {
-                    HandleFreeCamKey(e);
-                }
-
-                if (e.Handled)
-                {
-                    return;
+                    var camera = Scene.Camera;
+                    var forward = Vector3.Normalize(camera.Target - camera.Position);
+                    var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
+                    var up = Vector3.Normalize(camera.Up);
+                    _cameraController?.NudgeFreeCam(
+                        (right * way.X + up * way.Y + forward * way.Z) * OrbitalFlightSpeed);
                 }
             }
-
+            if (_flightKeys.IsFlying)
+            {
+                RequestNextFrameRendering();
+            }
         }
 
         #endregion
@@ -540,89 +627,6 @@ namespace Avalonia3DControl
                 FitCameraToScene();
                 RequestNextFrameRendering();
             }
-        }
-
-        private void HandleFreeCamKey(KeyEventArgs e)
-        {
-            var camera = Scene.Camera;
-            var forward = Vector3.Normalize(camera.Target - camera.Position);
-            var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
-            var up = Vector3.Normalize(camera.Up);
-            var speedScale = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1.0f : (1.0f / 3.0f);
-            var baseStep = 1000.0f * speedScale;
-
-            Vector3 delta = Vector3.Zero;
-            switch (e.Key)
-            {
-                case Avalonia.Input.Key.W:
-                case Avalonia.Input.Key.Up:
-                    delta += forward * baseStep;
-                    break;
-                case Avalonia.Input.Key.S:
-                case Avalonia.Input.Key.Down:
-                    delta -= forward * baseStep;
-                    break;
-                case Avalonia.Input.Key.A:
-                case Avalonia.Input.Key.Left:
-                    delta -= right * baseStep;
-                    break;
-                case Avalonia.Input.Key.D:
-                case Avalonia.Input.Key.Right:
-                    delta += right * baseStep;
-                    break;
-                case Avalonia.Input.Key.Q:
-                    delta -= up * baseStep;
-                    break;
-                case Avalonia.Input.Key.E:
-                    delta += up * baseStep;
-                    break;
-                default:
-                    return;
-            }
-
-            _cameraController?.NudgeFreeCam(delta);
-            e.Handled = true;
-        }
-
-        private void HandleEditorCamKey(KeyEventArgs e)
-        {
-            if (_editorCameraController == null) return;
-
-            Vector3 flyDirection = Vector3.Zero;
-            switch (e.Key)
-            {
-                case Avalonia.Input.Key.W:
-                case Avalonia.Input.Key.Up:
-                    flyDirection.Z = 1f;
-                    break;
-                case Avalonia.Input.Key.S:
-                case Avalonia.Input.Key.Down:
-                    flyDirection.Z = -1f;
-                    break;
-                case Avalonia.Input.Key.A:
-                case Avalonia.Input.Key.Left:
-                    flyDirection.X = -1f;
-                    break;
-                case Avalonia.Input.Key.D:
-                case Avalonia.Input.Key.Right:
-                    flyDirection.X = 1f;
-                    break;
-                case Avalonia.Input.Key.E:
-                    flyDirection.Y = 1f;
-                    break;
-                case Avalonia.Input.Key.Q:
-                    flyDirection.Y = -1f;
-                    break;
-                default:
-                    return;
-            }
-
-            if (!e.KeyModifiers.HasFlag(KeyModifiers.Shift))
-            {
-                flyDirection *= (1.0f / 3.0f);
-            }
-            _editorCameraController.HandleFly(flyDirection);
-            e.Handled = true;
         }
 
         /// <summary>
