@@ -24,6 +24,9 @@ public sealed record MultiSelectionEntity(IReadOnlyList<MapEntity> Items)
         }
         .Where(kind => kind.Count > 0)
         .Select(kind => kind.Count == 1 ? $"1 {kind.Noun}" : $"{kind.Count:N0} {kind.Noun}s"));
+
+    /// <summary>What can be changed for all of them at once.</summary>
+    public SharedProperties? Shared { get; init; }
 }
 
 /// <summary>Selecting several things at once.</summary>
@@ -126,7 +129,7 @@ public sealed partial class MapEditorViewModel
         if (distinct.Length > 1)
         {
             // Selected first, so that the scene list does not pass through an empty selection.
-            SetSelectedEntity(new MultiSelectionEntity(distinct), OutlineItemOf(distinct[^1]));
+            SetSelectedEntity(CreateMultiSelection(distinct), OutlineItemOf(distinct[^1]));
             _collisionEditor.ClearSelection();
             return;
         }
@@ -140,6 +143,9 @@ public sealed partial class MapEditorViewModel
             SetSelectedEntity(null, null);
         }
     }
+
+    private MultiSelectionEntity CreateMultiSelection(IReadOnlyList<MapEntity> entities) =>
+        new(entities) { Shared = new SharedProperties(this, entities) };
 
     private MapEntity? EntityOf(object outlineItem) => outlineItem switch
     {
@@ -178,7 +184,7 @@ public sealed partial class MapEditorViewModel
         var entities = keys.Select(FindEntity).OfType<MapEntity>().ToArray();
         if (entities.Length > 1)
         {
-            SetSelectedEntity(new MultiSelectionEntity(entities), OutlineItemOf(entities[^1]));
+            SetSelectedEntity(CreateMultiSelection(entities), OutlineItemOf(entities[^1]));
         }
         else
         {

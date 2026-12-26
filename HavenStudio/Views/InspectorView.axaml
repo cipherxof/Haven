@@ -458,6 +458,7 @@
                 </Border>
             </DataTemplate>
             <DataTemplate DataType="editors:MultiSelectionEntity">
+                <StackPanel>
                 <views:InspectorHeader Layer="Placements" Title="{Binding DisplayName}" Subtitle="{Binding Summary}">
                     <WrapPanel ItemSpacing="6" LineSpacing="6">
                         <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to these (F)"/>
@@ -465,6 +466,38 @@
                         <Button Content="Delete all" Click="OnDelete" ToolTip.Tip="Delete these, as one step to undo (Del)"/>
                     </WrapPanel>
                 </views:InspectorHeader>
+                <Border Classes="section" IsVisible="{Binding Shared.HasModel}">
+                    <StackPanel Spacing="9">
+                        <TextBlock Classes="heading" Text="Model of all"/>
+                        <ComboBox ItemsSource="{Binding Shared.Models}" SelectedItem="{Binding Shared.Model, Mode=TwoWay}" PlaceholderText="Different models">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                </Border>
+                <Border Classes="section" IsVisible="{Binding Shared.HasLight}">
+                    <StackPanel Spacing="9">
+                        <TextBlock Classes="heading" Text="All lights"/>
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="An empty field has different values. What you enter goes to all of them."/>
+                        <StackPanel Spacing="7" IsVisible="{Binding Shared.HasColor}">
+                            <TextBlock Classes="label" Text="Color"/>
+                            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
+                                <TextBox Padding="8,6,5,6" ToolTip.Tip="Red" Text="{Binding Shared.Red, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBox Grid.Column="1" Padding="8,6,5,6" ToolTip.Tip="Green" Text="{Binding Shared.Green, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBox Grid.Column="2" Padding="8,6,5,6" ToolTip.Tip="Blue" Text="{Binding Shared.Blue, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBox Grid.Column="3" Padding="8,6,5,6" ToolTip.Tip="Alpha" Text="{Binding Shared.Alpha, UpdateSourceTrigger=LostFocus}"/>
+                            </Grid>
+                        </StackPanel>
+                        <Grid ColumnDefinitions="116,*" IsVisible="{Binding Shared.HasRange}">
+                            <TextBlock Classes="label" Text="Range"/>
+                            <TextBox Grid.Column="1" Classes="" Text="{Binding Shared.Range, UpdateSourceTrigger=LostFocus}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                </StackPanel>
             </DataTemplate>
             <DataTemplate DataType="editors:CamoFacesEntity">
                 <StackPanel>

@@ -140,19 +140,21 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         };
         set
         {
-            var before = RangeValue;
-            Edit("edit light range", before, value, updated =>
-            {
-                switch (Light)
-                {
-                    case LitPointLight point: point.Range = updated; break;
-                    case LitLineLight line: line.Range = updated; break;
-                    case LitBlackPoint blackPoint: blackPoint.Range = updated; break;
-                    case LitSpotLight spot: spot.Range = updated; break;
-                }
-            });
+            Edit("edit light range", RangeValue, value, SetRange);
         }
     }
+
+    internal void SetRange(float value)
+    {
+        switch (Light)
+        {
+            case LitPointLight point: point.Range = value; break;
+            case LitLineLight line: line.Range = value; break;
+            case LitBlackPoint blackPoint: blackPoint.Range = value; break;
+            case LitSpotLight spot: spot.Range = value; break;
+        }
+    }
+
     public float BoxRangeValue
     {
         get => (Light as LitPointLight)?.BoxRange ?? 0;
@@ -385,7 +387,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         }
     }
 
-    private void SetColor(LitColor color, bool ambient)
+    internal void SetColor(LitColor color, bool ambient)
     {
         if (IsGlobal)
         {

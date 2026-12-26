@@ -2027,6 +2027,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(CanRedo));
         OnPropertyChanged(nameof(UndoToolTip));
         OnPropertyChanged(nameof(RedoToolTip));
+        (_selectedEntity as MultiSelectionEntity)?.Shared?.Refresh();
     }
 
     private void SelectOutlineItem(object? item)
@@ -2246,7 +2247,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 MovePlacement,
                 RotatePlacement,
                 (changed, hash) => EditScript(
-                    "change model", changed, () => _gcxEditor.UpdatePlacementModelHash(changed, hash)),
+                    "change model", changed, () => _gcxEditor.UpdatePlacementModelHashes([changed], hash).FirstOrDefault()),
                 (changed, hash) => EditScript(
                     "change collision mesh", changed, () => _gcxEditor.UpdatePlacementCollisionReference(changed, hash)),
                 transformed => RedrawMoved(transformed.Models));

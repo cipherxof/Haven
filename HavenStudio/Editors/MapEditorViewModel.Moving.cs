@@ -160,34 +160,16 @@ public sealed partial class MapEditorViewModel
 
     private void PlaceLights(string description, IReadOnlyList<NewPlace> places)
     {
-        foreach (var file in places.Where(place => place.Entity is LightEntity).GroupBy(place => ((LightEntity)place.Entity).Session))
-        {
-            var lights = file
-                .Select(place =>
-                {
-                    var light = (LightEntity)place.Entity;
-                    var direction = light.CanEditDirection ? light.GetDirection()?.Xyz : null;
-                    var turned = place.Turn is { } turn
-                        ? direction * Matrix3.CreateFromAxisAngle(turn.Axis, turn.Angle)
-                        : direction;
-                    return (Light: light, Start: (light.GetPosition()!.Value, direction), End: (place.Position, turned));
-                })
-                .ToArray();
-            _history.Execute(
-                description,
-                () => Move(isBack: false),
-                () => Move(isBack: true));
-
-            void Move(bool isBack)
-            {
-                foreach (var (light, start, end) in lights)
-                {
-                    var (position, direction) = isBack ? start : end;
-                    light.SetPlaceDirect(position, direction);
-                }
-                // The lights are drawn again once for all of them.
-                file.Key.MarkDirty();
-            }
-        }
+        var ends = places
+            .Where(place => place.Entity is LightEntity)
+            .ToDictionary(place => (object)place.Entity, ReferenceEqualityComparer.Instance);
+        EditLights(
+            description,
+            ends.Keys.Cast<LightEntity>(),
+            light => (Position: light.GetPosition()!.Value, Direction: light.CanEditDirection ? light.GetDirection()?.Xyz : null),
+            (light, start) => (ends[light].Position, ends[light].Turn is { } turn
+                ? start.Direction * Matrix3.CreateFromAxisAngle(turn.Axis, turn.Angle)
+                : start.Direction),
+            (light, place) => light.SetPlaceDirect(place.Position, place.Direction));
     }
 }

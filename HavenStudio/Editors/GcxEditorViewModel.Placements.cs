@@ -55,17 +55,41 @@ public sealed partial class GcxEditorViewModel
             placement.Rotation = rotation is { } exact ? GcxPlacementWriter.RoundRotation(exact) : null;
         });
 
-    public string? UpdatePlacementModelHash(PlacedModelReference placement, uint modelHash) =>
-        EditPlacement(placement, binding =>
+    /// <summary>Gives objects another model, and those that take it from the same place in the script.</summary>
+    /// <returns>Why some of them keep their model.</returns>
+    public IReadOnlyList<string> UpdatePlacementModelHashes(IReadOnlyList<PlacedModelReference> placements, uint modelHash)
+    {
+        ArgumentNullException.ThrowIfNull(placements);
+        var affected = new HashSet<PlacedModelReference>();
+        var problems = new List<string>();
+        foreach (var placement in placements.Where(placement => placement.ModelHash != modelHash))
         {
-            var affected = FindSharing(placement, binding, candidate => candidate.ModelSite);
-            StoreScript(binding.Source, GcxPlacementWriter.WriteModelHash(binding.Script.Bytes, binding.ModelSite, modelHash).Bytes);
-            foreach (var changed in affected)
+            // One before it can have changed this one, too.
+            if (affected.Contains(placement))
             {
-                changed.ModelHash = modelHash;
+                continue;
             }
+            var problem = EditPlacement(placement, binding =>
+            {
+                var sharing = FindSharing(placement, binding, candidate => candidate.ModelSite);
+                StoreScript(binding.Source, GcxPlacementWriter.WriteModelHash(binding.Script.Bytes, binding.ModelSite, modelHash).Bytes);
+                foreach (var changed in sharing)
+                {
+                    changed.ModelHash = modelHash;
+                }
+                affected.UnionWith(sharing);
+            });
+            if (problem != null)
+            {
+                problems.Add(problem);
+            }
+        }
+        if (affected.Count > 0)
+        {
             _ = RefreshPlacementModelsSafelyAsync(affected);
-        });
+        }
+        return problems;
+    }
 
     public string? UpdatePlacementCollisionReference(PlacedModelReference placement, uint? collisionReferenceHash) =>
         EditPlacement(placement, binding =>
