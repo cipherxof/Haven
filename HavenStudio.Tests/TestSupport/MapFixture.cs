@@ -59,6 +59,33 @@ internal static class MapFixture
     public static byte[] Markers(params GeoEffect[] markers) =>
         GeomFixtures.BuildWithMarkers(EndianBinaryReader.DefaultEndianness, markers);
 
+    /// <summary>Another model for the stage, twice as high as the crate.</summary>
+    public static byte[] Barrel()
+    {
+        var model = GameFixtures.Square(0x77);
+        var heights = model.VertexBuffers[0].GetElementByType(MdnVertexBuffer.TypePositions).GetFloatData();
+        (heights[7], heights[10]) = (400, 400);
+        using var stream = new MemoryStream();
+        MdnFile.Write(stream, model, EndianBinaryReader.DefaultEndianness);
+        return stream.ToArray();
+    }
+
+    /// <summary>Whether an object is drawn with one of the two models.</summary>
+    public static bool IsShown(PlacementEntity entity, string model) =>
+        entity.ModelName == model &&
+        entity.Models is [var drawn] &&
+        MathF.Abs(drawn.GetSize().Y - (model == "barrel" ? 400 : 200)) < 1;
+
+    /// <summary>Models are loaded in the background.</summary>
+    public static async Task WaitFor(Func<bool> isDone)
+    {
+        for (var tries = 0; tries < 500 && !isDone(); tries++)
+        {
+            await Pump(Task.Delay(5));
+        }
+        Assert.True(isDone());
+    }
+
     public static byte[] Compile(string script, string resources = "") =>
         GclCompiler.Compile(new GclSource(Header + script, resources, [])).Container.Build();
 

@@ -46,6 +46,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     private GcxModelReferences _projectReferences = GcxModelReferences.Empty;
     /// <summary>Whether the map shows the objects of the open script.</summary>
     private bool _isSceneCurrent;
+    /// <summary>Objects whose models are loaded after an edit, and whether the map shows all others.</summary>
+    private (IReadOnlyCollection<PlacedModelReference> Placements, bool IsRestCurrent)? _placementLoad;
     private IReadOnlyDictionary<uint, string> _sharedModels = new Dictionary<uint, string>();
 
     public GcxEditorViewModel(SceneHost sceneHost)
@@ -494,10 +496,14 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
 
     /// <summary>Loads the models of some objects. The rest of the scene stays as it is.</summary>
     private async Task RefreshPlacementModelsSafelyAsync(
-        IReadOnlyCollection<PlacedModelReference> placements)
+        IReadOnlyCollection<PlacedModelReference> changed)
     {
-        var wasCurrent = _isSceneCurrent;
+        // This ends the loading that an edit before this one started, so its objects are loaded now, too.
+        var (placements, wasCurrent) = _placementLoad is { } unfinished
+            ? (unfinished.Placements.Union(changed).ToArray(), unfinished.IsRestCurrent)
+            : (changed, _isSceneCurrent);
         var cancellation = BeginOperation();
+        _placementLoad = (placements, wasCurrent);
         try
         {
             if (!SettingsStore.Current.LoadSceneFromGcx ||
@@ -554,6 +560,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
             if (ReferenceEquals(_operationCancellation, cancellation))
             {
                 _operationCancellation = null;
+                _placementLoad = null;
                 EndProgress();
             }
 
@@ -579,6 +586,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     {
         // What the operation before this one did not finish is done again when it is needed.
         _isSceneCurrent = false;
+        _placementLoad = null;
         _operationCancellation?.Cancel();
         _projectModelLoader.Cancel();
         _operationCancellation = new CancellationTokenSource();

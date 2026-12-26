@@ -121,6 +121,22 @@ public sealed class ObjectEditTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public void Quick_changes_one_after_another_all_show_their_model() => Run(
+        "main {\n    chara [07a516] [111111] -model crate -pos 1 0 0\n" +
+        "    chara [07a516] [111111] -model crate -pos 2 0 0\n" +
+        "    chara [07a516] [111111] -model crate -pos 3 0 0\n}\n", NoMarkers(), async (map, _, _) =>
+    {
+        foreach (var x in new[] { 1, 2, 3 })
+        {
+            var crate = Object(map, x);
+            crate.SelectedProjectModel = crate.ProjectModels.Single(model => model.Hash == GameFixtures.Hash("barrel"));
+        }
+
+        await WaitFor(() => Objects(map).All(entity => IsShown(entity, "barrel")));
+        Assert.Equal(3, Objects(map).Count);
+    }, ("barrel.mdn", Barrel()));
+
     /// <summary>Numbers from 63 to 255 have an encoding of their own in scripts.</summary>
     [Theory]
     [InlineData("63 128 255", 64, 200, 254, true)]
