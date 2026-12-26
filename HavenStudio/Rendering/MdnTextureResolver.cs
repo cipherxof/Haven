@@ -52,6 +52,21 @@ public sealed class MdnTextureResolver
         IWorkspaceCatalog workspace,
         out Dictionary<uint, ResolvedTexture> textures)
     {
+        if (mdn.Textures.Count == 0)
+        {
+            _log.Debug("[MDN] Texture resolve skipped: no textures in MDN.");
+            textures = new Dictionary<uint, ResolvedTexture>();
+            return false;
+        }
+        return TryResolveAll(mdn.Textures.Select(texture => (uint)texture.NameHash), workspace, out textures);
+    }
+
+    /// <summary>Finds textures by the hashes of their names.</summary>
+    public bool TryResolveAll(
+        IEnumerable<uint> hashes,
+        IWorkspaceCatalog workspace,
+        out Dictionary<uint, ResolvedTexture> textures)
+    {
         ArgumentNullException.ThrowIfNull(workspace);
         textures = new Dictionary<uint, ResolvedTexture>();
         var snapshot = workspace.Snapshot;
@@ -62,12 +77,6 @@ public sealed class MdnTextureResolver
         }
 
         ResetCacheForWorkspace(workspace, snapshot);
-
-        if (mdn.Textures.Count == 0)
-        {
-            _log.Debug("[MDN] Texture resolve skipped: no textures in MDN.");
-            return false;
-        }
 
         var txnFiles = snapshot.WithExtension(".txn").ToList();
 
@@ -84,9 +93,8 @@ public sealed class MdnTextureResolver
             return false;
         }
 
-        foreach (var texture in mdn.Textures)
+        foreach (var textureHash in hashes)
         {
-            var textureHash = (uint)texture.NameHash;
             if (textures.ContainsKey(textureHash))
             {
                 continue;
@@ -205,56 +213,63 @@ public sealed class MdnTextureResolver
         texture = default;
         foreach (var txnFile in txnFiles)
         {
-            if (OpenTxn(workspace, txnFile) is not { } txn)
+            if (OpenTxn(workspace, txnFile) is { } txn && TryResolve(txn, dlds, textureHash, out texture))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Finds a texture in one list. Its data is in one of the containers.</summary>
+    internal static bool TryResolve(TxnFile txn, List<DldFile> dlds, uint textureHash, out ResolvedTexture texture)
+    {
+        texture = default;
+        for (int textureIndex = 0; textureIndex < txn.ImageInfo.Count; textureIndex++)
+        {
+            var info = txn.ImageInfo[textureIndex];
+            if (info.TexId != textureHash)
             {
                 continue;
             }
 
-            for (int textureIndex = 0; textureIndex < txn.ImageInfo.Count; textureIndex++)
+            var imageIndex = txn.GetIndex(info);
+            if (imageIndex < 0 || imageIndex >= txn.Images.Count)
             {
-                var info = txn.ImageInfo[textureIndex];
-                if (info.TexId != textureHash)
-                {
-                    continue;
-                }
-
-                var imageIndex = txn.GetIndex(info);
-                if (imageIndex < 0 || imageIndex >= txn.Images.Count)
-                {
-                    continue;
-                }
-
-                var image = txn.Images[imageIndex];
-                if (!TryFindTextureData(dlds, info.TriId, imageIndex, out var data))
-                {
-                    _log.Debug("[MDN] Texture data missing: tex=0x{TextureHash:X8} tri=0x{TriId:X8} texIdx={TexIndex} imgIdx={ImgIndex} (txn='{VirtualPath}').", textureHash, info.TriId, textureIndex, imageIndex, txnFile.Path);
-                    continue;
-                }
-
-                ushort width = info.Width > 0 ? info.Width : image.Width;
-                ushort height = info.Height > 0 ? info.Height : image.Height;
-
-                LogTextureMeta(textureHash, info.TriId, textureIndex, imageIndex, width, height, info.ScaleU, info.ScaleV, info.OffsetU, info.OffsetV, info.Flag);
-                if (!TryNormalizeTextureDimensions(
-                        width,
-                        height,
-                        image.Width,
-                        image.Height,
-                        image.FourCC,
-                        data,
-                        out width,
-                        out height,
-                        out data))
-                {
-                    _log.Debug("[MDN] Texture sizing failed: tex=0x{TextureHash:X8} tri=0x{TriId:X8} idx={Index} fourCc={FourCC} data={DataLength}.", textureHash, info.TriId, textureIndex, image.FourCC, data.Length);
-                    continue;
-                }
-
-                texture = new ResolvedTexture(width, height, image.FourCC, data);
-                LogTextureSizing(textureHash, info.TriId, textureIndex, width, height, image.FourCC, data.Length);
-                //Console.WriteLine($"[MDN] Texture resolved: tex=0x{textureHash:X8} tri=0x{info.TriId:X8} texIdx={textureIndex} imgIdx={imageIndex} (txn='{txnFile.VirtualPath}').");
-                return true;
+                continue;
             }
+
+            var image = txn.Images[imageIndex];
+            if (!TryFindTextureData(dlds, info.TriId, imageIndex, out var data))
+            {
+                _log.Debug("[MDN] Texture data missing: tex=0x{TextureHash:X8} tri=0x{TriId:X8} texIdx={TexIndex} imgIdx={ImgIndex}.", textureHash, info.TriId, textureIndex, imageIndex);
+                continue;
+            }
+
+            ushort width = info.Width > 0 ? info.Width : image.Width;
+            ushort height = info.Height > 0 ? info.Height : image.Height;
+
+            LogTextureMeta(textureHash, info.TriId, textureIndex, imageIndex, width, height, info.ScaleU, info.ScaleV, info.OffsetU, info.OffsetV, info.Flag);
+            if (!TryNormalizeTextureDimensions(
+                    width,
+                    height,
+                    image.Width,
+                    image.Height,
+                    image.FourCC,
+                    data,
+                    out width,
+                    out height,
+                    out data))
+            {
+                _log.Debug("[MDN] Texture sizing failed: tex=0x{TextureHash:X8} tri=0x{TriId:X8} idx={Index} fourCc={FourCC} data={DataLength}.", textureHash, info.TriId, textureIndex, image.FourCC, data.Length);
+                continue;
+            }
+
+            texture = new ResolvedTexture(width, height, image.FourCC, data);
+            LogTextureSizing(textureHash, info.TriId, textureIndex, width, height, image.FourCC, data.Length);
+            //Console.WriteLine($"[MDN] Texture resolved: tex=0x{textureHash:X8} tri=0x{info.TriId:X8} texIdx={textureIndex} imgIdx={imageIndex} (txn='{txnFile.VirtualPath}').");
+            return true;
         }
 
         return false;
