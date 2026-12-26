@@ -30,7 +30,7 @@ public sealed class ModelThumbnails : IDisposable
     public const int Height = 216;
 
     /// <summary>Part of the file names. A new number replaces the stored pictures.</summary>
-    private const int Version = 2;
+    private const int Version = 3;
     private const int Samples = 2;
     private const int OpenStageLimit = 3;
     private const int PictureLimit = 12;

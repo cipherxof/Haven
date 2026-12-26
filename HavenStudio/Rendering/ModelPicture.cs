@@ -55,11 +55,18 @@ public sealed class ModelPicture
     public int TriangleCount => _parts.Sum(part => part.Indices.Length / 3);
 
     /// <summary>Returns null for a document without a mesh.</summary>
-    public static ModelPicture? Create(Mdn document, IReadOnlyDictionary<uint, ResolvedTexture> textures)
+    /// <param name="patternOffsets">
+    /// Moves the pattern of materials with these names. That is how the game gives some clothes another color.
+    /// </param>
+    public static ModelPicture? Create(
+        Mdn document,
+        IReadOnlyDictionary<uint, ResolvedTexture> textures,
+        IReadOnlyDictionary<uint, Vector2>? patternOffsets = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(textures);
-        var sets = new Dictionary<float[], VertexSet>(ReferenceEqualityComparer.Instance);
+        var sets = new Dictionary<(float[] Positions, int Coordinates), VertexSet>();
+        var normals = new Dictionary<float[], Vector3[]>(ReferenceEqualityComparer.Instance);
         var pictures = new Dictionary<uint, Texture?>();
         var parts = new List<Part>();
         foreach (var model in MdnSceneBuilder.BuildModels(document))
@@ -72,12 +79,21 @@ public sealed class ModelPicture
             {
                 continue;
             }
-            if (!sets.TryGetValue(model.Positions, out var set))
+            var material = model.MaterialIndex >= 0 && model.MaterialIndex < document.Materials.Count
+                ? document.Materials[model.MaterialIndex]
+                : null;
+            var coordinates = GetPatternCoordinates(material);
+            if (!sets.TryGetValue((model.Positions, coordinates), out var set))
             {
-                sets[model.Positions] = set = new VertexSet(model.Positions, model.UVs, model.Colors);
+                if (!normals.TryGetValue(model.Positions, out var shared))
+                {
+                    normals[model.Positions] = shared = new Vector3[count];
+                }
+                sets[(model.Positions, coordinates)] = set = new VertexSet(
+                    model.Positions, model.UVs, model.StageMesh?.TextureCoordinates[coordinates] ?? [], model.Colors, shared);
             }
             set.AddNormals(indices);
-            parts.Add(new Part(set, indices, FindTexture(model.MaterialIndex), model));
+            parts.Add(new Part(set, indices, FindTexture(material?.DiffuseIndex), FindPattern(material), model));
         }
         if (parts.Count == 0)
         {
@@ -88,10 +104,22 @@ public sealed class ModelPicture
         return new ModelPicture(
             sets.Values.ToArray(), shown.OrderBy(part => part.Model.BlendEnabled).ToArray(), min, max);
 
-        Texture? FindTexture(int material)
+        Pattern? FindPattern(MdnMaterial? material)
         {
-            var row = material >= 0 && material < document.Materials.Count ? document.Materials[material].DiffuseIndex : -1;
-            if (row < 0 || row >= document.Textures.Count)
+            if (material == null || GetPatternTexture(material) is not (>= 0 and var row) || FindTexture(row) is not { } image ||
+                FindTexture((material.Flag & 0xFFF) == 0x13 ? material.AmbientIndex : material.FilterIndex) is not { } mask)
+            {
+                return null;
+            }
+            var offset = patternOffsets != null && patternOffsets.TryGetValue((uint)material.NameHash, out var moved)
+                ? moved
+                : new Vector2(ToFloat(material.UnknownG), ToFloat(material.UnknownB));
+            return new Pattern(image, mask, ToFloat(material.UnknownR), offset);
+        }
+
+        Texture? FindTexture(int? place)
+        {
+            if (place is not { } row || row < 0 || row >= document.Textures.Count)
             {
                 return null;
             }
@@ -103,6 +131,22 @@ public sealed class ModelPicture
             return picture;
         }
     }
+
+    /// <summary>The place of the texture that a color or camouflage replaces, or -1. The mask is the one after it.</summary>
+    public static int GetPatternTexture(MdnMaterial material) => (material.Flag & 0xFFF) switch
+    {
+        0x13 => material.FilterIndex,
+        0x14 => material.SpecularIndex,
+        _ => -1
+    };
+
+    /// <summary>
+    /// The texture coordinates of the pattern. The shader reads them from the set with the number of the texture, which is
+    /// the third or the fourth.
+    /// </summary>
+    private static int GetPatternCoordinates(MdnMaterial? material) => (material?.Flag & 0xFFF) == 0x14 ? 2 : 3;
+
+    private static float ToFloat(short value) => (float)BitConverter.Int16BitsToHalf(value);
 
     /// <summary>
     /// Some models hold several copies of an object all over a stage. Together they would be too small to see.
@@ -247,6 +291,10 @@ public sealed class ModelPicture
         }
 
         var texels = part.Texture?.GetLevel(MathF.Abs((b.U - a.U) * (c.V - a.V) - (b.V - a.V) * (c.U - a.U)) / MathF.Abs(area));
+        var pattern = part.Pattern?.GetLevels(
+            MathF.Abs((b.U - a.U) * (c.V - a.V) - (b.V - a.V) * (c.U - a.U)) / MathF.Abs(area),
+            MathF.Abs((b.PatternU - a.PatternU) * (c.PatternV - a.PatternV) - (b.PatternV - a.PatternV) * (c.PatternU - a.PatternU)) /
+            MathF.Abs(area));
         var stepB = (c.Y - a.Y) / area;
         var stepC = (a.Y - b.Y) / area;
         for (var y = top; y <= bottom; y++)
@@ -277,6 +325,15 @@ public sealed class ModelPicture
                 var texel = texels?.Sample(
                     a.U * weightA + b.U * weightB + c.U * weightC,
                     a.V * weightA + b.V * weightB + c.V * weightC) ?? Untextured;
+                if (pattern is { } layer)
+                {
+                    texel = layer.Apply(
+                        texel,
+                        a.U * weightA + b.U * weightB + c.U * weightC,
+                        a.V * weightA + b.V * weightB + c.V * weightC,
+                        a.PatternU * weightA + b.PatternU * weightB + c.PatternU * weightC,
+                        a.PatternV * weightA + b.PatternV * weightB + c.PatternV * weightC);
+                }
                 var alpha = (texel >> 24) / 255f;
                 if (part.Model.UseVertexAlpha)
                 {
@@ -416,15 +473,39 @@ public sealed class ModelPicture
     /// <param name="Bottom">The last row to draw.</param>
     private readonly record struct Canvas(uint[] Colors, float[] Depths, int Width, int Height, int Top, int Bottom);
 
-    private readonly record struct Vertex(float X, float Y, float Depth, float U, float V, float Light, float Alpha);
+    private readonly record struct Vertex(
+        float X, float Y, float Depth, float U, float V, float PatternU, float PatternV, float Light, float Alpha);
 
     /// <param name="Model">The packet state: blending, cutouts and depth.</param>
-    private sealed record Part(VertexSet Vertices, uint[] Indices, Texture? Texture, Model3D Model);
+    private sealed record Part(VertexSet Vertices, uint[] Indices, Texture? Texture, Pattern? Pattern, Model3D Model);
 
-    private sealed class VertexSet(float[] positions, float[] uvs, float[] colors)
+    /// <summary>The camouflage or color of clothes. It has texture coordinates of its own.</summary>
+    /// <param name="Mask">Where the pattern covers the texture below it.</param>
+    private sealed record Pattern(Texture Image, Texture Mask, float Strength, Vector2 Offset)
+    {
+        public PatternLevels GetLevels(float density, float patternDensity) =>
+            new(Image.GetLevel(patternDensity), Mask.GetLevel(density), Strength, Offset);
+    }
+
+    private readonly record struct PatternLevels(Level Image, Level Mask, float Strength, Vector2 Offset)
+    {
+        /// <summary>The same as the shader of the game: base * (mask * strength * (pattern - 1) + 1).</summary>
+        public uint Apply(uint texel, float u, float v, float patternU, float patternV)
+        {
+            var mask = Mask.Sample(u, v);
+            var pattern = Image.Sample(patternU + Offset.X, patternV - Offset.Y);
+            var strength = Strength / 255;
+            return Pack(
+                Red(texel) * (Red(mask) * strength * (Red(pattern) / 255f - 1) + 1),
+                Green(texel) * (Green(mask) * strength * (Green(pattern) / 255f - 1) + 1),
+                Blue(texel) * (Blue(mask) * strength * (Blue(pattern) / 255f - 1) + 1),
+                texel >> 24);
+        }
+    }
+
+    private sealed class VertexSet(float[] positions, float[] uvs, float[] patternUvs, float[] colors, Vector3[] normals)
     {
         private readonly int _count = positions.Length / 3;
-        private readonly Vector3[] _normals = new Vector3[positions.Length / 3];
 
         public Vector3 Position(int vertex) =>
             new(positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]);
@@ -435,21 +516,22 @@ public sealed class ModelPicture
             {
                 var (a, b, c) = ((int)indices[index], (int)indices[index + 1], (int)indices[index + 2]);
                 var normal = Vector3.Cross(Position(b) - Position(a), Position(c) - Position(a));
-                _normals[a] += normal;
-                _normals[b] += normal;
-                _normals[c] += normal;
+                normals[a] += normal;
+                normals[b] += normal;
+                normals[c] += normal;
             }
         }
 
         public Vertex[] Transform(Matrix3 turn, Vector3 center, float scale, float middleX, float middleY)
         {
             var hasUvs = uvs.Length >= _count * 2;
+            var hasPatternUvs = patternUvs.Length >= _count * 2;
             var hasAlpha = colors.Length >= _count * 4;
             var result = new Vertex[_count];
             for (var vertex = 0; vertex < _count; vertex++)
             {
                 var point = (Position(vertex) - center) * turn;
-                var normal = _normals[vertex] * turn;
+                var normal = normals[vertex] * turn;
                 normal = normal.LengthSquared > 0 ? Vector3.Normalize(normal) : Vector3.UnitZ;
                 // Both sides of a surface are visible, so it is lit from the side that is seen.
                 normal *= normal.Z < 0 ? -1 : 1;
@@ -459,6 +541,8 @@ public sealed class ModelPicture
                     point.Z,
                     hasUvs ? uvs[vertex * 2] : 0,
                     hasUvs ? uvs[vertex * 2 + 1] : 0,
+                    hasPatternUvs ? patternUvs[vertex * 2] : 0,
+                    hasPatternUvs ? patternUvs[vertex * 2 + 1] : 0,
                     Ambient + Diffuse * MathF.Max(0, Vector3.Dot(normal, Light)),
                     hasAlpha ? colors[vertex * 4 + 3] : 1);
             }

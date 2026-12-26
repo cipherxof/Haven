@@ -57,6 +57,39 @@ public sealed class ModelPictureTests
     public void A_document_without_a_mesh_has_no_picture() =>
         Assert.Null(ModelPicture.Create(new Mdn(), new Dictionary<uint, ResolvedTexture>()));
 
+    /// <param name="coordinates">The set that this kind of cloth uses for its pattern.</param>
+    [Theory]
+    [InlineData(0x1013, MdnVertexBuffer.TypeTextureCoords3)]
+    [InlineData(0x1014, MdnVertexBuffer.TypeTextureCoords2)]
+    public void Clothes_have_the_pattern_of_their_color_where_the_mask_lets_it_through(int flag, int coordinates)
+    {
+        var (white, black) = (Blocks(0xFFFF), Blocks(0x0000));
+        // Only the left half of the pattern is red.
+        var pattern = Blocks(0xF800, 0x001F);
+        var model = Square();
+        for (var type = MdnVertexBuffer.TypeTextureCoords0; type <= MdnVertexBuffer.TypeTextureCoords3; type++)
+        {
+            AddCoordinates(model, type, type == coordinates ? 0.25f : 0.75f);
+        }
+        model.Textures.AddRange([new MdnTexture { NameHash = 0x88 }, new MdnTexture { NameHash = 0x99 }]);
+        model.Materials[0] = new MdnMaterial
+        {
+            Flag = flag, DiffuseIndex = 0, UnknownR = BitConverter.HalfToInt16Bits((Half)1),
+            SpecularIndex = 1, FilterIndex = flag == 0x1014 ? 2 : 1, AmbientIndex = 2
+        };
+
+        Assert.True(IsRed(mask: white));
+        Assert.False(IsRed(mask: black));
+
+        bool IsRed(ResolvedTexture mask)
+        {
+            var textures = new Dictionary<uint, ResolvedTexture> { [0x77] = white, [0x88] = pattern, [0x99] = mask };
+            var (blue, green, redness, _) = Pixel(ModelPicture.Create(model, textures)!.Draw(0, Size, Size), Size / 2, Size / 2);
+            Assert.True(redness > 100);
+            return blue < 20 && green < 20;
+        }
+    }
+
     [Fact]
     public void Small_textures_are_smooth()
     {
@@ -71,19 +104,19 @@ public sealed class ModelPictureTests
         Assert.True(shades > 5, $"{shades} shades");
     }
 
-    /// <summary>Lets every vertex use the same place of a texture, or spreads it over the square.</summary>
-    private static void AddCoordinates(Mdn model, int type, float left, float? right = null)
+    [Fact]
+    public void The_bright_part_of_a_dark_model_does_not_turn_white()
     {
-        var element = model.VertexBuffers[0].GetElementByType(type);
-        element.Format = MdnVertexBuffer.FormatFloat;
-        element.GetFloatData().AddRange([left, 0.5f, right ?? left, 0.5f, right ?? left, 0.5f, left, 0.5f]);
-        model.VertexBuffers[0].Elements.Add(element);
-    }
+        const ushort dark = 0x1082, bright = 0x9CF3;
+        var model = Square();
+        AddCoordinates(model, MdnVertexBuffer.TypeTextureCoords0, 0, 1);
+        var texture = Blocks(dark, dark, dark, dark, dark, dark, dark, bright);
 
-    /// <summary>A DXT1 texture of blocks beside each other, with one color each.</summary>
-    private static ResolvedTexture Blocks(params ushort[] colors) => new(
-        (ushort)(4 * colors.Length), 4, 9,
-        colors.SelectMany(color => new byte[] { (byte)color, (byte)(color >> 8), (byte)color, (byte)(color >> 8), 0, 0, 0, 0 }).ToArray());
+        var pixels = ModelPicture.Create(model, new Dictionary<uint, ResolvedTexture> { [0x77] = texture })!.Draw(0, Size, Size);
+
+        var brightest = Enumerable.Range(0, Size).Max(x => Pixel(pixels, x, Size / 2).Red);
+        Assert.InRange(brightest, 150, 240);
+    }
 
     [Fact]
     public void Large_pictures_have_no_gaps()
@@ -100,19 +133,19 @@ public sealed class ModelPictureTests
         Assert.All(rows, row => Assert.Equal(new string('#', rows[0].Length), row));
     }
 
-    [Fact]
-    public void The_bright_part_of_a_dark_model_does_not_turn_white()
+    /// <summary>Lets every vertex use the same place of a texture, or spreads it over the square.</summary>
+    private static void AddCoordinates(Mdn model, int type, float left, float? right = null)
     {
-        const ushort dark = 0x1082, bright = 0x9CF3;
-        var model = Square();
-        AddCoordinates(model, MdnVertexBuffer.TypeTextureCoords0, 0, 1);
-        var texture = Blocks(dark, dark, dark, dark, dark, dark, dark, bright);
-
-        var pixels = ModelPicture.Create(model, new Dictionary<uint, ResolvedTexture> { [0x77] = texture })!.Draw(0, Size, Size);
-
-        var brightest = Enumerable.Range(0, Size).Max(x => Pixel(pixels, x, Size / 2).Red);
-        Assert.InRange(brightest, 150, 240);
+        var element = model.VertexBuffers[0].GetElementByType(type);
+        element.Format = MdnVertexBuffer.FormatFloat;
+        element.GetFloatData().AddRange([left, 0.5f, right ?? left, 0.5f, right ?? left, 0.5f, left, 0.5f]);
+        model.VertexBuffers[0].Elements.Add(element);
     }
+
+    /// <summary>A DXT1 texture of blocks beside each other, with one color each.</summary>
+    private static ResolvedTexture Blocks(params ushort[] colors) => new(
+        (ushort)(4 * colors.Length), 4, 9,
+        colors.SelectMany(color => new byte[] { (byte)color, (byte)(color >> 8), (byte)color, (byte)(color >> 8), 0, 0, 0, 0 }).ToArray());
 
     private static int Coverage(byte[] pixels) => pixels.Where((_, index) => index % 4 == 3).Count(alpha => alpha > 0);
 
