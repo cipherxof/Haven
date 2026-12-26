@@ -28,13 +28,10 @@ public sealed class GeoEffectChunkLayout
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(clone);
-        if (!_recordData.TryGetValue(source, out var record))
+        // One that was just added has no stored bytes, and neither has its copy.
+        if (CopyRecord(source) is { } record)
         {
-            throw new InvalidDataException("The source GEOM effect has no captured chunk-6 record.");
-        }
-        if (!_recordData.TryAdd(clone, record.ToArray()))
-        {
-            throw new InvalidOperationException("The cloned GEOM effect already has chunk-6 record data.");
+            AddRecord(clone, record);
         }
     }
 

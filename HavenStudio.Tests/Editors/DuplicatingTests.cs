@@ -138,6 +138,21 @@ public sealed class DuplicatingTests
         });
 
     [Fact]
+    public void An_effect_that_was_just_added_can_be_copied() => Run(
+        "main {\n}\n",
+        Markers(GeomFixtures.Marker(0xAAAAAA, 2, new Vector3(1, 0, 0))),
+        async (map, _, collision) =>
+        {
+            map.AddEffect(new Vector3(5, 6, 7));
+
+            await map.DuplicateSelectedAsync();
+
+            Assert.Equal(3, collision.Effects.Count);
+            Assert.Equal((6f, 7f), (collision.Effects[2].Y, collision.Effects[2].Z));
+            Assert.Equal(3, collision.Effects.Select(effect => effect.Effect.Name).Distinct().Count());
+        });
+
+    [Fact]
     public void A_copied_light_shines_at_its_new_place() => Run(TwoCrates, NoMarkers(), async (map, _, _) =>
     {
         using var temp = new TempDirectory();
