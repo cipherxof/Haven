@@ -372,6 +372,16 @@ public static class GcxDecompiler
             }
         }
 
+        private void ReadByteNumber()
+        {
+            int offset = _ptr - 1;
+            if (TryReadByte(out var value))
+            {
+                _activeBuilder.Append(value);
+                RecordLiteral(offset, 2, GcxLiteralEncoding.Byte, value);
+            }
+        }
+
         private void ReadLong()
         {
             int offset = _ptr - 1;
@@ -749,7 +759,7 @@ public static class GcxDecompiler
             switch (type)
             {
                 case 0x01: ReadShort(); break;
-                case 0x02: ReadUByte(); break;
+                case 0x02: ReadByteNumber(); break;
                 case 0x03: ReadUByte(); break;
                 case 0x04: ReadUByte(); break;
                 case 0x06: ReadStrCode(); break;

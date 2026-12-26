@@ -7,6 +7,7 @@ namespace HavenStudio.Formats.Gcx;
 public enum GcxLiteralEncoding
 {
     PackedNumber,
+    Byte,
     Int16,
     Int32
 }

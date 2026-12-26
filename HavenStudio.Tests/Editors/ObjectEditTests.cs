@@ -121,6 +121,48 @@ public sealed class ObjectEditTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Numbers from 63 to 255 have an encoding of their own in scripts.</summary>
+    [Theory]
+    [InlineData("63 128 255", 64, 200, 254, true)]
+    [InlineData("10 200 3", 300, -1, 100, false)]
+    public void Every_plain_number_of_a_position_can_be_changed(
+        string position, float x, float y, float z, bool keepsLength) =>
+        Run($"main {{\n    chara [07a516] [111111] -model crate -pos {position}\n}}\n", NoMarkers(), (map, gcx, _) =>
+        {
+            var before = gcx.CopyDocument();
+            var crate = Assert.Single(Objects(map));
+
+            Assert.True(crate.TryUpdatePosition(new Vector3(x, y, z)), crate.PositionEditMessage);
+
+            Assert.Equal(keepsLength, gcx.CopyDocument().Length == before.Length);
+            Assert.Contains($"-pos {x} {y} {z}", Text(crate.Placement.Binding!.Script.Bytes));
+            map.Undo();
+            Assert.Equal(before, gcx.CopyDocument());
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public void A_row_of_a_loop_with_many_rows_can_be_deleted()
+    {
+        var names = Enumerable.Range(1, 70).Select(index => $"[{index:x6}]").ToArray();
+        Run(
+            "main {\n    " + string.Format(Loop, names.Length, string.Join(" ", names.Select(name => $"crate {name}"))) + "}\n",
+            Markers(names.Select((_, index) => GeomFixtures.Marker((uint)index + 1, 2, new Vector3(index, 0, 0))).ToArray()),
+            (map, gcx, _) =>
+            {
+                var crate = Objects(map).Single(entity => entity.PositionX == 5);
+                Assert.True(crate.CanDuplicate);
+                map.SelectedOutlineItem = crate;
+
+                map.DeleteSelected();
+
+                Assert.False(map.HasNotice, map.Notice);
+                Assert.Equal(69, gcx.Placements.Count);
+                Assert.Equal(69, gcx.Placements[0].Binding!.Site.Foreach!.Repeat.Value);
+                return Task.CompletedTask;
+            });
+    }
+
     [Fact]
     public void Rotation_is_shown_in_degrees_and_turns_the_model() => Run(TwoCrates, NoMarkers(), (map, gcx, _) =>
     {

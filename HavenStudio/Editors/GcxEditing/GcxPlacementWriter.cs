@@ -595,6 +595,13 @@ public static class GcxPlacementWriter
             case GcxLiteralEncoding.PackedNumber:
                 bytes[literal.Offset] = (byte)((bytes[literal.Offset] & 0xC0) | (value + 1));
                 break;
+            case GcxLiteralEncoding.Byte:
+                if (bytes[literal.Offset] != 0x02)
+                {
+                    throw new InvalidDataException("Recorded GCX byte literal no longer matches the script bytes.");
+                }
+                bytes[literal.Offset + 1] = checked((byte)value);
+                break;
             case GcxLiteralEncoding.Int16:
                 if (bytes[literal.Offset] != 0x01)
                 {
@@ -677,6 +684,7 @@ public static class GcxPlacementWriter
         return literal.Encoding switch
         {
             GcxLiteralEncoding.PackedNumber => value is >= -1 and <= 62,
+            GcxLiteralEncoding.Byte => value is >= byte.MinValue and <= byte.MaxValue,
             GcxLiteralEncoding.Int16 => value is >= short.MinValue and <= short.MaxValue,
             GcxLiteralEncoding.Int32 => true,
             _ => false
