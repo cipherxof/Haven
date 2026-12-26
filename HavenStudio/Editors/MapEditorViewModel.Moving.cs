@@ -45,6 +45,33 @@ public sealed partial class MapEditorViewModel
             _manipulationController.PreviewPosition(target, target.Position);
         }
 
+        ReportTogether(multi, target, problems);
+    }
+
+    /// <summary>Turns things that are selected together around their middle. One undo brings all of them back.</summary>
+    private void TurnTogether(MultiSelectionEntity multi, MapManipulationTarget target, (Vector3 Axis, float Angle) turn)
+    {
+        var problems = new List<string>();
+        if (turn.Angle != 0)
+        {
+            var description = $"turn {Count(target.Parts.Count, "item")}";
+            using var group = _history.BeginGroup(description);
+            WritePlaces(
+                description,
+                target.Parts
+                    .Select(part => new NewPlace(
+                        (MapEntity)part.Entity,
+                        MapManipulationController.Around(target.Position, part.Position, turn.Axis, turn.Angle),
+                        turn))
+                    .ToArray(),
+                problems);
+            group.Complete();
+        }
+        ReportTogether(multi, target, problems);
+    }
+
+    private void ReportTogether(MultiSelectionEntity multi, MapManipulationTarget target, List<string> problems)
+    {
         if (multi.Items.Count > target.Parts.Count)
         {
             problems.Add($"{Count(multi.Items.Count - target.Parts.Count, "item")} stayed, because of a hidden layer or a place that cannot be changed here.");
@@ -67,24 +94,11 @@ public sealed partial class MapEditorViewModel
         PlaceScriptObjects(description, places, problems);
         PlaceMarkers(description, places, problems);
         PlaceLights(description, places);
-        foreach (var place in places)
+        // Markers and lights draw themselves again.
+        foreach (var placement in places.Select(place => place.Entity).OfType<PlacementEntity>())
         {
-            Show(place.Entity);
+            placement.RefreshTransformFromSource();
         }
-    }
-
-    /// <summary>Draws a thing where the map data has it now.</summary>
-    private void Show(MapEntity entity)
-    {
-        if (CreateManipulationTarget(entity) is { } target)
-        {
-            _manipulationController.PreviewPosition(target, target.Position);
-            if (CanTurn(entity))
-            {
-                _manipulationController.PreviewRotation(target, target.Rotation);
-            }
-        }
-        (entity as PlacementEntity)?.RefreshTransformFromSource();
     }
 
     private void PlaceScriptObjects(string description, IReadOnlyList<NewPlace> places, List<string> problems)
@@ -149,18 +163,27 @@ public sealed partial class MapEditorViewModel
         foreach (var file in places.Where(place => place.Entity is LightEntity).GroupBy(place => ((LightEntity)place.Entity).Session))
         {
             var lights = file
-                .Select(place => (Light: (LightEntity)place.Entity, Start: ((LightEntity)place.Entity).GetPosition()!.Value, End: place.Position))
+                .Select(place =>
+                {
+                    var light = (LightEntity)place.Entity;
+                    var direction = light.CanEditDirection ? light.GetDirection()?.Xyz : null;
+                    var turned = place.Turn is { } turn
+                        ? direction * Matrix3.CreateFromAxisAngle(turn.Axis, turn.Angle)
+                        : direction;
+                    return (Light: light, Start: (light.GetPosition()!.Value, direction), End: (place.Position, turned));
+                })
                 .ToArray();
             _history.Execute(
                 description,
-                () => Move(light => light.End),
-                () => Move(light => light.Start));
+                () => Move(isBack: false),
+                () => Move(isBack: true));
 
-            void Move(Func<(LightEntity Light, Vector3 Start, Vector3 End), Vector3> getPlace)
+            void Move(bool isBack)
             {
-                foreach (var item in lights)
+                foreach (var (light, start, end) in lights)
                 {
-                    item.Light.SetPositionDirect(getPlace(item));
+                    var (position, direction) = isBack ? start : end;
+                    light.SetPlaceDirect(position, direction);
                 }
                 // The lights are drawn again once for all of them.
                 file.Key.MarkDirty();

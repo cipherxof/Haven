@@ -24,14 +24,12 @@ internal static class MapGestures
         .Cast<LightEntity>();
 
     /// <summary>Opens the light file of the tests in the map.</summary>
-    public static async Task OpenLightsAsync(MapEditorViewModel map, string folder)
+    public static async Task OpenLightsAsync(MapEditorViewModel map, string folder, string file = "mo_st01_d.lt2")
     {
-        File.Copy(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Lit", "mo_st01_d.lt2"),
-            Path.Combine(folder, "mo_st01_d.lt2"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Lit", file), Path.Combine(folder, file));
         var workspace = new WorkspaceCatalog(folder, Endianness.Little);
         await workspace.ScanAsync();
-        await MapFixture.Pump(map.DiscoverLightsAsync(workspace, "mo_st01"));
+        await MapFixture.Pump(map.DiscoverLightsAsync(workspace, Path.GetFileNameWithoutExtension(file).Replace("_d", "")));
         map.LightsVisible = true;
     }
 
@@ -68,5 +66,21 @@ internal static class MapGestures
         Assert.Equal(axis, map.ActiveHandle);
         map.PointerMoved(end, control, isShiftHeld: false, isSnapSwitched);
         map.PointerReleased(end, control, isShiftHeld: false, isSnapSwitched: isSnapSwitched);
+    }
+
+    /// <summary>Turns a ring of the gizmo and holds it. The turn goes in steps of 15 degrees.</summary>
+    /// <returns>Where the pointer is.</returns>
+    public static Avalonia.Point HoldRing(MapEditorViewModel map, OpenGL3DControl control, MapDragAxis axis, int degrees)
+    {
+        var gizmo = map.GetGizmo(control)!;
+        var ring = gizmo.Rings.Single(ring => ring.Axis == axis);
+        // Arrows cross the ring.
+        var start = Enumerable.Range(0, 72).Select(step => step * Math.PI / 36)
+            .First(angle => gizmo.HitTest(ring.GetArc(angle, 0)[0]) == axis);
+        var end = ring.GetArc(start, degrees * Math.PI / 180)[^1];
+        map.PointerPressed(ring.GetArc(start, 0)[0], control);
+        map.PointerMoved(end, control, isShiftHeld: true);
+        Assert.Equal(degrees, map.TurnedDegrees);
+        return end;
     }
 }

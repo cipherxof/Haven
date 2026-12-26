@@ -1417,9 +1417,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
 
         var entity = (MapEntity)completion.Target.Entity;
-        if (completion.EndRotation is { } rotation)
+        if (completion.Turn is { } turn)
         {
-            FinishTurn(entity, completion.Target, rotation);
+            FinishTurn(entity, completion.Target, turn);
             return;
         }
         if (_isCopyDrag && entity is not NavigationEntity)

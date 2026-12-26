@@ -60,13 +60,13 @@ public readonly record struct MapDragUpdate(
     bool Started,
     bool IsTurn = false);
 
-/// <param name="EndRotation">In radians. Null when the target was moved and not turned.</param>
+/// <param name="Turn">How far the target was turned around an axis, in radians. Null when it was moved.</param>
 public readonly record struct MapPointerCompletion(
     bool IsClick,
     MapManipulationTarget? Target,
     Vector3 StartPosition,
     Vector3 EndPosition,
-    Vector3? EndRotation = null)
+    (Vector3 Axis, float Angle)? Turn = null)
 {
     public bool IsDrag => Target != null && !IsClick;
 }
@@ -80,6 +80,8 @@ public sealed class MapManipulationController
     private readonly SceneHost _sceneHost;
     private Point _pressPoint;
     private MapManipulationTarget? _target;
+    /// <summary>How the models were drawn before the drag. Not everything that is drawn for a marker turns with it.</summary>
+    private (Model3D Model, Vector3 Position, Vector3 Rotation)[] _start = [];
     private Vector3 _lastPosition;
     private bool _pointerPressed;
     private bool _dragging;
@@ -88,7 +90,6 @@ public sealed class MapManipulationController
     private MapDragAxis _handle;
     private GizmoRing? _ring;
     private double _turn;
-    private Vector3 _lastRotation;
 
     public MapManipulationController(SceneHost sceneHost)
     {
@@ -115,6 +116,7 @@ public sealed class MapManipulationController
 
     /// <summary>How far the object was turned since the button was pressed, in whole degrees.</summary>
     public int TurnedDegrees { get; private set; }
+    private float TurnedRadians => MathHelper.DegreesToRadians((float)TurnedDegrees);
 
     /// <param name="ring">The ring of the gizmo that is held.</param>
     public void PointerPressed(
@@ -125,9 +127,9 @@ public sealed class MapManipulationController
     {
         Cancel();
         _ring = ring;
-        _lastRotation = target?.Rotation ?? Vector3.Zero;
         _pressPoint = point;
         _target = target;
+        _start = target?.Models.Select(model => (model, model.Position, model.Rotation)).ToArray() ?? [];
         _handle = handle;
         _lastPosition = target?.Position ?? Vector3.Zero;
         _pointerPressed = true;
@@ -165,7 +167,7 @@ public sealed class MapManipulationController
         {
             _dragging = true;
             Turn(ring, point, isShiftHeld || step > 0 ? CoarseTurnStep : 1);
-            PreviewRotation(_target, _lastRotation);
+            PreviewTurn(_target, ring.Direction, TurnedRadians);
             update = new MapDragUpdate(_target, _target.Position, started, IsTurn: true);
             return true;
         }
@@ -195,7 +197,7 @@ public sealed class MapManipulationController
 
         var result = _dragging && _target != null
             ? new MapPointerCompletion(
-                false, _target, _target.Position, _lastPosition, _ring == null ? null : _lastRotation)
+                false, _target, _target.Position, _lastPosition, _ring == null ? null : (_ring.Direction, TurnedRadians))
             : !_movedBeyondThreshold
                 ? new MapPointerCompletion(true, _target, _target?.Position ?? Vector3.Zero, _lastPosition)
                 : default;
@@ -223,16 +225,14 @@ public sealed class MapManipulationController
 
     public void Cancel()
     {
-        if (_dragging && _target != null)
+        if (_dragging)
         {
-            if (_ring != null)
+            foreach (var (model, position, rotation) in _start)
             {
-                PreviewRotation(_target, _target.Rotation);
+                model.Position = position;
+                model.Rotation = rotation;
             }
-            else
-            {
-                PreviewPosition(_target, _target.Position);
-            }
+            _sceneHost.ViewportControl.RequestNextFrameRendering();
         }
         Release();
     }
@@ -244,6 +244,7 @@ public sealed class MapManipulationController
         _movedBeyondThreshold = false;
         _handle = MapDragAxis.None;
         _target = null;
+        _start = [];
         _ring = null;
         _turn = 0;
         TurnedDegrees = 0;
@@ -263,23 +264,37 @@ public sealed class MapManipulationController
         _sceneHost.ViewportControl.RequestNextFrameRendering();
     }
 
-    /// <param name="rotation">In radians.</param>
-    public void PreviewRotation(MapManipulationTarget target, Vector3 rotation)
+    /// <summary>Turns something around its position. Things that turn together also move around it.</summary>
+    /// <param name="angle">From where the target is, in radians.</param>
+    public void PreviewTurn(MapManipulationTarget target, Vector3 axis, float angle)
     {
-        foreach (var model in target.Models)
+        foreach (var part in target.Parts)
         {
-            model.Rotation = rotation;
+            var place = Around(target.Position, part.Position, axis, angle);
+            var rotation = EulerRotation.Turn(part.Rotation, axis, angle);
+            foreach (var model in part.Models)
+            {
+                model.Position = place;
+                model.Rotation = rotation;
+            }
         }
 
         _sceneHost.ViewportControl.RequestNextFrameRendering();
     }
 
+    /// <summary>Where a place gets when it is turned around another one.</summary>
+    public static Vector3 Around(Vector3 center, Vector3 place, Vector3 axis, float angle) =>
+        center + (place - center) * Matrix3.CreateFromAxisAngle(axis, angle);
+
+    /// <summary>Where the drag takes something that was at a place when the button was pressed.</summary>
+    public Vector3 Follow(Vector3 start) => _dragging && _target != null && _ring != null
+        ? Around(_target.Position, start, _ring.Direction, TurnedRadians)
+        : start + Offset;
+
     private void Turn(GizmoRing ring, Point point, int step)
     {
         _turn = ring.GetTurn(_pressPoint, point, _turn);
         TurnedDegrees = (int)Math.Round(_turn * 180 / Math.PI / step) * step;
-        _lastRotation = EulerRotation.Turn(
-            _target!.Rotation, ring.Direction, MathHelper.DegreesToRadians((float)TurnedDegrees));
     }
 
     /// <summary>

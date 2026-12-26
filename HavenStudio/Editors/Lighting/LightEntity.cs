@@ -303,6 +303,16 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         return true;
     }
 
+    /// <param name="direction">Null leaves it as it is.</param>
+    internal void SetPlaceDirect(Vector3 position, Vector3? direction)
+    {
+        if (direction is { } vector && GetDirection() is { } before)
+        {
+            SetDirectionVector(new Vector4(vector, before.W));
+        }
+        SetPositionDirect(position);
+    }
+
     private void SetPositionComponent(int component, float value)
     {
         if (!CanEditPosition || !float.IsFinite(value) || GetPointVector() is not { } before)

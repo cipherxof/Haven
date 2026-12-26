@@ -517,9 +517,7 @@ public sealed class ObjectEditTests
         map.SelectItems(crates);
         var control = CreateViewport(new Vector3(2.5f, 3.5f, 4.5f));
         var gizmo = map.GetGizmo(control)!;
-        // It is in the middle, and only moves.
         Assert.Equal(PointAt(control, new Vector3(2.5f, 3.5f, 4.5f)), gizmo.Center);
-        Assert.Empty(gizmo.Rings);
 
         DragArrow(map, control, MapDragAxis.X, release: false);
         var distance = map.DragOffset.X;

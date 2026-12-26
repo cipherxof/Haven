@@ -42,7 +42,10 @@ public sealed partial class MapEditorViewModel
             : null;
     }
 
-    private bool CanTurnSelection => CanTurn(_selectedEntity);
+    private bool CanTurnSelection => _selectedEntity is MultiSelectionEntity multi
+        // Turning only a part of them would tear them apart. Lights without a direction just move along.
+        ? multi.Items.Where(CanMove).All(item => CanTurn(item) || item is LightEntity)
+        : CanTurn(_selectedEntity);
 
     private static bool CanTurn(MapEntity? entity) => entity switch
     {
@@ -52,8 +55,14 @@ public sealed partial class MapEditorViewModel
         _ => false
     };
 
-    private void FinishTurn(MapEntity entity, MapManipulationTarget target, Vector3 rotation)
+    private void FinishTurn(MapEntity entity, MapManipulationTarget target, (Vector3 Axis, float Angle) turn)
     {
+        if (entity is MultiSelectionEntity multi)
+        {
+            TurnTogether(multi, target, turn);
+            return;
+        }
+        var rotation = EulerRotation.Turn(target.Rotation, turn.Axis, turn.Angle);
         if (entity is CameraEntity camera)
         {
             ChangeCamera(camera, $"turn {camera.DisplayName.ToLowerInvariant()}", camera.Camera.TurnTo(rotation));
@@ -68,7 +77,7 @@ public sealed partial class MapEditorViewModel
         };
         if (problem != null)
         {
-            _manipulationController.PreviewRotation(target, target.Rotation);
+            _manipulationController.PreviewTurn(target, turn.Axis, 0);
         }
         (entity as PlacementEntity)?.RefreshTransformFromSource();
         SetManipulationStatus(problem ?? string.Empty);

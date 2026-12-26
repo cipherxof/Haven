@@ -53,7 +53,7 @@ public sealed partial class MapEditorViewModel
         ? multi.Items
             .Where(IsLayerShown)
             // The stored places do not change until the end of a drag.
-            .Select(item => CanMove(item) ? GetMarkPosition(item) + DragOffset : GetMarkPosition(item))
+            .Select(item => CanMove(item) && GetMarkPosition(item) is { } place ? _manipulationController.Follow(place) : GetMarkPosition(item))
             .OfType<Vector3>()
             .ToArray()
         : [];
