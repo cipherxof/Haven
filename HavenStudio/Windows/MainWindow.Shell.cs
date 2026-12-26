@@ -285,6 +285,7 @@ public partial class MainWindow
             (Key.P, false) => () => Run(TogglePrefabs),
             (Key.B, false) => () => Run(ToggleScenePanel),
             (>= Key.D1 and <= Key.D5, false) => () => Run(() => _viewModel.SelectedModeIndex = e.Key - Key.D1),
+            (>= Key.D1 and <= Key.D9, true) when _viewModel.IsMapSelected => () => Run(() => _viewModel.SetBookmark(e.Key - Key.D0)),
             (Key.S, false) when _viewModel.IsScriptingSelected && _viewModel.GcxEditor.HasDocument => SaveGcxScriptAsync,
             (Key.S, false) => SaveMapAsync,
             (Key.I, false) when _viewModel.IsMapSelected => () => Run(ToggleInspector),
@@ -378,6 +379,7 @@ public partial class MainWindow
             new("Encrypt or decrypt a folder", string.Empty, () => OnEncryptDecryptFolder(this, new RoutedEventArgs())),
             new("String hashing", string.Empty, () => OnStringHashing(this, new RoutedEventArgs()))
         ]);
+        commands.AddRange(BuildBookmarkCommands());
         return commands;
     }
 }

@@ -131,10 +131,34 @@ namespace Avalonia3DControl
         public CameraMode CameraMode
         {
             get => _cameraMode;
-            set => _cameraMode = value;
+            set
+            {
+                _cameraMode = value;
+                if (value == CameraMode.Editor && _editorCameraController == null)
+                {
+                    _editorCameraController = CreateEditorCamera();
+                }
+            }
         }
 
+        /// <summary>The camera of the editor mode. It can be placed before the first frame.</summary>
         public EditorCameraController? EditorCamera => _editorCameraController;
+
+        private EditorCameraController CreateEditorCamera()
+        {
+            var camera = new EditorCameraController(Scene);
+            camera.SetSpeedScale(_cameraSpeedScale);
+            camera.CameraChanged += () =>
+            {
+                // Without this the scene camera changes only when the next frame is drawn.
+                if (Bounds.Width >= 1 && Bounds.Height >= 1)
+                {
+                    UpdateCamera((float)(Bounds.Width / Bounds.Height));
+                }
+                ViewChanged?.Invoke();
+            };
+            return camera;
+        }
         
         /// <summary>
         /// Controls visibility of the gradient bar UI.
@@ -316,20 +340,8 @@ namespace Avalonia3DControl
                 _renderer.SetGradientBarVisible(_gradientBarVisible);
                 
                 // 初始化相机控制器 (based on camera mode)
-                if (_cameraMode == CameraMode.Editor)
+                if (_editorCameraController != null && _cameraMode == CameraMode.Editor)
                 {
-                    _editorCameraController = new EditorCameraController(Scene);
-                    _editorCameraController.SetSpeedScale(_cameraSpeedScale);
-                    _editorCameraController.CameraChanged += () =>
-                    {
-                        // Without this the scene camera changes only when the next frame is drawn.
-                        if (Bounds.Width >= 1 && Bounds.Height >= 1)
-                        {
-                            UpdateCamera((float)(Bounds.Width / Bounds.Height));
-                        }
-                        ViewChanged?.Invoke();
-                    };
-
                     _editorInputHandler = new EditorInputHandler(_editorCameraController);
                     _editorInputHandler.RenderRequested += () => RequestNextFrameRendering();
                     _editorInputHandler.FocusRequested += () => Focus();

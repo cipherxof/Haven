@@ -61,6 +61,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private int _snapStep = DefaultSnapStep;
     private bool _letAgentsUseWindow = true;
     private float _flySpeed = 1;
+    private IReadOnlyList<StageViews> _stageViews = [];
 
     private const int DefaultSnapStep = 100;
 
@@ -186,6 +187,16 @@ public sealed class SettingsStore : INotifyPropertyChanged
     public void SetMinimapScale(string picture, Services.MinimapProjection scale)
     {
         _minimapScales[picture] = scale;
+        Save();
+    }
+
+    /// <summary>What is remembered of the camera in a stage.</summary>
+    public StageViews GetStageViews(string folder) =>
+        _stageViews.FirstOrDefault(views => views.Folder == folder) ?? new StageViews(folder);
+
+    public void SetStageViews(StageViews views)
+    {
+        _stageViews = StageViews.Remember(_stageViews, views);
         Save();
     }
 
@@ -351,6 +362,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _snapStep = dto.SnapStep > 0 ? dto.SnapStep : DefaultSnapStep;
                 _letAgentsUseWindow = dto.LetAgentsUseWindow;
                 _flySpeed = dto.FlySpeed;
+                _stageViews = dto.StageViews ?? [];
             }
         }
         catch (Exception ex)
@@ -385,7 +397,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 IsSnapping = _isSnapping,
                 SnapStep = _snapStep,
                 LetAgentsUseWindow = _letAgentsUseWindow,
-                FlySpeed = _flySpeed
+                FlySpeed = _flySpeed,
+                StageViews = _stageViews.ToArray()
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
@@ -418,5 +431,6 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public int SnapStep { get; set; } = DefaultSnapStep;
         public bool LetAgentsUseWindow { get; set; } = true;
         public float FlySpeed { get; set; } = 1;
+        public StageViews[]? StageViews { get; set; }
     }
 }

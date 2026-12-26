@@ -67,6 +67,8 @@
                 <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding MapEditor.Polygons.Text}"/>
             </StackPanel>
             <TextBlock Classes="muted" VerticalAlignment="Center" IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.SceneSummary}"/>
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding BookmarkText}"
+                       IsVisible="{Binding BookmarkText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
             <TextBlock Classes="muted" MinWidth="82" VerticalAlignment="Center" IsVisible="{Binding IsMapSelected}" Text="{Binding FlySpeedText}"
                        ToolTip.Tip="Flying speed. Hold the right mouse button and turn the wheel to change it."/>
             <TextBlock Classes="muted" MinWidth="220" TextAlignment="Right" VerticalAlignment="Center"

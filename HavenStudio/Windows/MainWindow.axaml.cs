@@ -76,6 +76,7 @@ public partial class MainWindow : Window
         ConfigureWindowChrome();
         WindowPlacer.Restore(this, SettingsStore.Current.Window);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        BuildBookmarkMenus();
         _viewModel.Palette.SetCommands(BuildPaletteCommands());
         _viewModel.SceneHost.ViewportControl.IsHitTestVisible = true;
         _viewModel.SceneHost.ViewportControl.Focusable = true;
@@ -350,6 +351,12 @@ public partial class MainWindow : Window
         if (e.Key == Key.V)
         {
             _viewModel.IsOverhead = !_viewModel.IsOverhead;
+            e.Handled = true;
+            return;
+        }
+        if (e is { Key: >= Key.D1 and <= Key.D9, KeyModifiers: KeyModifiers.Shift })
+        {
+            _viewModel.GoToBookmark(e.Key - Key.D0);
             e.Handled = true;
             return;
         }

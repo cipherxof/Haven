@@ -8,6 +8,7 @@ using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Materials;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Mdn;
+using HavenStudio.Services;
 using HavenStudio.Services.Workspace;
 using OpenTK.Mathematics;
 
@@ -107,6 +108,27 @@ public sealed class SceneHost
     public (Vector3 Position, Vector3 Direction) CurrentView => ViewportControl.EditorCamera is { } camera
         ? (camera.Position, camera.Forward)
         : (Scene.Camera.Position, Vector3.Normalize(Scene.Camera.Target - Scene.Camera.Position));
+
+    /// <summary>The view of the viewer as it can be stored. Null in a viewport without an editor camera.</summary>
+    public CameraView? View => ViewportControl.EditorCamera is { } camera
+        ? new CameraView(camera.Position.X, camera.Position.Y, camera.Position.Z, camera.Yaw, camera.Pitch)
+        : null;
+
+    public void GoTo(CameraView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        if (ViewportControl.EditorCamera is not { } camera)
+        {
+            return;
+        }
+        if (!IsOverhead)
+        {
+            // The view can look straight down, and leaving that returns to here.
+            _viewBeforeOverhead = (camera.Position, camera.Position + camera.Forward);
+        }
+        camera.SetView(new Vector3(view.X, view.Y, view.Z), view.Yaw, view.Pitch);
+        ViewportControl.RequestNextFrameRendering();
+    }
 
     /// <summary>Shows what a camera of the map sees, until <see cref="CloseCamera"/>.</summary>
     public void ShowCamera(StageCamera camera)

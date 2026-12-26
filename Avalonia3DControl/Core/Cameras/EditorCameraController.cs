@@ -104,6 +104,14 @@ namespace Avalonia3DControl.Core.Cameras
             OnCameraChanged();
         }
 
+        public void SetView(Vector3 position, float yaw, float pitch)
+        {
+            _position = position;
+            _yaw = yaw;
+            _pitch = Math.Clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT);
+            OnCameraChanged();
+        }
+
         public void LookAt(Vector3 target)
         {
             var direction = Vector3.Normalize(target - _position);

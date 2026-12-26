@@ -590,6 +590,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             return;
         }
 
+        LeaveView();
         var snapshot = _workspaceSession.Snapshot!;
         _fileNodes = BuildNodes(snapshot);
         ShowFiles();
@@ -621,6 +622,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             return;
         }
 
+        // A new GEOM moves the camera to show all of it.
+        RestoreView(folderPath);
         GcxEditor.SetGeomFile(CollisionEditor.GeomFile);
 
         var gcxPath = snapshot.WithExtension(".gcx").FirstOrDefault()?.Path;
