@@ -448,11 +448,30 @@ public sealed class ModelPicture
 
     private sealed record Level(uint[] Colors, int Width, int Height)
     {
+        /// <summary>Mixes the four nearest texels, as a graphics card does. Many textures of clothes and skin are small.</summary>
         public uint Sample(float u, float v)
         {
-            var x = (int)((u - MathF.Floor(u)) * Width);
-            var y = (int)((v - MathF.Floor(v)) * Height);
-            return Colors[Math.Clamp(y, 0, Height - 1) * Width + Math.Clamp(x, 0, Width - 1)];
+            // In 256ths of a texel, from the middle of the texel at the left and top.
+            var x = (int)((u - MathF.Floor(u)) * Width * 256) - 128;
+            var y = (int)((v - MathF.Floor(v)) * Height * 256) - 128;
+            var (partX, partY) = ((uint)(x & 0xFF), (uint)(y & 0xFF));
+            var left = Wrap(x >> 8, Width);
+            var right = Wrap((x >> 8) + 1, Width);
+            var top = Wrap(y >> 8, Height) * Width;
+            var bottom = Wrap((y >> 8) + 1, Height) * Width;
+            return Mix(
+                Mix(Colors[top + left], Colors[top + right], partX),
+                Mix(Colors[bottom + left], Colors[bottom + right], partX), partY);
+        }
+
+        private static int Wrap(int place, int size) => place < 0 ? size - 1 : place >= size ? 0 : place;
+
+        /// <summary>Mixes all four parts of two colors, two of them at once.</summary>
+        private static uint Mix(uint from, uint to, uint part)
+        {
+            var even = ((from & 0xFF00FF) * (256 - part) + (to & 0xFF00FF) * part) >> 8 & 0xFF00FF;
+            var odd = (from >> 8 & 0xFF00FF) * (256 - part) + (to >> 8 & 0xFF00FF) * part & 0xFF00FF00;
+            return even | odd;
         }
 
         public Level Halve()

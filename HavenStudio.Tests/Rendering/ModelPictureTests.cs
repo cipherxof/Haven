@@ -57,6 +57,34 @@ public sealed class ModelPictureTests
     public void A_document_without_a_mesh_has_no_picture() =>
         Assert.Null(ModelPicture.Create(new Mdn(), new Dictionary<uint, ResolvedTexture>()));
 
+    [Fact]
+    public void Small_textures_are_smooth()
+    {
+        var model = Square();
+        AddCoordinates(model, MdnVertexBuffer.TypeTextureCoords0, 0, 1);
+        var picture = ModelPicture.Create(model, new Dictionary<uint, ResolvedTexture> { [0x77] = Blocks(0x0000, 0xFFFF) })!;
+
+        var pixels = picture.Draw(0, Size, Size);
+
+        var shades = Enumerable.Range(0, Size).Select(x => Pixel(pixels, x, Size / 2)).Where(pixel => pixel.Alpha == 255)
+            .Select(pixel => pixel.Red).Distinct().Count();
+        Assert.True(shades > 5, $"{shades} shades");
+    }
+
+    /// <summary>Lets every vertex use the same place of a texture, or spreads it over the square.</summary>
+    private static void AddCoordinates(Mdn model, int type, float left, float? right = null)
+    {
+        var element = model.VertexBuffers[0].GetElementByType(type);
+        element.Format = MdnVertexBuffer.FormatFloat;
+        element.GetFloatData().AddRange([left, 0.5f, right ?? left, 0.5f, right ?? left, 0.5f, left, 0.5f]);
+        model.VertexBuffers[0].Elements.Add(element);
+    }
+
+    /// <summary>A DXT1 texture of blocks beside each other, with one color each.</summary>
+    private static ResolvedTexture Blocks(params ushort[] colors) => new(
+        (ushort)(4 * colors.Length), 4, 9,
+        colors.SelectMany(color => new byte[] { (byte)color, (byte)(color >> 8), (byte)color, (byte)(color >> 8), 0, 0, 0, 0 }).ToArray());
+
     private static int Coverage(byte[] pixels) => pixels.Where((_, index) => index % 4 == 3).Count(alpha => alpha > 0);
 
     private static (int Blue, int Green, int Red, int Alpha) Pixel(byte[] pixels, int x, int y)
