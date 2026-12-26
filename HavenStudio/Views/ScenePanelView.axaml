@@ -46,6 +46,7 @@
                      Selection="{Binding SceneTree.Selection}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      KeyDown="OnListKeyDown"
+                     ContextRequested="OnMenuRequested"
                      DoubleTapped="OnListDoubleTapped">
                 <ListBox.Styles>
                     <Style Selector="ListBoxItem">

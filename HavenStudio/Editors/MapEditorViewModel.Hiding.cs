@@ -47,11 +47,15 @@ public sealed partial class MapEditorViewModel
         _collisionEditor.SetAllEffectsVisible(true);
     }
 
+    public bool CanLockSelection => SelectedTogether().Any(item => item is PlacementEntity);
+
+    public bool IsSelectionLocked => SelectedTogether().OfType<PlacementEntity>().All(placement => placement.IsLocked);
+
     /// <summary>Locks the selected objects, or unlocks them when all of them are locked.</summary>
     public void ToggleLock()
     {
         var objects = SelectedTogether().OfType<PlacementEntity>().ToArray();
-        var isLocked = !objects.All(placement => placement.IsLocked);
+        var isLocked = !IsSelectionLocked;
         foreach (var placement in objects)
         {
             placement.IsLocked = isLocked;

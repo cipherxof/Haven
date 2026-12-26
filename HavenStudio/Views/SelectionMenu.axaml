@@ -1,0 +1,18 @@
+<ContextMenu xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="HavenStudio.Views.SelectionMenu">
+    <MenuItem x:Name="FrameItem" Header="Frame" InputGesture="F" Click="OnFrame"/>
+    <MenuItem x:Name="DuplicateItem" Header="Duplicate" InputGesture="Ctrl+D" Click="OnDuplicate"/>
+    <MenuItem x:Name="DeleteItem" Header="Delete" InputGesture="Delete" Click="OnDelete"/>
+    <MenuItem x:Name="PlaceLine" Header="-"/>
+    <MenuItem x:Name="DropItem" Header="Drop to ground" InputGesture="End" Click="OnDrop"/>
+    <MenuItem x:Name="AlignItem" Header="Align to ground" InputGesture="Shift+End" Click="OnAlign"/>
+    <MenuItem x:Name="FindLine" Header="-"/>
+    <MenuItem x:Name="SameModelItem" Header="Select all with this model" Click="OnSelectSameModel"/>
+    <MenuItem x:Name="ScriptItem" Header="Show in script" Click="OnShowInScript"/>
+    <MenuItem x:Name="ViewLine" Header="-"/>
+    <MenuItem x:Name="HideItem" Header="Hide" InputGesture="H" Click="OnHide"/>
+    <MenuItem x:Name="IsolateItem" Header="Show only this" InputGesture="Shift+H" Click="OnIsolate"/>
+    <MenuItem Header="Show all" InputGesture="Alt+H" Click="OnShowAll"/>
+    <MenuItem x:Name="LockItem" InputGesture="L" Click="OnLock"/>
+</ContextMenu>

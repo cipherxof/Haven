@@ -115,6 +115,16 @@ public partial class ScenePanelView : UserControl
         }
     }
 
+    /// <summary>The right button has selected the row already, unless it was one of several that are selected.</summary>
+    private void OnMenuRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (_tree?.SelectedRow is SceneTreeRow { IsGroup: false } && TopLevel.GetTopLevel(this) is MainWindow window)
+        {
+            window.OpenSelectionMenu(SceneList, isOnSelection: true);
+            e.Handled = true;
+        }
+    }
+
     private void OnListKeyDown(object? sender, KeyEventArgs e)
     {
         if (_tree?.SelectedRow is not SceneTreeRow row)

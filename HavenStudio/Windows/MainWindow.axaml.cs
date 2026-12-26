@@ -35,6 +35,9 @@ namespace HavenStudio.Windows;
 
 public partial class MainWindow : Window
 {
+    /// <summary>A pointer that moves less than this has not been dragged.</summary>
+    private const double ClickDistance = 4;
+
     private static readonly ILogger _log = Log.ForContext<MainWindow>();
 
     private readonly MainWindowViewModel _viewModel;
@@ -44,6 +47,9 @@ public partial class MainWindow : Window
     private readonly GcxEditorView? _gcxEditorView;
     private Point? _lastViewportPointerPosition;
     private bool _frameOnRelease;
+    private readonly SelectionMenu _selectionMenu = new();
+    /// <summary>Where the right button went down, until the pointer moves too far for a click.</summary>
+    private (Point Point, OpenTK.Mathematics.Matrix4 View)? _rightPress;
     private readonly HashSet<DispatcherTimer> _transientTimers = [];
     private bool _isClosed;
 
@@ -330,9 +336,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.Key == Key.H && (_viewModel.MapEditor.IsCollisionMode
-                ? TryChangeCollisionView(e.KeyModifiers)
-                : TryChangeObjectView(e.KeyModifiers)))
+        if (e.Key == Key.H && TryChangeView(e.KeyModifiers))
         {
             e.Handled = true;
             return;
@@ -439,6 +443,7 @@ public partial class MainWindow : Window
         viewport.AddHandler(InputElement.PointerReleasedEvent, OnViewportPointerReleased, RoutingStrategies.Tunnel, true);
         viewport.AddHandler(InputElement.PointerCaptureLostEvent, OnViewportPointerCaptureLost, RoutingStrategies.Tunnel, true);
         viewport.AddHandler(InputElement.PointerExitedEvent, OnViewportPointerExited, RoutingStrategies.Direct, true);
+        viewport.AddHandler(InputElement.PointerWheelChangedEvent, OnViewportWheel, RoutingStrategies.Tunnel, true);
         viewport.AddHandler(InputElement.DoubleTappedEvent, OnViewportDoubleTapped, RoutingStrategies.Bubble, true);
     }
 
@@ -450,6 +455,7 @@ public partial class MainWindow : Window
         viewport.RemoveHandler(InputElement.PointerReleasedEvent, OnViewportPointerReleased);
         viewport.RemoveHandler(InputElement.PointerCaptureLostEvent, OnViewportPointerCaptureLost);
         viewport.RemoveHandler(InputElement.PointerExitedEvent, OnViewportPointerExited);
+        viewport.RemoveHandler(InputElement.PointerWheelChangedEvent, OnViewportWheel);
         viewport.RemoveHandler(InputElement.DoubleTappedEvent, OnViewportDoubleTapped);
     }
 
@@ -466,6 +472,10 @@ public partial class MainWindow : Window
         var viewport = _viewModel.SceneHost.ViewportControl;
         var point = e.GetPosition(viewport);
         _lastViewportPointerPosition = point;
+        if (_rightPress is { } press && !IsClick(press.Point, point))
+        {
+            _rightPress = null;
+        }
         _viewModel.MapEditor.PointerMoved(
             point,
             viewport,
@@ -478,6 +488,10 @@ public partial class MainWindow : Window
             buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed,
             e.KeyModifiers.HasFlag(KeyModifiers.Alt));
     }
+
+    internal bool TryChangeView(KeyModifiers modifiers) => _viewModel.MapEditor.IsCollisionMode
+        ? TryChangeCollisionView(modifiers)
+        : TryChangeObjectView(modifiers);
 
     /// <summary>H hides the selected collision, Shift+H shows only it and Alt+H shows everything.</summary>
     private bool TryChangeCollisionView(KeyModifiers modifiers)
@@ -520,7 +534,11 @@ public partial class MainWindow : Window
         }
 
         var viewport = _viewModel.SceneHost.ViewportControl;
-        if (!e.GetCurrentPoint(viewport).Properties.IsLeftButtonPressed)
+        var buttons = e.GetCurrentPoint(viewport).Properties;
+        _rightPress = buttons is { IsRightButtonPressed: true, IsLeftButtonPressed: false }
+            ? (e.GetPosition(viewport), viewport.Scene.Camera.GetViewMatrix())
+            : null;
+        if (!buttons.IsLeftButtonPressed)
         {
             return;
         }
@@ -536,8 +554,35 @@ public partial class MainWindow : Window
             e.KeyModifiers.HasFlag(KeyModifiers.Alt));
     }
 
+    /// <summary>The wheel belongs to the camera, also while the right button is held.</summary>
+    private void OnViewportWheel(object? sender, PointerWheelEventArgs e) => _rightPress = null;
+
+    private static bool IsClick(Point start, Point end) => ((Vector)(end - start)).Length < ClickDistance;
+
+    /// <summary>
+    /// The right button turns the camera, and other keys fly while it is held. Only a click that did neither opens the
+    /// menu.
+    /// </summary>
+    private void OnRightReleased(Point point)
+    {
+        var viewport = _viewModel.SceneHost.ViewportControl;
+        if (_rightPress is { } press && IsClick(press.Point, point) &&
+            press.View == viewport.Scene.Camera.GetViewMatrix())
+        {
+            OpenSelectionMenu(viewport, _viewModel.MapEditor.PointAt(point, viewport));
+        }
+        _rightPress = null;
+    }
+
+    internal void OpenSelectionMenu(Control target, bool isOnSelection) =>
+        _selectionMenu.Open(this, _viewModel, target, isOnSelection);
+
     private void OnViewportPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (CanUsePointer && e.InitialPressMouseButton == MouseButton.Right)
+        {
+            OnRightReleased(e.GetPosition(_viewModel.SceneHost.ViewportControl));
+        }
         if (!CanUsePointer || e.InitialPressMouseButton != MouseButton.Left)
         {
             return;
@@ -726,6 +771,7 @@ public partial class MainWindow : Window
     {
         _fileExplorerView?.CloseContextMenu();
         _gcxEditorView?.CloseContextMenu();
+        _selectionMenu.Close();
     }
 
     private async Task OpenPathAsync(WorkspacePath path)

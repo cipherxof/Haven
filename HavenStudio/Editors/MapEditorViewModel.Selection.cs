@@ -105,6 +105,36 @@ public sealed partial class MapEditorViewModel
         SelectEntities(selected);
     }
 
+    /// <summary>Selects what is under the pointer, for a menu. Anything that is already selected keeps the whole selection.</summary>
+    /// <returns>Whether there is something under the pointer.</returns>
+    public bool PointAt(Point point, OpenGL3DControl control)
+    {
+        SetSpawnPoint(point, control);
+        if (PickEntityAt(point, control) is not { } entity)
+        {
+            return false;
+        }
+        if (!SelectedTogether().Any(item => ReferenceEquals(KeyOf(item), KeyOf(entity))))
+        {
+            SelectEntity(entity);
+        }
+        return true;
+    }
+
+    public bool CanSelectSameModel => SelectedTogether().Any(item => item is PlacementEntity);
+
+    /// <summary>Selects all objects with the models of the selected objects, for example to give them another one.</summary>
+    public void SelectSameModel()
+    {
+        var selected = SelectedTogether().OfType<PlacementEntity>().ToArray();
+        var models = selected.Select(placement => placement.Placement.ModelHash).ToHashSet();
+        // The scene list shows the last one.
+        SelectEntities([
+            .. _placements.Values.Where(placement => models.Contains(placement.Placement.ModelHash)).Except(selected),
+            .. selected
+        ]);
+    }
+
     public void ClearMultiSelection()
     {
         if (_selectedEntity is MultiSelectionEntity)
