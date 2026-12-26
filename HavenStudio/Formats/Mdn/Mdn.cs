@@ -125,8 +125,9 @@ public sealed class Mdn
 
         // Face buffers
         FaceBuffers.Clear();
+        long faceStart = stream.Position;
         for (int i = 0; i < Header.MeshCount; i++)
-            FaceBuffers.Add(MdnFaceBuffer.ReadFrom(r, Faces, VertexIndices[i]));
+            FaceBuffers.Add(MdnFaceBuffer.ReadFrom(r, Faces, VertexIndices[i], faceStart, faceStart + Header.FaceBufferSize));
 
         r.Align(0x10);
     }

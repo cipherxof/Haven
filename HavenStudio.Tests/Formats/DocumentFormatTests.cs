@@ -196,6 +196,28 @@ public sealed class DocumentFormatTests
         Assert.Equal(document.Bounds!.MaxX, restored.Bounds.MaxX);
     }
 
+    [Fact]
+    public void Mdn_faces_are_read_from_their_offsets_and_written_back_there()
+    {
+        // The square as two faces. Some models of SaveMGO have a gap between them.
+        var document = TestSupport.GameFixtures.Square(textureHash: 0x77);
+        document.Faces[0].Count = 3;
+        document.Faces.Add(new MdnFace { Type = document.Faces[0].Type, Count = 3, Offset = 8 });
+        document.VertexIndices[0].FaceSectionCount = 2;
+        using var stream = new MemoryStream();
+        MdnFile.Write(stream, document, Endianness.Big);
+        var data = stream.ToArray();
+        // The faces are the last 16 bytes of the file.
+        new byte[] { 0xAB, 0xCD, 0, 0, 0, 2, 0, 3, 0, 0 }.CopyTo(data, data.Length - 10);
+
+        var restored = MdnFile.Read(new MemoryStream(data));
+        using var written = new MemoryStream();
+        MdnFile.Write(written, restored, Endianness.Big);
+
+        Assert.Equal([0, 1, 2, 0, 2, 3], restored.FaceBuffers[0].Indices);
+        Assert.Equal(data, written.ToArray());
+    }
+
     [Theory]
     [InlineData(Endianness.Big)]
     [InlineData(Endianness.Little)]
