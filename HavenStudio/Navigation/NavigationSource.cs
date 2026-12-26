@@ -30,9 +30,17 @@ public static class NavigationSource
     public static NavTriangle[] Extract(GeomFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
+        return Extract(file, file.GeomBlocks);
+    }
+
+    /// <param name="blocks">Blocks of the ground, or of a mesh that objects refer to. The latter are around the object.</param>
+    public static NavTriangle[] Extract(GeomFile file, IEnumerable<GeoBlock> blocks)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(blocks);
 
         var triangles = new List<NavTriangle>();
-        foreach (var block in file.GeomBlocks)
+        foreach (var block in blocks)
         {
             if (!file.BlockFaceData.TryGetValue(block, out var faces) || faces.Count == 0 ||
                 !file.BlockVertexData.TryGetValue(block, out var vertices) ||

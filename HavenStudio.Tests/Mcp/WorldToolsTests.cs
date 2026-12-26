@@ -176,7 +176,7 @@ public sealed class WorldToolsTests
     }
 
     /// <summary>A flat floor of twelve metres.</summary>
-    private static string WriteFloor(TempDirectory temp)
+    internal static string WriteFloor(TempDirectory temp)
     {
         const float size = 12000;
         var path = temp.GetPath("floor.gltf");

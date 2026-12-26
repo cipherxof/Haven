@@ -1,0 +1,54 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editors="clr-namespace:HavenStudio.Editors"
+        xmlns:check="clr-namespace:HavenStudio.Editors.MapCheck"
+        x:Class="HavenStudio.Windows.MapCheckWindow"
+        x:DataType="editors:MapCheckViewModel"
+        Title="Check the map"
+        Width="460" Height="680" MinWidth="380" MinHeight="320"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource AppTextBrush}">
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="16,14">
+            <TextBlock Classes="heading" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Summary}"/>
+            <Button Grid.Column="1" Classes="primary" Margin="12,0,0,0" VerticalAlignment="Top" Content="Check again" IsEnabled="{Binding !IsRunning}" Click="OnCheckAgain"
+                    ToolTip.Tip="Look at the map again, with all edits since then"/>
+        </Grid>
+        <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" IsVisible="{Binding IsRunning}"/>
+        <TextBlock DockPanel.Dock="Bottom" Margin="16,10" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" Text="{Binding Message}"/>
+        <ScrollViewer>
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Findings}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="check:MapFinding">
+                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnShow"
+                                    Theme="{StaticResource QuietButtonTheme}" Focusable="True" Padding="16,9" CornerRadius="0">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <LucideIcon Kind="CircleX" Foreground="{DynamicResource MemoryDangerBrush}" VerticalAlignment="Top" Margin="0,1,11,0"
+                                                       IsVisible="{Binding IsProblem}" ToolTip.Tip="Problem"/>
+                                    <LucideIcon Kind="TriangleExclamationPoint" Foreground="{DynamicResource MemoryCautionBrush}" VerticalAlignment="Top" Margin="0,1,11,0"
+                                                       IsVisible="{Binding !IsProblem}" ToolTip.Tip="Warning"/>
+                                    <TextBlock Grid.Column="1" TextWrapping="Wrap" FontWeight="Normal" Foreground="{DynamicResource AppTextBrush}" Text="{Binding Text}"/>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="section" Margin="0,9,0,0" IsVisible="{Binding HasSkipped}">
+                    <StackPanel Spacing="7">
+                        <TextBlock Classes="heading" Text="Not checked"/>
+                        <ItemsControl ItemsSource="{Binding Skipped}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="check:SkippedCheck">
+                                    <TextBlock Classes="muted" TextWrapping="Wrap" Margin="0,2">
+                                        <Run Text="{Binding Name, Mode=OneWay}" Foreground="{DynamicResource SecondaryTextBrush}"/><Run Text=": "/><Run Text="{Binding Reason, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

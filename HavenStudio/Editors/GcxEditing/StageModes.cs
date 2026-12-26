@@ -28,6 +28,20 @@ public enum GameMode
     RaceMission = 16
 }
 
+/// <summary>The sides of a mode. The scripts call the first two "off" and "def".</summary>
+public enum SpawnSide
+{
+    A,
+    B,
+    Snake
+}
+
+/// <summary>The markers that the script names for one side of a mode, as places to start.</summary>
+/// <param name="IsRespawn">Whether players come back there. They start the round at the others.</param>
+/// <param name="Markers">The names, which the stage does not have to have.</param>
+public sealed record ModeSpawns(
+    GameMode Mode, bool IsSmallRoom, SpawnSide Side, bool IsRespawn, IReadOnlyList<uint> Markers);
+
 /// <summary>
 /// The markers that a stage uses in each game mode. Its script asks the game for the mode, and names the markers of the
 /// spawns, bases, targets and items under these conditions. Small rooms have markers of their own.
@@ -46,6 +60,16 @@ public sealed class StageModes
     /// Where Snake spawns. The scripts name these markers in every mode, but only Sneaking Mission has a team for him.
     /// </summary>
     private static readonly HashSet<uint> SnakeOptions = [GclNames.Hash("sne_init"), GclNames.Hash("sna_resx")];
+
+    private static readonly (uint Option, SpawnSide Side, bool IsRespawn)[] SpawnOptions =
+    [
+        (GclNames.Hash("off_init"), SpawnSide.A, false),
+        (GclNames.Hash("off_resp"), SpawnSide.A, true),
+        (GclNames.Hash("def_init"), SpawnSide.B, false),
+        (GclNames.Hash("def_resp"), SpawnSide.B, true),
+        (GclNames.Hash("sne_init"), SpawnSide.Snake, false),
+        (GclNames.Hash("sna_resx"), SpawnSide.Snake, true)
+    ];
 
     /// <summary>The targets of small rooms and of others are options of the same command.</summary>
     private static readonly HashSet<uint> SmallRoomOptions = [GclNames.Hash("propM")];
@@ -72,8 +96,10 @@ public sealed class StageModes
     private StageModes(
         Dictionary<(GameMode Mode, bool IsSmallRoom), HashSet<uint>> used,
         Dictionary<(GameMode Mode, bool IsSmallRoom), EffectModels> models,
-        Dictionary<bool, RaceCourse> raceCourses)
+        Dictionary<bool, RaceCourse> raceCourses,
+        IReadOnlyList<ModeSpawns> spawns)
     {
+        Spawns = spawns;
         _used = used;
         _models = models;
         _raceCourses = raceCourses;
@@ -86,6 +112,16 @@ public sealed class StageModes
             _byRoomSize.UnionWith(used[key with { IsSmallRoom = false }].Except(names));
         }
     }
+
+    /// <summary>
+    /// Where players start. A mode that the script sets no spawns for is left out, and so are spawns that are only known
+    /// while the script runs. A side of a mode that the script forgets has an empty list.
+    /// </summary>
+    public IReadOnlyList<ModeSpawns> Spawns { get; }
+
+    /// <summary>The goals of a mode, which the game looks for by name.</summary>
+    public static IReadOnlyList<uint> GetGoals(GameMode mode, bool isSmallRoom) =>
+        Goals.GetValueOrDefault((mode, isSmallRoom)) ?? [];
 
     /// <summary>Whether the script asks for the mode at all.</summary>
     public static bool IsAskedFor(StageScript script)
@@ -101,6 +137,7 @@ public sealed class StageModes
         var used = new Dictionary<(GameMode, bool), HashSet<uint>>();
         var models = new Dictionary<(GameMode, bool), EffectModels>();
         var raceCourses = new Dictionary<bool, RaceCourse>();
+        var spawns = new List<ModeSpawns>();
         for (var rule = 0; rule <= LastRule; rule++)
         {
             foreach (var isSmallRoom in new[] { false, true })
@@ -120,11 +157,15 @@ public sealed class StageModes
                 used[(mode, isSmallRoom)] = commands
                     .Where(command => command.IsCalled)
                     .SelectMany(command => FindNames(command, document, mode, isSmallRoom))
-                    .Concat(Goals.GetValueOrDefault((mode, isSmallRoom)) ?? [])
+                    .Concat(GetGoals(mode, isSmallRoom))
                     .ToHashSet();
+                if (Enum.IsDefined(mode))
+                {
+                    spawns.AddRange(FindSpawns(commands, document, mode, isSmallRoom));
+                }
             }
         }
-        return new StageModes(used, models, raceCourses);
+        return new StageModes(used, models, raceCourses, spawns);
     }
 
     /// <summary>What the game shows at the markers in one mode.</summary>
@@ -194,12 +235,35 @@ public sealed class StageModes
             .Select(option => (uint)option.Value)
             .Where(option => !(hasNoSnake && SnakeOptions.Contains(option)) &&
                              !(isSmallRoom ? LargeRoomOptions : SmallRoomOptions).Contains(option))
-            .SelectMany(command.Read)
-            .SelectMany(value => value is { Kind: GclKind.Literal, Type: GclLiteral.Resource }
-                ? ReadNames(document, (int)value.Value)
-                : [ScriptWalker.GetHash(value)])
-            .Where(name => name != 0);
+            .SelectMany(option => ReadNames(command, document, option));
     }
+
+    private static IEnumerable<ModeSpawns> FindSpawns(
+        IReadOnlyList<ScriptCommand> commands, Gcx document, GameMode mode, bool isSmallRoom)
+    {
+        var setting = commands.Where(command => command.IsCalled && command.Kind == SpawnsCommand).ToArray();
+        return setting.Length == 0
+            ? []
+            : SpawnOptions
+                .Where(option => option.Side != SpawnSide.Snake || mode == GameMode.SneakingMission)
+                .Where(option => !setting.Any(command => command.Read(option.Option).Any(IsOnlyKnownInGame)))
+                .Select(option => new ModeSpawns(
+                    mode,
+                    isSmallRoom,
+                    option.Side,
+                    option.IsRespawn,
+                    setting.SelectMany(command => ReadNames(command, document, option.Option)).Distinct().ToArray()));
+    }
+
+    private static bool IsOnlyKnownInGame(GclNode value) =>
+        value.Kind != GclKind.Literal && !ScriptWalker.IsNumber(value);
+
+    /// <summary>The names behind an option, which are often in a resource.</summary>
+    private static IEnumerable<uint> ReadNames(ScriptCommand command, Gcx document, uint option) => command.Read(option)
+        .SelectMany(value => value is { Kind: GclKind.Literal, Type: GclLiteral.Resource }
+            ? ReadNames(document, (int)value.Value)
+            : [ScriptWalker.GetHash(value)])
+        .Where(name => name != 0);
 
     /// <summary>
     /// A resource with names, four bytes each and a zero behind them. They are big-endian on the PS3 and in stages that

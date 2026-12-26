@@ -342,6 +342,7 @@ public partial class MainWindow
             new("Restore original files", string.Empty, () => OnRestoreOriginals(this, new RoutedEventArgs())),
             new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),
             new("Export to another game", string.Empty, () => _ = ExportStageAsync()),
+            new("Check the map", string.Empty, () => OnCheckMap(this, new RoutedEventArgs())),
             new("Frame selection", "F", map.FocusSelected),
             new("Duplicate selection", "Ctrl+D", () => _ = map.DuplicateSelectedAsync()),
             new("Copy selection", "Ctrl+C", CopySelection),

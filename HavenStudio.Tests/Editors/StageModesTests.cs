@@ -71,6 +71,46 @@ public sealed class StageModesTests
     }
 
     [Fact]
+    public void Spawns_belong_to_the_sides_of_a_mode()
+    {
+        var modes = Read($$"""
+            main {
+                if ({{Rule}} == 1) {
+                    command [4ef1f0] \
+                        -off_init $res:0 \
+                        -off_resp a_1 \
+                        -def_init b_1 \
+                        -sne_init snake
+                } else if ({{Rule}} == 4) {
+                    command [4ef1f0] \
+                        -off_init a_1 \
+                        -def_init {
+                            command [123456]
+                        } \
+                        -sne_init snake
+                }
+            }
+            """, $"0 v hex:{List(Endianness.Big, "a_1", "a_2")}\n");
+
+        foreach (var name in new[] { "a_1", "a_2", "b_1", "snake" })
+        {
+            Hash(name);
+        }
+
+        // Snake only plays in one mode, although others name his spawns, too. The rest is only known in the game.
+        Assert.Equal(["A start: a_1 a_2", "A: a_1", "B start: b_1", "B:"], Describe(GameMode.TeamDeathmatch));
+        Assert.Equal(["A start: a_1", "A:", "B:", "Snake start: snake", "Snake:"], Describe(GameMode.SneakingMission));
+        // The script starts no spawns for the other modes.
+        Assert.Empty(Describe(GameMode.Deathmatch));
+
+        string[] Describe(GameMode mode) => modes.Spawns
+            .Where(list => list.Mode == mode && !list.IsSmallRoom)
+            .Select(list =>
+                $"{list.Side}{(list.IsRespawn ? "" : " start")}: {string.Join(' ', list.Markers.Select(name => KnownNames[name]))}".TrimEnd())
+            .ToArray();
+    }
+
+    [Fact]
     public void Conditions_are_decided_through_procs_operators_and_arguments()
     {
         var modes = Read($$"""

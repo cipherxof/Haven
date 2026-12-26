@@ -110,6 +110,7 @@
                                 <MenuItem Header="Encrypt or decrypt a folder…" Click="OnEncryptDecryptFolder"/>
                                 <MenuItem Header="String hashing" Click="OnStringHashing"/>
                                 <Separator/>
+                                <MenuItem Header="Check the map…" IsEnabled="{Binding HasStage}" Click="OnCheckMap"/>
                                 <MenuItem Header="Generate minimap…" IsEnabled="{Binding HasStage}" Click="OnGenerateMinimap"/>
                             </MenuItem>
                         </Menu>
