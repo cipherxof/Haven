@@ -490,7 +490,8 @@ public partial class MainWindow : Window
             _lastViewportPointerPosition.Value,
             viewport,
             e.KeyModifiers.HasFlag(KeyModifiers.Shift),
-            e.KeyModifiers.HasFlag(CommandKey));
+            e.KeyModifiers.HasFlag(CommandKey),
+            e.KeyModifiers.HasFlag(KeyModifiers.Alt));
     }
 
     private void OnViewportPointerReleased(object? sender, PointerReleasedEventArgs e)

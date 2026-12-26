@@ -35,6 +35,13 @@ public abstract class LitLight
 
     /// <summary>The game uses this light when it computes the vertex colors of the stage.</summary>
     public bool ShinesOnStage => (Flag & (FlagStage | FlagOff)) == FlagStage;
+
+    public LitLight Clone()
+    {
+        var copy = (LitLight)MemberwiseClone();
+        copy.VariantExtra = [.. VariantExtra];
+        return copy;
+    }
 }
 
 public sealed class LitPointLight : LitLight

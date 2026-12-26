@@ -182,6 +182,7 @@ public partial class MainWindow
 
     private void OnUndo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Undo();
     private void OnRedo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Redo();
+    private async void OnDuplicateSelection(object? sender, RoutedEventArgs e) => await _viewModel.MapEditor.DuplicateSelectedAsync();
     private void OnDeleteSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.DeleteSelected();
     private void OnFrameSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.FocusSelected();
     private void OnOpenPalette(object? sender, RoutedEventArgs e) => _viewModel.Palette.Open();
@@ -275,6 +276,7 @@ public partial class MainWindow
             (Key.S, false) => SaveMapAsync,
             (Key.I, false) when _viewModel.IsMapSelected => () => Run(ToggleInspector),
             (Key.F, false) when _viewModel.IsMapSelected => () => Run(FilterScene),
+            (Key.D, false) when CanUseHistory(e) => () => _viewModel.MapEditor.DuplicateSelectedAsync(),
             // A text field keeps its own undo.
             (Key.Z, false) when CanUseHistory(e) => () => Run(_viewModel.MapEditor.Undo),
             (Key.Z, true) or (Key.Y, false) when CanUseHistory(e) => () => Run(_viewModel.MapEditor.Redo),
@@ -324,6 +326,7 @@ public partial class MainWindow
             new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),
             new("Export to another game", string.Empty, () => _ = ExportStageAsync()),
             new("Frame selection", "F", map.FocusSelected),
+            new("Duplicate selection", "Ctrl+D", () => _ = map.DuplicateSelectedAsync()),
             new("Delete selection", "Del", map.DeleteSelected),
             new("Toggle overhead view", "V", () => _viewModel.IsOverhead = !_viewModel.IsOverhead),
             new("Toggle full screen", "F11", () => _viewModel.IsFullscreen = !_viewModel.IsFullscreen),

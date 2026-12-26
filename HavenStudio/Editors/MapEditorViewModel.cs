@@ -91,7 +91,7 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     public string DuplicateToolTip => Placement.StandsOnPropertyChild
         ? "Copy the marker of this object. The script places an object at every marker of its group."
         : CanDuplicate
-        ? "Insert an identical placement immediately after this one in the GCX."
+        ? "Put a copy beside this object (Ctrl+D). Hold Alt while you drag to choose its place."
         : Placement.SourceEffect != null && Placement.Binding?.TransformSourceSite == null
             ? "This effect-bound placement does not have a writable GCX effect or property hash."
             : "This placement does not have a safely writable GCX command or foreach row.";
@@ -561,7 +561,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         (_, EditorMode.Collision) => "Click to select collision, Alt+click for the face behind. Double-click to frame it",
         (_, EditorMode.Navigation) => "Click to select. Drag a movement node to move it; hold Shift for height only, or X, Y or Z to lock an axis",
         _ => $"Click to select. {AddKeyName}+click or {AddKeyName}+drag selects several. " +
-             "Drag an arrow to move or a ring to turn; hold Shift for height only or steps of 15°"
+             "Drag an arrow to move or a ring to turn; hold Shift for height only or steps of 15°, Alt to move a copy"
     };
 
     public ViewportShading Shading
@@ -1249,7 +1249,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public void GrowSelectedLightBounds()
     {
-        if (_selectedEntity is not LightEntity { Group: not null } entity || entity.GetPosition() is not { } position)
+        if (_selectedEntity is LightEntity { Group: not null } entity)
+        {
+            GrowLightBounds(entity);
+        }
+    }
+
+    private void GrowLightBounds(LightEntity entity)
+    {
+        if (entity.GetPosition() is not { } position)
         {
             return;
         }
@@ -1301,8 +1309,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     }
 
     /// <param name="isAddHeld">Adds to the selection, or takes out of it, instead of selecting anew.</param>
-    public void PointerPressed(Point point, OpenGL3DControl control, bool isShiftHeld = false, bool isAddHeld = false)
+    /// <param name="isCopyHeld">A drag leaves everything where it is and moves a copy.</param>
+    public void PointerPressed(
+        Point point,
+        OpenGL3DControl control,
+        bool isShiftHeld = false,
+        bool isAddHeld = false,
+        bool isCopyHeld = false)
     {
+        _isCopyDrag = isCopyHeld;
         if (TryStartSelectionBox(point, isShiftHeld, isAddHeld))
         {
             return;
@@ -1403,6 +1418,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (completion.EndRotation is { } rotation)
         {
             FinishTurn(entity, completion.Target, rotation);
+            return;
+        }
+        if (_isCopyDrag && entity is not NavigationEntity)
+        {
+            _manipulationController.PreviewPosition(completion.Target, completion.StartPosition);
+            DuplicateTask = DuplicateSelectedAsync(completion.EndPosition - completion.StartPosition);
             return;
         }
         if (entity is MultiSelectionEntity multi)
@@ -1601,12 +1622,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         return null;
     }
 
-    public async Task DuplicatePlacementAsync(
+    /// <summary>Adds a copy of an object at the same place and selects it.</summary>
+    /// <returns>The copy, or null when there is none to show. <see cref="AddObjectStatus"/> says why.</returns>
+    public async Task<PlacementEntity?> DuplicatePlacementAsync(
         PlacementEntity placement,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(placement);
         CollisionEffectDuplicate? effectDuplicate = null;
+        PlacementEntity? result = null;
         try
         {
             if (!placement.CanDuplicate)
@@ -1617,12 +1641,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             {
                 if (placement.Placement.SourceEffect is { } sourceEffect)
                 {
-                    effectDuplicate = _collisionEditor.DuplicateEffectForPlacement(sourceEffect);
+                    effectDuplicate = _collisionEditor.DuplicateEffect(sourceEffect);
                 }
                 if (effectDuplicate != null && placement.Placement.StandsOnPropertyChild)
                 {
                     await ShowCopyAtMarkerAsync(placement, effectDuplicate.Change, cancellationToken);
-                    return;
+                    return _selectedEntity as PlacementEntity;
                 }
 
                 var duplicate = await _gcxEditor.DuplicatePlacementAsync(
@@ -1638,6 +1662,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 {
                     _addObjectStatus = string.Empty;
                     SelectPlacement(duplicateEntity);
+                    result = duplicateEntity;
                 }
                 else
                 {
@@ -1680,6 +1705,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             OnPropertyChanged(nameof(HasAddObjectStatus));
             NotifyNoticeChanged();
         }
+        return result;
     }
 
     public void ReportAddObjectStatus(string message)
@@ -1775,6 +1801,14 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         var entity = (MapEntity)update.Target.Entity;
         if (update.IsTurn) return; // The whole turn is one edit on release.
         if (entity is NavigationEntity) return; // Ghost preview only; one atomic session edit on release.
+        if (_isCopyDrag)
+        {
+            if (update.Started && entity is not MultiSelectionEntity)
+            {
+                SelectEntity(entity);
+            }
+            return; // The copy is made on release.
+        }
         if (entity is MultiSelectionEntity) return; // All of it is written on release, as one edit.
         if (entity is CameraEntity)
         {
@@ -2143,6 +2177,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(HasInspectorItem));
         OnPropertyChanged(nameof(CanFrameSelection));
         OnPropertyChanged(nameof(CanDeleteSelection));
+        OnPropertyChanged(nameof(CanDuplicateSelection));
     }
 
     private void RefreshOutline()

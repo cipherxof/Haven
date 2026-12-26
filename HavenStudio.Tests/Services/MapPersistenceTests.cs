@@ -189,8 +189,8 @@ public sealed class MapPersistenceTests : IDisposable
             await collisionEditor.LoadFromFilePathAsync(path);
             var source = Assert.Single(collisionEditor.Effects);
 
-            var first = collisionEditor.DuplicateEffectForPlacement(source.Effect);
-            var second = collisionEditor.DuplicateEffectForPlacement(source.Effect);
+            var first = collisionEditor.DuplicateEffect(source.Effect);
+            var second = collisionEditor.DuplicateEffect(source.Effect);
 
             Assert.Equal((ResolvedEffectHash + 1) & 0xFFFFFF, first.Hash);
             Assert.Equal((ResolvedEffectHash + 2) & 0xFFFFFF, second.Hash);

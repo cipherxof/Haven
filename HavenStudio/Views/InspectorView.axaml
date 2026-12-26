@@ -43,7 +43,7 @@
                     <views:InspectorHeader Layer="Placements" Title="{Binding ModelName}" Subtitle="{Binding Index, StringFormat=Placement {0}}">
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
                             <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to this (F)"/>
-                            <Button Content="Duplicate" Click="OnDuplicatePlacement" IsEnabled="{Binding CanDuplicate}" ToolTip.Tip="{Binding DuplicateToolTip}" ToolTip.ShowOnDisabled="True"/>
+                            <Button Content="Duplicate" Click="OnDuplicate" IsEnabled="{Binding CanDuplicate}" ToolTip.Tip="{Binding DuplicateToolTip}" ToolTip.ShowOnDisabled="True"/>
                             <Button Content="Delete" Click="OnDelete" ToolTip.Tip="Delete this object (Del)"/>
                         </WrapPanel>
                     </views:InspectorHeader>
@@ -180,6 +180,7 @@
                             <Button Content="Set to current view" Click="OnSetToCurrentView"
                                     ToolTip.Tip="Move this camera to where you are now, looking the same way. Its zoom stays."/>
                             <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the view to this (F)"/>
+                            <Button Content="Duplicate" Click="OnDuplicate" ToolTip.Tip="Put a copy beside this camera (Ctrl+D). Hold Alt while you drag to choose its place."/>
                             <Button Content="Delete" Click="OnDelete" ToolTip.Tip="Delete this camera (Del)"/>
                         </WrapPanel>
                     </views:InspectorHeader>
@@ -224,6 +225,7 @@
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
                             <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to this (F)"/>
                             <Button Content="Add light" Click="OnAddLight" IsVisible="{Binding CanEditStructure}" ToolTip.Tip="Add a light to this group"/>
+                            <Button Content="Duplicate" Click="OnDuplicate" IsVisible="{Binding CanEditStructure}" ToolTip.Tip="Put a copy beside this light (Ctrl+D). Hold Alt while you drag to choose its place."/>
                             <Button Content="Delete" Click="OnDelete" IsVisible="{Binding CanEditStructure}" ToolTip.Tip="Delete this light (Del)"/>
                             <Button Content="Delete group" Click="OnDeleteLightGroup" IsVisible="{Binding CanEditStructure}" ToolTip.Tip="Delete this light's whole group"/>
                         </WrapPanel>
@@ -459,6 +461,7 @@
                 <views:InspectorHeader Layer="Placements" Title="{Binding DisplayName}" Subtitle="{Binding Summary}">
                     <WrapPanel ItemSpacing="6" LineSpacing="6">
                         <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to these (F)"/>
+                        <Button Content="Duplicate" Click="OnDuplicate" ToolTip.Tip="Put copies beside these (Ctrl+D). Hold Alt while you drag to choose their place."/>
                         <Button Content="Delete all" Click="OnDelete" ToolTip.Tip="Delete these, as one step to undo (Del)"/>
                     </WrapPanel>
                 </views:InspectorHeader>
@@ -564,6 +567,7 @@
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
                             <Button Classes="frame" Content="Frame" Click="OnFrame" ToolTip.Tip="Move the camera to this (F)"/>
                             <Button Content="Snap to camera" Click="OnSnapEffectToCamera" ToolTip.Tip="Move this effect to the camera position"/>
+                            <Button Content="Duplicate" Click="OnDuplicate" ToolTip.Tip="Put a copy beside this effect (Ctrl+D). Hold Alt while you drag to choose its place."/>
                             <Button Content="Delete" Click="OnDelete" ToolTip.Tip="Delete this effect and all of its child effects (Del)"/>
                         </WrapPanel>
                     </views:InspectorHeader>

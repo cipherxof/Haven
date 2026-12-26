@@ -137,11 +137,11 @@ public partial class InspectorView : UserControl
 
     private void OnFrame(object? sender, RoutedEventArgs e) => Map?.FocusSelected();
 
-    private async void OnDuplicatePlacement(object? sender, RoutedEventArgs e)
+    private async void OnDuplicate(object? sender, RoutedEventArgs e)
     {
-        if (Map is { } map && sender is Control { DataContext: PlacementEntity placement })
+        if (Map is { } map)
         {
-            await map.DuplicatePlacementAsync(placement);
+            await map.DuplicateSelectedAsync();
         }
     }
 

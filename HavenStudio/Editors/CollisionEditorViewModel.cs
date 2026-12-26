@@ -645,7 +645,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         return change;
     }
 
-    public CollisionEffectDuplicate DuplicateEffectForPlacement(GeoEffect source)
+    /// <summary>Adds a copy of an effect behind it, with a name that no other effect has.</summary>
+    public CollisionEffectDuplicate DuplicateEffect(GeoEffect source)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (_documentSession.Document == null)
