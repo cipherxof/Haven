@@ -267,6 +267,19 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
         Collect();
     }
 
+    /// <summary>Selects a model, whatever the filter hides.</summary>
+    public void Show(uint hash)
+    {
+        _filter = string.Empty;
+        _scope = PrefabScope.All;
+        _category = Categories[0];
+        Refresh();
+        Selected = Cards.FirstOrDefault(card => card.Prefab.Hash == hash);
+        OnPropertyChanged(nameof(Filter));
+        OnPropertyChanged(nameof(Scope));
+        OnPropertyChanged(nameof(Category));
+    }
+
     /// <param name="automatic">The script that already places the objects of the stage.</param>
     public void SetProcedures(IReadOnlyList<string> procedures, string? automatic)
     {

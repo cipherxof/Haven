@@ -340,6 +340,7 @@ public partial class MainWindow
             new("Open file", "Ctrl+Shift+O", () => _ = OpenFileAsync()),
             new("Browse the game", string.Empty, ScenePanelView.ShowGame),
             new("Add an object", "Ctrl+P", ShowPrefabs),
+            new("Import a model file", string.Empty, () => _ = ImportModelFileAsync()),
             new("Choose the game folder", string.Empty, () => _ = ChooseGameFolderAsync()),
             new("Restore original files", string.Empty, () => OnRestoreOriginals(this, new RoutedEventArgs())),
             new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),

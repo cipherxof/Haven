@@ -120,6 +120,14 @@ public partial class PrefabTrayView : UserControl
         }
     }
 
+    private async void OnImportModel(object? sender, RoutedEventArgs e)
+    {
+        if (OwnerWindow is { } window)
+        {
+            await window.ImportModelFileAsync();
+        }
+    }
+
     private async void OnChooseGame(object? sender, RoutedEventArgs e)
     {
         if (OwnerWindow is { } window)

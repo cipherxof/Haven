@@ -191,8 +191,14 @@ public partial class MainWindow
         ModelViewerWindow.Open(
             this,
             card.Source.Path,
-            await _viewModel.Library.OpenAsync(
-                card.Source.Stage, Extensions.EndianBinaryReader.DefaultEndianness, token)));
+            await OpenSourceAsync(card, token)));
+
+    /// <summary>Opens the stage of a model. The open stage can have models that are not on the disk yet.</summary>
+    private async Task<IWorkspaceCatalog> OpenSourceAsync(PrefabCard card, CancellationToken token) =>
+        _viewModel.Workspace is { Snapshot: { } files } open && files.TryGetFile(card.Source.Path, out _)
+            ? open
+            : await _viewModel.Library.OpenAsync(
+                card.Source.Stage, Extensions.EndianBinaryReader.DefaultEndianness, token);
 
     /// <summary>Places a model in the open stage. The stage gets a copy of the model first if it has none.</summary>
     /// <param name="drop">Where the model was dropped in the viewport.</param>
@@ -289,7 +295,7 @@ public partial class MainWindow
 
     private async Task<ModelImport> PrepareImportAsync(PrefabCard card, IWorkspaceCatalog target, CancellationToken token)
     {
-        var source = await _viewModel.Library.OpenAsync(card.Source.Stage, target.Endianness, token);
+        var source = await OpenSourceAsync(card, token);
         var shared = await _viewModel.Library.OpenSharedAsync(target.Endianness, token);
         return await Task.Run(() => ModelImporter.Prepare(source, card.Source.Path, target, shared, token), token);
     }

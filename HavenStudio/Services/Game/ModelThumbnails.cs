@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -41,12 +42,14 @@ public sealed class ModelThumbnails : IDisposable
 
     private readonly string _folder;
     private readonly Func<GameStage?> _sharedStage;
+    private readonly Func<IWorkspaceCatalog?> _openStage;
     private readonly object _lock = new();
     private readonly List<Request> _requests = [];
     private readonly SemaphoreSlim _requested = new(0);
     // These belong to the worker.
     private readonly List<(GameStage Stage, IWorkspaceCatalog Catalog, MdnTextureResolver Textures)> _stages = [];
     private readonly List<(string Key, ModelPicture? Picture)> _pictures = [];
+    private MdnTextureResolver _unsavedTextures = new();
     private readonly ConcurrentDictionary<string, Bitmap?> _bitmaps = new();
     private readonly ConcurrentQueue<string> _bitmapOrder = new();
     private readonly CancellationTokenSource _lifetime = new();
@@ -54,14 +57,18 @@ public sealed class ModelThumbnails : IDisposable
     private bool _isPruned;
 
     /// <param name="sharedStage">Gives the stage with the textures that models of other stages can use as well.</param>
-    public ModelThumbnails(Func<GameStage?> sharedStage) : this(AppPaths.Thumbnails, sharedStage)
+    /// <param name="openStage">Gives the stage that can have models which are not on the disk yet.</param>
+    public ModelThumbnails(Func<GameStage?> sharedStage, Func<IWorkspaceCatalog?> openStage)
+        : this(AppPaths.Thumbnails, sharedStage, openStage)
     {
     }
 
-    public ModelThumbnails(string folder, Func<GameStage?>? sharedStage = null)
+    public ModelThumbnails(
+        string folder, Func<GameStage?>? sharedStage = null, Func<IWorkspaceCatalog?>? openStage = null)
     {
         _folder = folder;
         _sharedStage = sharedStage ?? (() => null);
+        _openStage = openStage ?? (() => null);
     }
 
     /// <summary>Gives a picture that was shown before, without waiting.</summary>
@@ -76,8 +83,9 @@ public sealed class ModelThumbnails : IDisposable
             {
                 return known;
             }
-            var file = Path.Combine(_folder, key + ".png");
-            if (TryLoad(file) is { } stored)
+            // The next edit of an unsaved model gives it another picture, so there is no use in storing it.
+            var file = FindUnsaved(source) == null ? Path.Combine(_folder, key + ".png") : null;
+            if (file != null && TryLoad(file) is { } stored)
             {
                 return Remember(key, stored);
             }
@@ -86,7 +94,10 @@ public sealed class ModelThumbnails : IDisposable
                 return Remember(key, null);
             }
             var bitmap = CreateBitmap(picture.Draw(ModelPicture.DefaultYaw, Width, Height, Samples), Width, Height);
-            Store(bitmap, file);
+            if (file != null)
+            {
+                Store(bitmap, file);
+            }
             return Remember(key, bitmap);
         }, cancellationToken);
 
@@ -172,6 +183,7 @@ public sealed class ModelThumbnails : IDisposable
             }
             _stages.Clear();
             _pictures.Clear();
+            _unsavedTextures = new MdnTextureResolver();
             return;
         }
     }
@@ -209,7 +221,9 @@ public sealed class ModelThumbnails : IDisposable
             return _pictures[known].Picture;
         }
 
-        var stage = await OpenAsync(request.Source.Stage);
+        var stage = FindUnsaved(request.Source) is { } unsaved
+            ? (Catalog: unsaved, Textures: _unsavedTextures)
+            : await OpenAsync(request.Source.Stage);
         using var stream = stage.Catalog.OpenRead(request.Source.Path);
         var document = MdnFile.Read(stream);
         stage.Textures.TryResolveAll(document, stage.Catalog, out var textures);
@@ -231,6 +245,13 @@ public sealed class ModelThumbnails : IDisposable
         }
         return picture;
     }
+
+    /// <summary>The open stage, when a model was changed there and is not saved yet.</summary>
+    private IWorkspaceCatalog? FindUnsaved(GamePrefabSource source) =>
+        _openStage() is { Snapshot: { } files } stage &&
+        files.TryGetFile(source.Path, out var file) && file.Revision > 0
+            ? stage
+            : null;
 
     private async Task<(IWorkspaceCatalog Catalog, MdnTextureResolver Textures)> OpenAsync(GameStage stage)
     {
@@ -271,6 +292,11 @@ public sealed class ModelThumbnails : IDisposable
     {
         var changed = File.GetLastWriteTimeUtc(source.Path.PhysicalPath).Ticks;
         var id = $"{Version}|{EndianBinaryReader.DefaultEndianness}|{source.Path}|{source.Length}|{changed}|{_sharedStage()?.Folder}";
+        if (FindUnsaved(source) is { } stage)
+        {
+            // Its textures can change without the model.
+            id += $"|{RuntimeHelpers.GetHashCode(stage)}|{stage.Snapshot!.Files.Max(file => file.Revision)}";
+        }
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32];
     }
 

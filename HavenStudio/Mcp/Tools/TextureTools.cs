@@ -108,35 +108,29 @@ public sealed class TextureTools(MapSession session)
             .SelectMany(file => FindLists(file).Select(path => (List: path, File: file)))
             .ToLookup(job => job.List, job => job.File);
 
-        var results = new List<ImportedTexture>();
-        var isChanged = false;
-        await stage.EditAsync(files.Length == 1 ? $"import {Path.GetFileName(files[0])}" : $"import {files.Length} textures", async () =>
-        {
-            foreach (var job in jobs)
+        var results = jobs
+            .SelectMany(job =>
             {
                 var known = lists.Single(other => other.Path == job.Key).List.ImageInfo.Select(info => info.TexId).ToHashSet();
-                results.AddRange(job.Select(file => new ImportedTexture(
+                return job.Select(file => new ImportedTexture(
                     Path.GetFileNameWithoutExtension(file),
                     StagePath.Write(stage, job.Key),
-                    known.Contains(TxnTextureEditorService.ResolveTextureId(Path.GetFileNameWithoutExtension(file))) ? "replaced" : "added",
+                    known.Contains(TextureImporter.GetTextureId(file)) ? "replaced" : "added",
                     pictures[file].Width,
                     pictures[file].Height,
-                    pictures[file].FourCc)));
-                var changes = await Task.Run(() => Import(stage.Files, job.Key, job));
-                if (changes.Count > 0)
-                {
-                    isChanged = true;
-                    await stage.ChangeFilesAsync("import textures", changes);
-                }
-            }
-        });
-        var warnings = pictures
-            .Where(picture => picture.Value.MipData.Length == 0 && Math.Max(picture.Value.Width, picture.Value.Height) > 4)
-            .Select(picture => $"{Path.GetFileName(picture.Key)} has no mipmaps, so it will flicker in the distance.")
-            .Concat(pictures
-                .Where(picture => !int.IsPow2(picture.Value.Width) || !int.IsPow2(picture.Value.Height))
-                .Select(picture => $"{Path.GetFileName(picture.Key)} is {picture.Value.Width}x{picture.Value.Height}. The textures of the game are powers of two."))
-            .Concat(isChanged ? [] : ["The stage has exactly these pictures already, so nothing was changed."])
+                    pictures[file].FourCc));
+            })
+            .ToArray();
+        var changes = await Task.Run(() => TextureImporter.Import(
+            stage.Files, jobs.Select(job => new TextureImportJob(
+                job.Key, job.Select(file => (file, TextureImporter.GetTextureId(file))).ToArray())).ToArray()));
+        if (changes.Count > 0)
+        {
+            await stage.ChangeFilesAsync(
+                files.Length == 1 ? $"import {Path.GetFileName(files[0])}" : $"import {files.Length} textures", changes);
+        }
+        var warnings = TextureImporter.FindProblems(pictures)
+            .Concat(changes.Count > 0 ? [] : ["The stage has exactly these pictures already, so nothing was changed."])
             .ToArray();
         return new TextureImport(results, warnings.Length == 0 ? null : warnings);
 
@@ -144,7 +138,7 @@ public sealed class TextureTools(MapSession session)
 
         IEnumerable<WorkspacePath> FindLists(string file)
         {
-            var hash = TxnTextureEditorService.ResolveTextureId(Path.GetFileNameWithoutExtension(file));
+            var hash = TextureImporter.GetTextureId(file);
             var known = lists.Where(source => source.List.ImageInfo.Any(info => info.TexId == hash)).Select(source => source.Path).ToArray();
             if (target != null)
             {
@@ -179,21 +173,6 @@ public sealed class TextureTools(MapSession session)
             return service.BuildChanges();
         }));
         return deleted;
-    }
-
-    private static IReadOnlyList<WorkspaceChange> Import(IWorkspaceCatalog files, WorkspacePath list, IEnumerable<string> pictures)
-    {
-        var service = new TxnTextureEditorService(list, files);
-        var main = FindContainer(DldPriority.Main) ?? service.Containers.FirstOrDefault()
-            ?? throw new ToolException("This stage has no .dlz or .dld file that texture data can be added to.");
-        service.AddOrReplace(pictures, main.Path, (FindContainer(DldPriority.Mipmaps) ?? main).Path);
-        return service.BuildChanges().Where(change => !change.Data.AsSpan().SequenceEqual(files.ReadAllBytes(change.Path))).ToArray();
-
-        // A list without textures goes where the others are.
-        TxnTextureEditorService.ContainerRef? FindContainer(DldPriority priority) =>
-            service.FindContainer(priority) ?? service.Containers
-                .Where(container => container.Dld.Textures.Any(texture => texture.Priority == (byte)priority))
-                .MaxBy(container => container.Dld.Textures.Count(texture => texture.Priority == (byte)priority));
     }
 
     private static DdsTextureData ReadPicture(string file)

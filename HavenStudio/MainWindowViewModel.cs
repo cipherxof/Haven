@@ -282,7 +282,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         MapEditor = new MapEditorViewModel(SceneHost, CollisionEditor, GcxEditor);
         SceneTree = new SceneTreeViewModel(MapEditor);
         Palette = new CommandPaletteViewModel(SceneTree, OpenMatch);
-        Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails(() => Library.Index?.SharedStage));
+        Prefabs = new PrefabTrayViewModel(Library, new ModelThumbnails(() => Library.Index?.SharedStage, () => Workspace));
         GcxEditor.PropertyChanged += OnGcxEditorChanged;
         GameBrowser = new GameBrowserViewModel(Library);
         StageSelector = CreateStageSelector();

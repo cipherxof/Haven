@@ -11,6 +11,7 @@
                     <ColumnDefinition Width="2*" MinWidth="78" MaxWidth="190"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="5*" MinWidth="98" MaxWidth="204"/>
@@ -40,7 +41,11 @@
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
-                <Panel Grid.Column="3" VerticalAlignment="Center" SizeChanged="OnHintSizeChanged">
+                <Button Grid.Column="3" Theme="{StaticResource QuietButtonTheme}" Click="OnImportModel"
+                        ToolTip.Tip="Import model… Adds an .mdn file, for example from Blender, and its textures (.dds) to this stage">
+                    <LucideIcon Kind="FileUp" Size="16"/>
+                </Button>
+                <Panel Grid.Column="4" VerticalAlignment="Center" SizeChanged="OnHintSizeChanged">
                     <TextBlock x:Name="Hint" Classes="muted" TextTrimming="CharacterEllipsis" IsVisible="{Binding !HasStatus}"
                                Text="Drag into the view" ToolTip.Tip="Or double-click it to place it where you clicked last, or in the middle of the view"/>
                     <Button Theme="{StaticResource QuietButtonTheme}" Padding="8,6" HorizontalAlignment="Left" IsVisible="{Binding HasStatus}"
@@ -51,14 +56,14 @@
                         </Grid>
                     </Button>
                 </Panel>
-                <ToggleButton Grid.Column="4" Theme="{StaticResource ChipTheme}" IsChecked="{Binding WithCollision}"
+                <ToggleButton Grid.Column="5" Theme="{StaticResource ChipTheme}" IsChecked="{Binding WithCollision}"
                               ToolTip.Tip="Give new objects the collision mesh of their model, if it has one. A mesh that this stage lacks is copied to it.">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <LucideIcon Kind="Pyramid" Size="16"/>
                         <TextBlock Classes="wide" VerticalAlignment="Center" Text="Collision"/>
                     </StackPanel>
                 </ToggleButton>
-                <Grid Grid.Column="5" ColumnDefinitions="Auto,*" ToolTip.Tip="The script that gets the new object">
+                <Grid Grid.Column="6" ColumnDefinitions="Auto,*" ToolTip.Tip="The script that gets the new object">
                     <TextBlock Classes="label wide" Margin="0,0,7,0" VerticalAlignment="Center" Text="Add to"/>
                     <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}">
                         <ComboBox.ItemTemplate>
@@ -66,9 +71,9 @@
                         </ComboBox.ItemTemplate>
                     </ComboBox>
                 </Grid>
-                <Button Grid.Column="6" Content="Place" IsEnabled="{Binding HasSelection}" Click="OnPlace"
+                <Button Grid.Column="7" Content="Place" IsEnabled="{Binding HasSelection}" Click="OnPlace"
                         ToolTip.Tip="Places the model where you clicked last, or in the middle of the view"/>
-                <Button Grid.Column="7" Theme="{StaticResource QuietButtonTheme}" Click="OnClose" ToolTip.Tip="Close (Ctrl+P)"><LucideIcon Kind="X" Size="16"/></Button>
+                <Button Grid.Column="8" Theme="{StaticResource QuietButtonTheme}" Click="OnClose" ToolTip.Tip="Close (Ctrl+P)"><LucideIcon Kind="X" Size="16"/></Button>
             </Grid>
 
             <Grid Grid.Row="1" ColumnDefinitions="Auto,*">

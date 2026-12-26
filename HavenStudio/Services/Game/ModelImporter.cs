@@ -34,8 +34,8 @@ public sealed record ModelImport(
 /// </summary>
 public sealed class ModelImporter
 {
-    private const string ModelExtension = ".mdn";
-    private const string TextureListExtension = ".txn";
+    internal const string ModelExtension = ".mdn";
+    internal const string TextureListExtension = ".txn";
     public const string ManifestName = "data.cnf";
 
     private readonly IWorkspaceCatalog _source;
@@ -82,9 +82,7 @@ public sealed class ModelImporter
         AddTextures(model, cancellationToken);
         if (FindByName(_target, ModelExtension, HashOf(modelPath)) == null)
         {
-            var path = ChoosePlace(_target, modelPath.FileName) ?? throw new InvalidOperationException(
-                "This stage has no other models, so there is no archive or folder to add one to.");
-            Add(path, data);
+            Add(ChoosePlaceOfModel(_target, modelPath.FileName), data);
         }
 
         foreach (var (path, count) in _addedTextures)
@@ -308,6 +306,11 @@ public sealed class ModelImporter
                 stage.GetRelativePath(Path.Combine(place.Key.Folder, fileName))));
     }
 
+    /// <exception cref="InvalidOperationException">The stage has no other models.</exception>
+    internal static WorkspacePath ChoosePlaceOfModel(IWorkspaceCatalog stage, string fileName) =>
+        ChoosePlace(stage, fileName) ?? throw new InvalidOperationException(
+            "This stage has no other models, so there is no archive or folder to add one to.");
+
     /// <summary>The game only loads loose files that the stage's manifest lists.</summary>
     private void AddToManifest(WorkspacePath path)
     {
@@ -359,13 +362,13 @@ public sealed class ModelImporter
         return line.Replace(manifest, string.Empty);
     }
 
-    private static WorkspacePath? FindByName(IWorkspaceCatalog workspace, string extension, uint hash) =>
+    internal static WorkspacePath? FindByName(IWorkspaceCatalog workspace, string extension, uint hash) =>
         workspace.Snapshot!.WithExtension(extension).FirstOrDefault(file => HashOf(file.Path) == hash)?.Path;
 
     private static uint HashOf(WorkspacePath path) =>
         Utils.String.HashFileName(Path.GetFileNameWithoutExtension(path.FileName));
 
-    private static TxnFile ReadList(IWorkspaceCatalog workspace, WorkspacePath path)
+    internal static TxnFile ReadList(IWorkspaceCatalog workspace, WorkspacePath path)
     {
         using var stream = workspace.OpenRead(path);
         return new TxnFile(stream, workspace.Endianness);

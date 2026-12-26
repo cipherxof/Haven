@@ -20,8 +20,10 @@ public sealed class TxnTextureEditorService
     private readonly IWorkspaceCatalog _workspace;
     private readonly TxnFile _txn;
     private readonly DciSet _dci;
-    private readonly List<ContainerRef> _containers = new();
+    private readonly List<ContainerRef> _containers;
     private readonly List<TxnTextureEntry> _entries = new();
+    /// <summary>What the data of a new list is found by.</summary>
+    private readonly uint? _newListId;
 
     /// <summary>What the images and texture data of the game have.</summary>
     private const ushort NewImageFlag = 0xF1;
@@ -34,29 +36,59 @@ public sealed class TxnTextureEditorService
     public IReadOnlyList<TxnTextureEntry> Entries => _entries;
     public IReadOnlyList<ContainerRef> Containers => _containers;
 
-    public TxnTextureEditorService(WorkspacePath txnPath, IWorkspaceCatalog workspace)
-        : this(txnPath, workspace, Read(txnPath, workspace))
+    /// <param name="other">
+    /// Another list of the stage, to change both. They share the texture data then, and <see cref="BuildChanges"/> gives
+    /// the changes of both.
+    /// </param>
+    public TxnTextureEditorService(WorkspacePath txnPath, IWorkspaceCatalog workspace, TxnTextureEditorService? other = null)
+        : this(txnPath, workspace, Read(txnPath, workspace), other)
     {
     }
 
-    private TxnTextureEditorService(WorkspacePath txnPath, IWorkspaceCatalog workspace, TxnFile txn)
+    private TxnTextureEditorService(
+        WorkspacePath txnPath,
+        IWorkspaceCatalog workspace,
+        TxnFile txn,
+        TxnTextureEditorService? other,
+        IReadOnlyList<uint>? listIds = null)
     {
         _txnWorkspacePath = txnPath;
         _workspace = workspace;
         _endianness = workspace.Endianness;
-        _dci = new DciSet(workspace);
+        _dci = other?._dci ?? new DciSet(workspace);
+        _containers = other?._containers ?? [];
         _txn = txn;
 
-        LoadContainers();
+        if (other == null)
+        {
+            LoadContainers();
+        }
+        if (listIds != null)
+        {
+            // The data of another list would be replaced.
+            var taken = _containers.SelectMany(container => container.Dld.Textures).Select(texture => texture.HashId).ToHashSet();
+            _newListId = listIds.Where(id => !taken.Contains(id)).Cast<uint?>().FirstOrDefault() ??
+                throw new InvalidOperationException(
+                    $"This stage has other data in the place of the textures of {txnPath.FileName}. They cannot be added.");
+        }
         RebuildEntries();
     }
 
     /// <summary>Starts a list that the stage does not have yet.</summary>
-    public static TxnTextureEditorService CreateList(WorkspacePath txnPath, IWorkspaceCatalog workspace)
+    /// <param name="listIds">
+    /// What the data of the list can be found by. The first one that is free is taken. Null takes the name of the list.
+    /// </param>
+    /// <param name="other">See the constructor.</param>
+    public static TxnTextureEditorService CreateList(
+        WorkspacePath txnPath,
+        IWorkspaceCatalog workspace,
+        IReadOnlyList<uint>? listIds = null,
+        TxnTextureEditorService? other = null)
     {
         ArgumentNullException.ThrowIfNull(txnPath);
         ArgumentNullException.ThrowIfNull(workspace);
-        return new TxnTextureEditorService(txnPath, workspace, new TxnFile { Header = { Flags = HeaderFlags } });
+        return new TxnTextureEditorService(
+            txnPath, workspace, new TxnFile { Header = { Flags = HeaderFlags } }, other, listIds);
     }
 
     private static TxnFile Read(WorkspacePath txnPath, IWorkspaceCatalog workspace)
@@ -216,12 +248,16 @@ public sealed class TxnTextureEditorService
     /// <see cref="ResolveTextureId"/> for the names.
     /// </summary>
     public (int Added, int Replaced) AddOrReplace(
-        IEnumerable<string> ddsPaths, string mainContainerPath, string? mipContainerPath)
+        IEnumerable<string> ddsPaths, string mainContainerPath, string? mipContainerPath) => AddOrReplace(
+        ddsPaths.Select(path => (path, ResolveTextureId(Path.GetFileNameWithoutExtension(path)))), mainContainerPath, mipContainerPath);
+
+    /// <param name="pictures">DDS files with the hashes of their textures.</param>
+    public (int Added, int Replaced) AddOrReplace(
+        IEnumerable<(string Path, uint Id)> pictures, string mainContainerPath, string? mipContainerPath)
     {
         var (added, replaced) = (0, 0);
-        foreach (var path in ddsPaths)
+        foreach (var (path, id) in pictures)
         {
-            var id = ResolveTextureId(Path.GetFileNameWithoutExtension(path));
             var index = _entries.FindIndex(entry => entry.Info.TexId == id);
             if (index >= 0)
             {
@@ -439,17 +475,23 @@ public sealed class TxnTextureEditorService
     }
 
     /// <summary>What <see cref="Save"/> writes. Packing the data takes seconds.</summary>
-    public IReadOnlyList<WorkspaceChange> BuildChanges()
+    /// <param name="others">Lists that share the texture data of this one.</param>
+    public IReadOnlyList<WorkspaceChange> BuildChanges(IEnumerable<TxnTextureEditorService>? others = null) =>
+    [
+        BuildList(),
+        .. (others ?? []).Select(other => other.BuildList()),
+        .. _containers
+            .Where(container => container.IsDirty)
+            .Select(container => new WorkspaceChange(
+                container.WorkspacePath, TextureContainer.Build(container.Dld, container.WorkspacePath, _endianness))),
+        .. _dci.BuildChanges()
+    ];
+
+    private WorkspaceChange BuildList()
     {
         using var list = new MemoryStream();
         _txn.Save(list, _endianness);
-        return _containers
-            .Where(container => container.IsDirty)
-            .Select(container => new WorkspaceChange(
-                container.WorkspacePath, TextureContainer.Build(container.Dld, container.WorkspacePath, _endianness)))
-            .Prepend(new WorkspaceChange(_txnWorkspacePath, list.ToArray()))
-            .Concat(_dci.BuildChanges())
-            .ToArray();
+        return new WorkspaceChange(_txnWorkspacePath, list.ToArray());
     }
 
     private void LoadContainers()
@@ -546,7 +588,7 @@ public sealed class TxnTextureEditorService
     /// <summary>The game finds the data of a texture by the name of its list and the place of its image there.</summary>
     private uint GetListId() => _txn.ImageInfo.Count > 0
         ? _txn.ImageInfo.GroupBy(info => info.TriId).MaxBy(group => group.Count())!.Key
-        : Utils.String.HashString(Path.GetFileNameWithoutExtension(_txnWorkspacePath.FileName));
+        : _newListId ?? Utils.String.HashString(Path.GetFileNameWithoutExtension(_txnWorkspacePath.FileName));
 
     /// <param name="parentSize">The size of the largest level if <paramref name="data"/> has the smaller ones.</param>
     private static void SetData(DldTexture texture, DldPriority priority, byte[] data, int parentSize)
