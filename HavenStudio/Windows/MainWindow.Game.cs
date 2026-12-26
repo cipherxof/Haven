@@ -63,6 +63,7 @@ public partial class MainWindow
                 await SaveMapAsync();
                 return !_viewModel.HasUnsavedChanges;
             case SaveChoice.Discard:
+                _viewModel.DiscardUnsavedChanges();
                 return true;
             default:
                 return false;

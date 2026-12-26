@@ -536,6 +536,12 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         OnPropertyChanged(nameof(HasNoFileMatches));
     }
 
+    /// <summary>
+    /// Gives up what is not saved, after the user agreed. Everything else goes when the next stage is opened, but the
+    /// navigation does not let another stage in while it has changes.
+    /// </summary>
+    public void DiscardUnsavedChanges() => MapEditor.NavigationEditor.Discard();
+
     public async Task LoadFromFolderAsync(string folderPath)
     {
         _runningLoads++;

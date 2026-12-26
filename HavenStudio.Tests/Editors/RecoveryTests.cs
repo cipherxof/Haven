@@ -71,6 +71,23 @@ public sealed class RecoveryTests
     });
 
     [Fact]
+    public void Another_stage_opens_after_the_changes_were_given_up() => Run(async test =>
+    {
+        var stage = WriteStage(test.Temp, "edited");
+        var before = ReadFolder(stage);
+        using var window = await test.OpenAsync(stage);
+        await EditAllAsync(window);
+
+        window.DiscardUnsavedChanges();
+        await Pump(window.LoadFromFolderAsync(WriteStage(test.Temp, "next")));
+        window.RefreshUnsaved();
+
+        Assert.False(window.HasUnsavedChanges);
+        Assert.NotEqual(42, window.MapEditor.NavigationEditor.ZonDocument!.Document.Zones[0].Nodes[0].Position.X);
+        Assert.Equal(before, ReadFolder(stage));
+    });
+
+    [Fact]
     public void Copying_does_not_change_what_is_open() => Run(async test =>
     {
         var expected = WriteStage(test.Temp, "expected");
