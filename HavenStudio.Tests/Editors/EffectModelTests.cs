@@ -17,6 +17,28 @@ public sealed class EffectModelTests
 {
     private const string Rule = "{\n command [f576c7]\n}";
 
+    /// <summary>A stage has thousands of markers, and moving many of them would upload all of them every time.</summary>
+    [Fact]
+    public void Moving_a_marker_leaves_the_others_alone() => MapFixture.Run(
+        "main {\n    chara 1\n}\n",
+        MapFixture.Markers(
+            GeomFixtures.Marker(0xAAAAAA, 2, Vector3.Zero),
+            GeomFixtures.Marker(0xBBBBBB, 2, new Vector3(500, 0, 0))),
+        (_, _, collision) =>
+        {
+            var moved = Assert.Single(collision.FindEffectModels(collision.Effects[0]));
+            var other = Assert.Single(collision.FindEffectModels(collision.Effects[1]));
+            other.VerticesNeedUpdate = false;
+
+            collision.Effects[0].SetPosition(100, 0, 0);
+
+            Assert.Equal(100, moved.Position.X);
+            Assert.False(other.VerticesNeedUpdate);
+            collision.Effects[0].IsVisible = false;
+            Assert.False(moved.Visible);
+            return Task.CompletedTask;
+        });
+
     [Fact]
     public void Commands_of_the_script_say_what_the_game_shows_at_a_marker()
     {

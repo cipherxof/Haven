@@ -453,10 +453,9 @@ public sealed class CollisionSceneController
         if (_effectViews.TryGetValue(effect, out var view))
         {
             view.Place(effect);
+            UpdateVisibility(effect, view);
             _sceneHost.ViewportControl.RequestNextFrameRendering();
         }
-
-        UpdateEffectVisibility();
     }
 
     /// <summary>Shows what the game shows at the markers. Their pins are only there from afar.</summary>
@@ -508,13 +507,18 @@ public sealed class CollisionSceneController
 
     public void UpdateEffectVisibility()
     {
-        foreach (var (viewModel, view) in _effectViews)
+        foreach (var (effect, view) in _effectViews)
         {
-            var isShown = viewModel is { IsVisible: true, IsInMode: true };
-            foreach (var model in view.Models)
-            {
-                _sceneHost.SetModelVisible(SceneLayer.Effects, model, isShown);
-            }
+            UpdateVisibility(effect, view);
+        }
+    }
+
+    private void UpdateVisibility(CollisionEffectViewModel effect, EffectView view)
+    {
+        var isShown = effect is { IsVisible: true, IsInMode: true };
+        foreach (var model in view.Models)
+        {
+            _sceneHost.SetModelVisible(SceneLayer.Effects, model, isShown);
         }
     }
 
