@@ -87,13 +87,7 @@ public sealed class OpenStage : IDisposable
     }
 
     /// <summary>Waits for the models that an edit loads in the background.</summary>
-    public async Task WaitUntilLoadedAsync()
-    {
-        while (Script.IsBusy)
-        {
-            await Task.Delay(5);
-        }
-    }
+    public Task WaitUntilLoadedAsync() => Map.WaitUntilLoadedAsync();
 
     /// <summary>Runs an edit as one undo step. An edit that fails halfway is taken back.</summary>
     public async Task EditAsync(string description, Func<Task> edit)

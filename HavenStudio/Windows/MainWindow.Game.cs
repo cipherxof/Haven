@@ -205,7 +205,7 @@ public partial class MainWindow
     /// <param name="drop">Where the model was dropped in the viewport.</param>
     internal async Task AddPrefabAsync(PrefabCard card, bool place, Point? drop = null)
     {
-        if (_viewModel.Workspace is not { Snapshot: not null } target)
+        if (_viewModel.Workspace is not { Snapshot: not null })
         {
             MessageDialog.Info("No stage open", "Open the stage that should get the model first.");
             return;
@@ -221,42 +221,54 @@ public partial class MainWindow
 
         await RunWithGameAsync(async token =>
         {
-            var import = card.Prefab.IsShared ? null : await PrepareImportAsync(card, target, token);
+            var stage = _viewModel.Workspace;
             var collision = await PrepareCollisionAsync(card, token);
-            if (import?.Changes.Count > 0)
+            var files = card.Prefab.IsShared
+                ? []
+                : await ConfirmModelsAsync(
+                    await OpenSourceAsync(card, token), [card.Prefab.Hash], card.Title,
+                    place ? "Copy and place" : "Copy", DescribeCollision(collision), collision.Warning, token);
+            if (files == null)
             {
-                if (!await MessageDialog.ConfirmAsync(
-                        this,
-                        $"Copy {card.Title} to {_viewModel.StageName}?",
-                        DescribeImport(card, import, collision),
-                        place ? "Copy and place" : "Copy",
-                        import.Warnings.Count > 0 || collision.Warning != null ? MessageType.Warning : MessageType.Info))
-                {
-                    return;
-                }
-                await Task.Run(() => target.Apply(import.Changes), token);
-                _viewModel.RefreshWorkspaceFiles();
-                RefreshGame();
+                return;
+            }
+            if (!ReferenceEquals(stage, _viewModel.Workspace))
+            {
+                throw new InvalidOperationException("Another stage was opened in the meantime.");
             }
             if (!place)
             {
-                var status = import switch
-                {
-                    null => $"{card.Title} is in every stage, so this one needs no copy.",
-                    { Changes.Count: > 0 } => $"{card.Title} is now part of this stage.",
-                    _ => $"{card.Title} is already part of this stage."
-                };
+                var status = card.Prefab.IsShared ? $"{card.Title} is in every stage, so this one needs no copy."
+                    : files.Count > 0 ? $"{card.Title} is now part of this stage."
+                    : $"{card.Title} is already part of this stage.";
                 if (collision.Mesh?.Missing is { } mesh)
                 {
-                    map.AddCollisionMesh(mesh, card.Title);
-                    status += " Its collision mesh was added too. Save the map to keep it.";
+                    await map.AddWithFilesAsync($"copy {card.Title}", files, () =>
+                    {
+                        map.AddCollisionMesh(mesh, card.Title);
+                        return Task.CompletedTask;
+                    }, token);
+                    status += files.Count > 0
+                        ? " Its collision mesh was added too. Save the map to keep them."
+                        : " Its collision mesh was added too. Save the map to keep it.";
+                }
+                else if (files.Count > 0)
+                {
+                    await map.EditFilesAsync($"copy {card.Title}", files, token);
+                    status += " Save the map to keep it.";
                 }
                 map.ReportAddObjectStatus(status);
                 return;
             }
 
-            if (_viewModel.Prefabs.TargetProcedure is { } procedure &&
-                await map.PlaceModelAsync(card.Prefab.Hash, card.Title, position, procedure, collision.Mesh, token))
+            if (_viewModel.Prefabs.TargetProcedure is not { } procedure)
+            {
+                return;
+            }
+            var isPlaced = false;
+            await map.AddWithFilesAsync($"place {card.Title}", files, async () => isPlaced = await map.PlaceModelAsync(
+                card.Prefab.Hash, card.Title, position, procedure, collision.Mesh, token), token);
+            if (isPlaced)
             {
                 _viewModel.Prefabs.Status = collision.Mesh == null
                     ? $"{card.Title} is in {procedure}."
@@ -294,11 +306,43 @@ public partial class MainWindow
                 Warning: $"The collision mesh of {card.Title} could not be read, so it comes without collision.");
     }
 
-    private async Task<ModelImport> PrepareImportAsync(PrefabCard card, IWorkspaceCatalog target, CancellationToken token)
+    /// <summary>
+    /// Works out what the open stage needs to show models of another stage, and asks once whether to copy it. Nothing is
+    /// changed yet: the caller passes the files to <see cref="MapEditorViewModel.AddWithFilesAsync"/>, or to
+    /// <see cref="MapEditorViewModel.AddFilesAsync"/> inside its own group of edits.
+    /// </summary>
+    /// <param name="source">The other stage. Models that it does not have are left out.</param>
+    /// <param name="title">What is copied, such as the name of the model.</param>
+    /// <param name="action">The text of the button.</param>
+    /// <param name="notes">What else is copied.</param>
+    /// <returns>Empty when the stage has everything already. Null when the user does not want the copy.</returns>
+    internal async Task<IReadOnlyList<WorkspaceChange>?> ConfirmModelsAsync(
+        IWorkspaceCatalog source,
+        IReadOnlyCollection<uint> hashes,
+        string title,
+        string action,
+        string? notes,
+        string? warning,
+        CancellationToken token)
     {
-        var source = await OpenSourceAsync(card, token);
+        if (_viewModel.Workspace is not { Snapshot: not null } target)
+        {
+            throw new InvalidOperationException("No stage is open.");
+        }
         var shared = await _viewModel.Library.OpenSharedAsync(target.Endianness, token);
-        return await Task.Run(() => ModelImporter.Prepare(source, card.Source.Path, target, shared, token), token);
+        var import = await Task.Run(() => ModelImporter.Prepare(source, hashes, target, shared, token), token);
+        if (import.Changes.Count == 0)
+        {
+            return [];
+        }
+        return await MessageDialog.ConfirmAsync(
+            this,
+            $"Copy {title} to {_viewModel.StageName}?",
+            DescribeImport(Path.GetFileName(source.RootPath), import, notes, warning),
+            action,
+            import.Warnings.Count > 0 || warning != null ? MessageType.Warning : MessageType.Info)
+            ? import.Changes
+            : null;
     }
 
     /// <summary>Shows what the script says about the selected object, marker or camera.</summary>
@@ -318,7 +362,12 @@ public partial class MainWindow
         }
     }
 
-    private string DescribeImport(PrefabCard card, ModelImport import, CollisionImport collision)
+    private static string? DescribeCollision(CollisionImport collision) =>
+        collision.Mesh is not { } mesh ? null
+        : collision.Source is { } source ? $"Its collision mesh (0x{mesh.Hash:X6}) comes from {source.Name}."
+        : $"Its collision mesh (0x{mesh.Hash:X6}) is already in this stage.";
+
+    private static string DescribeImport(string stage, ModelImport import, string? notes, string? warning)
     {
         var textures = import.TextureCount switch
         {
@@ -326,22 +375,22 @@ public partial class MainWindow
             1 => "with 1 texture",
             var count => $"with {count} textures"
         };
-        var text = $"The model comes from {card.Source.Stage.Name} {textures} ({FileSize.Format(import.AddedBytes)}). " +
-                   $"This changes {string.Join(", ", import.FileNames)} right away.";
-        if (collision.Mesh is { } mesh)
+        var models = import.ModelCount switch
         {
-            text += collision.Source is { } source
-                ? $"\n\nIts collision mesh (0x{mesh.Hash:X6}) comes from {source.Name}. It is written when you save the map."
-                : $"\n\nIts collision mesh (0x{mesh.Hash:X6}) is already in this stage.";
-        }
-        var warnings = import.Warnings.Append(collision.Warning).OfType<string>().Distinct().ToArray();
-        if (warnings.Length > 0)
-        {
-            text += "\n\n" + string.Join("\n", warnings);
-        }
-        return IsGameStage
-            ? text + "\n\nThe original files are kept. File > Restore original files brings them back."
-            : text;
+            0 => $"Missing parts of the model come from {stage}",
+            1 => $"The model comes from {stage}",
+            var count => $"{count} models come from {stage}"
+        };
+        IEnumerable<string?> parts =
+        [
+            $"{models} {textures} ({FileSize.Format(import.AddedBytes)}). This changes {string.Join(", ", import.FileNames)}.",
+            notes,
+            import.Warnings.Append(warning).OfType<string>().Distinct().ToArray() is { Length: > 0 } warnings
+                ? string.Join("\n", warnings)
+                : null,
+            "It is written when you save the map."
+        ];
+        return string.Join("\n\n", parts.OfType<string>());
     }
 
     private async void OnExportStage(object? sender, RoutedEventArgs e) => await ExportStageAsync();

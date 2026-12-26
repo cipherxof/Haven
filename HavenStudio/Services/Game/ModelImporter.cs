@@ -12,11 +12,13 @@ using HavenStudio.Services.Workspace;
 
 namespace HavenStudio.Services.Game;
 
-/// <summary>What has to be written to bring a model into a stage.</summary>
-/// <param name="Changes">Empty when the stage has the model and its textures.</param>
+/// <summary>What has to be written to bring models into a stage.</summary>
+/// <param name="Changes">Empty when the stage has the models and their textures.</param>
+/// <param name="ModelCount">How many models are new. A stage can also have a model without all of its textures.</param>
 /// <param name="Warnings">What will be missing in the stage.</param>
 public sealed record ModelImport(
     IReadOnlyList<WorkspaceChange> Changes,
+    int ModelCount,
     int TextureCount,
     long AddedBytes,
     IReadOnlyList<string> Warnings)
@@ -44,12 +46,17 @@ public sealed class ModelImporter
     private readonly DciSet _targetDci;
     private readonly List<WorkspaceChange> _changes = [];
     private readonly List<string> _warnings = [];
+    /// <summary>The lists of the target that get new textures.</summary>
+    private readonly Dictionary<WorkspacePath, TxnFile> _lists = [];
+    /// <summary>Where the images of the source are in the target. Models can share them.</summary>
+    private readonly Dictionary<(WorkspacePath List, uint ObjectId, int Image), (uint ObjectId, int Image)> _images = [];
     /// <summary>How many textures were added to each container.</summary>
     private readonly Dictionary<WorkspacePath, int> _addedTextures = [];
     private Dictionary<WorkspacePath, DldFile>? _targetContainers;
     private string? _manifest;
     private WorkspacePath? _manifestPath;
     private long _addedBytes;
+    private int _modelCount;
     private int _textureCount;
 
     private ModelImporter(IWorkspaceCatalog source, IWorkspaceCatalog target, IWorkspaceCatalog? shared)
@@ -68,23 +75,64 @@ public sealed class ModelImporter
         WorkspacePath model,
         IWorkspaceCatalog target,
         IWorkspaceCatalog? shared = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => Prepare(source, [model], target, shared, cancellationToken);
+
+    /// <summary>The same for several models. What they share is copied once.</summary>
+    /// <param name="hashes">
+    /// The names of the models. Those that the source does not have, or that every stage can use, are left out.
+    /// </param>
+    public static ModelImport Prepare(
+        IWorkspaceCatalog source,
+        IEnumerable<uint> hashes,
+        IWorkspaceCatalog target,
+        IWorkspaceCatalog? shared = null,
+        CancellationToken cancellationToken = default) => Prepare(
+        source,
+        hashes.Distinct()
+            .Where(hash => shared == null || FindByName(shared, ModelExtension, hash) == null)
+            .Select(hash => FindByName(source, ModelExtension, hash))
+            .OfType<WorkspacePath>()
+            .ToArray(),
+        target,
+        shared,
+        cancellationToken);
+
+    private static ModelImport Prepare(
+        IWorkspaceCatalog source,
+        IReadOnlyList<WorkspacePath> models,
+        IWorkspaceCatalog target,
+        IWorkspaceCatalog? shared,
+        CancellationToken cancellationToken)
     {
-        return new ModelImporter(source, target, shared).Prepare(model, cancellationToken);
+        var importer = new ModelImporter(source, target, shared);
+        foreach (var model in models)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            importer.AddModel(model, cancellationToken);
+        }
+        return importer.Finish(cancellationToken);
     }
 
-    private ModelImport Prepare(WorkspacePath modelPath, CancellationToken cancellationToken)
+    private void AddModel(WorkspacePath modelPath, CancellationToken cancellationToken)
     {
         var data = _source.ReadAllBytes(modelPath);
         using var stream = new MemoryStream(data);
-        var model = MdnFile.Read(stream);
-
-        AddTextures(model, cancellationToken);
+        AddTextures(MdnFile.Read(stream), Path.GetFileNameWithoutExtension(modelPath.FileName), cancellationToken);
         if (FindByName(_target, ModelExtension, HashOf(modelPath)) == null)
         {
             Add(ChoosePlaceOfModel(_target, modelPath.FileName), data);
+            _modelCount++;
         }
+    }
 
+    private ModelImport Finish(CancellationToken cancellationToken)
+    {
+        foreach (var (path, list) in _lists)
+        {
+            using var output = new MemoryStream();
+            list.Save(output, _target.Endianness);
+            Add(path, output.ToArray());
+        }
         foreach (var (path, count) in _addedTextures)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -95,10 +143,10 @@ public sealed class ModelImporter
         {
             _changes.Add(new WorkspaceChange(_manifestPath!, Encoding.Latin1.GetBytes(_manifest)));
         }
-        return new ModelImport(_changes, _textureCount, _addedBytes, _warnings);
+        return new ModelImport(_changes, _modelCount, _textureCount, _addedBytes, _warnings);
     }
 
-    private void AddTextures(Mdn model, CancellationToken cancellationToken)
+    private void AddTextures(Mdn model, string name, CancellationToken cancellationToken)
     {
         var missing = model.Textures.Select(texture => unchecked((uint)texture.NameHash)).Distinct().ToHashSet();
         if (missing.Count == 0)
@@ -143,8 +191,8 @@ public sealed class ModelImporter
         if (missing.Count > 0)
         {
             _warnings.Add(missing.Count == 1
-                ? "One texture of the model was not found in its own stage."
-                : $"{missing.Count} textures of the model were not found in its own stage.");
+                ? $"One texture of {name} was not found in its own stage."
+                : $"{missing.Count} textures of {name} were not found in its own stage.");
         }
     }
 
@@ -152,7 +200,9 @@ public sealed class ModelImporter
     private void AddRows(WorkspacePath sourcePath, TxnFile source, int[] rows, IReadOnlyCollection<DldFile> containers)
     {
         var existing = FindByName(_target, TextureListExtension, HashOf(sourcePath));
-        var list = existing == null ? CreateList(source) : ReadList(_target, existing);
+        var path = existing ?? ChoosePlace(_target, sourcePath.FileName);
+        var list = path != null && _lists.TryGetValue(path, out var changed) ? changed
+            : existing == null ? CreateList(source) : ReadList(_target, existing);
         var known = list.ImageInfo.Select(info => info.TexId).ToHashSet();
         rows = rows.Where(row => !known.Contains(source.ImageInfo[row].TexId)).ToArray();
         if (rows.Length == 0)
@@ -160,20 +210,18 @@ public sealed class ModelImporter
             return;
         }
 
-        var path = existing ?? ChoosePlace(_target, sourcePath.FileName);
         if (path == null)
         {
             _warnings.Add("This stage has no texture lists, so the model will have no textures.");
             return;
         }
 
-        // Several textures can be parts of the same image.
-        var images = new Dictionary<(uint ObjectId, int Image), (uint ObjectId, int Image)>();
         foreach (var row in rows)
         {
             var info = source.ImageInfo[row];
             var sourceImage = source.GetIndex(info);
-            if (images.TryGetValue((info.TriId, sourceImage), out var added))
+            // Several textures can be parts of the same image.
+            if (_images.TryGetValue((path, info.TriId, sourceImage), out var added))
             {
                 AddRow(info, added);
                 continue;
@@ -193,22 +241,14 @@ public sealed class ModelImporter
             {
                 return;
             }
-            images[(info.TriId, sourceImage)] = image;
+            _images[(path, info.TriId, sourceImage)] = image;
             list.Images.Add(Copy(source.Images[sourceImage]));
             AddRow(info, image);
         }
 
-        if (images.Count == 0)
-        {
-            return;
-        }
-
-        using var output = new MemoryStream();
-        list.Save(output, _target.Endianness);
-        Add(path, output.ToArray());
-
         void AddRow(TxnInfo info, (uint ObjectId, int Image) image)
         {
+            _lists[path] = list;
             var copy = Copy(info, image.ObjectId);
             list.ImageInfo.Add(copy);
             list.IndexLookup[copy] = image.Image;

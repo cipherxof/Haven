@@ -49,6 +49,34 @@ public sealed class ModelImporterTests
     }
 
     [Fact]
+    public async Task Several_models_share_the_textures_that_they_have_in_common()
+    {
+        using var temp = new TempDirectory();
+        var source = await OpenAsync(WriteStage(temp, "source",
+            ("cache.dar", Dar(
+                ("crate.mdn", Model("props", "wood", "nails")), ("shelf.mdn", Model("props", "wood", "paint")),
+                ("tree.mdn", Model("props", "leaf")))),
+            ("cache.qar", Qar(("props.txn", TextureList("props", "paint", "wood", "leaf", "nails")))),
+            ("cache.dlz", TextureData(".dlz",
+                ("props", 0, DldPriority.Main, 1), ("props", 1, DldPriority.Main, 2),
+                ("props", 2, DldPriority.Main, 3), ("props", 3, DldPriority.Main, 4)))));
+        var shared = await OpenAsync(WriteStage(temp, "shared", ("resident.dar", Dar(("tree.mdn", Model("props", "leaf"))))));
+        var target = await OpenAsync(HouseStage(temp));
+
+        var import = ModelImporter.Prepare(
+            source, new[] { "crate", "tree", "shelf", "crate", "unknown" }.Select(Hash), target, shared);
+        target.Apply(import.Changes);
+
+        Assert.Empty(import.Warnings);
+        Assert.Equal((2, 3), (import.ModelCount, import.TextureCount));
+        Assert.Equal(import.Changes.Count, import.Changes.DistinctBy(change => change.Path).Count());
+        Assert.Equal([2, 4], Fills(target, "crate.mdn", ["wood", "nails"]));
+        Assert.Equal([2, 1], Fills(target, "shelf.mdn", ["wood", "paint"]));
+        Assert.Equal([9], Fills(target, "house.mdn", ["brick"]));
+        Assert.DoesNotContain(target.Snapshot!.Files, file => file.Name == "tree.mdn");
+    }
+
+    [Fact]
     public async Task Textures_join_a_list_that_the_stage_already_has()
     {
         using var temp = new TempDirectory();

@@ -48,6 +48,9 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     private bool _isSceneCurrent;
     /// <summary>Objects whose models are loaded after an edit, and whether the map shows all others.</summary>
     private (IReadOnlyCollection<PlacedModelReference> Placements, bool IsRestCurrent)? _placementLoad;
+
+    /// <summary>The latest load by <see cref="RefreshModelsAsync"/>. It runs while it is the current operation.</summary>
+    private CancellationTokenSource? _modelReload;
     private IReadOnlyDictionary<uint, string> _sharedModels = new Dictionary<uint, string>();
 
     public GcxEditorViewModel(SceneHost sceneHost)
@@ -177,6 +180,17 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
+    private bool IsLoadingAllModels =>
+        _modelReload != null && ReferenceEquals(_modelReload, _operationCancellation);
+
+    /// <summary>Whether the map has the objects of the open script, even when their models are still being loaded.</summary>
+    private bool AreObjectsKnown =>
+        _isSceneCurrent || IsLoadingAllModels || _placementLoad is { IsRestCurrent: true };
+
+    /// <summary>Finds the objects again when the script was changed as a whole. This clears the undo history.</summary>
+    public Task LoadChangedSceneAsync() =>
+        AreObjectsKnown || !_documentSession.HasDocument ? Task.CompletedTask : RefreshProjectModelsSafelyAsync();
+
     /// <summary>
     /// Loads all models and textures again after their files changed. The objects stay the same, so edits of them can
     /// still be undone.
@@ -187,7 +201,7 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         {
             return;
         }
-        if (!_isSceneCurrent)
+        if (!AreObjectsKnown)
         {
             await RefreshProjectModelsSafelyAsync();
             return;
@@ -198,9 +212,13 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         }
 
         var cancellation = BeginOperation();
+        _modelReload = cancellation;
         try
         {
             BeginProgress("Loading changed models...", indeterminate: false);
+            // When this is one step of a longer undo, the next ones can still bring back objects.
+            await Task.Yield();
+            cancellation.Token.ThrowIfCancellationRequested();
             await _projectModelLoader.LoadAsync(
                 _projectReferences,
                 _workspace,
@@ -510,6 +528,12 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     private async Task RefreshPlacementModelsSafelyAsync(
         IReadOnlyCollection<PlacedModelReference> changed)
     {
+        if (IsLoadingAllModels)
+        {
+            // Loading only some objects would end it, and the others would keep the models of the old files.
+            await RefreshModelsAsync();
+            return;
+        }
         // This ends the loading that an edit before this one started, so its objects are loaded now, too.
         var (placements, wasCurrent) = _placementLoad is { } unfinished
             ? (unfinished.Placements.Union(changed).ToArray(), unfinished.IsRestCurrent)

@@ -235,9 +235,16 @@ public partial class MainWindow
             FocusManager.ClearFocus();
         }
 
+        // Other stages can only take new models from here when the list of the game knows them.
+        var hasModels = _viewModel.Workspace?.UnsavedFiles
+            .Any(file => file.Extension.Equals(ModelExtension, StringComparison.OrdinalIgnoreCase)) == true;
         try
         {
             await _viewModel.MapEditor.SaveAsync();
+            if (hasModels)
+            {
+                RefreshGame();
+            }
         }
         catch (Exception exception)
         {

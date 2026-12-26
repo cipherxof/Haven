@@ -207,7 +207,7 @@ public sealed partial class GcxEditorViewModel
         Func<GcxScriptNode, bool> insert,
         CancellationToken cancellationToken)
     {
-        if (!_isSceneCurrent)
+        if (!AreObjectsKnown)
         {
             await RefreshProjectModelsSafelyAsync();
         }
@@ -272,12 +272,12 @@ public sealed partial class GcxEditorViewModel
         CancellationToken cancellationToken)
     {
         // Until the new objects are known, everything has to be loaded again.
-        var wasCurrent = _isSceneCurrent;
+        var wereKnown = AreObjectsKnown;
         _isSceneCurrent = false;
         var isMgs3 = SettingsStore.Current.IsMgs3;
         var found = await Task.Run(
             () => _modelReferenceScanner.Scan(document, _geometry, isMgs3, cancellationToken, Names), cancellationToken);
-        if (!wasCurrent || KeepKnownPlacements(found) is not { } added)
+        if (!wereKnown || KeepKnownPlacements(found) is not { } added)
         {
             await LoadProjectModelsAsync(found, cancellationToken);
             return null;
