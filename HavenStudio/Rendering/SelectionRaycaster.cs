@@ -279,6 +279,8 @@ public static class SelectionRaycaster
     {
         t = 0;
         const float epsilon = 1e-6f;
+        // Without it, rounding lets a ray through the edge between two triangles.
+        const float edge = 1e-5f;
 
         var edge1 = v1 - v0;
         var edge2 = v2 - v0;
@@ -292,14 +294,14 @@ public static class SelectionRaycaster
         float invDet = 1.0f / det;
         var tvec = origin - v0;
         float u = Vector3.Dot(tvec, pvec) * invDet;
-        if (u < 0 || u > 1)
+        if (u < -edge || u > 1 + edge)
         {
             return false;
         }
 
         var qvec = Vector3.Cross(tvec, edge1);
         float v = Vector3.Dot(direction, qvec) * invDet;
-        if (v < 0 || u + v > 1)
+        if (v < -edge || u + v > 1 + edge)
         {
             return false;
         }

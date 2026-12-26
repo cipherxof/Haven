@@ -24,4 +24,31 @@ public sealed class SelectionRaycasterTests
         Positions = [0, height, 0, 1, height, 0, 0, height, 1],
         Indices = [0, 1, 2]
     };
+
+    [Fact]
+    public void A_ray_does_not_slip_between_two_triangles()
+    {
+        // The edge between the triangles goes through every place where X and Z are the same.
+        foreach (var size in new[] { 100f, 700f, 3333f })
+        {
+            var floor = new Model3D
+            {
+                Positions = [-size, 0, -size, size, 0, -size, size, 0, size, -size, 0, size],
+                Indices = [0, 1, 2, 0, 2, 3],
+                VertexCount = 4
+            };
+            for (var step = -99; step <= 99; step++)
+            {
+                var place = size * step / 100;
+                foreach (var start in new[] { new Vector3(place, 900, place), new Vector3(place + 311, 777, place - 123) })
+                {
+                    var direction = Vector3.Normalize(new Vector3(place, 0, place) - start);
+                    Assert.True(
+                        SelectionRaycaster.FindSurfaces(start, direction, [floor]).Count > 0,
+                        $"The ray from {start} misses the floor at {place}.");
+                }
+            }
+            Assert.Empty(SelectionRaycaster.FindSurfaces(new Vector3(size + 1, 900, 0), -Vector3.UnitY, [floor]));
+        }
+    }
 }
