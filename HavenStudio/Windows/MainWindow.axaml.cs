@@ -330,7 +330,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.Key == Key.H && _viewModel.MapEditor.IsCollisionMode && TryChangeCollisionView(e.KeyModifiers))
+        if (e.Key == Key.H && (_viewModel.MapEditor.IsCollisionMode
+                ? TryChangeCollisionView(e.KeyModifiers)
+                : TryChangeObjectView(e.KeyModifiers)))
         {
             e.Handled = true;
             return;
@@ -360,6 +362,12 @@ public partial class MainWindow : Window
         if (e is { Key: Key.N, KeyModifiers: KeyModifiers.None })
         {
             _viewModel.MapEditor.IsSnapping = !_viewModel.MapEditor.IsSnapping;
+            e.Handled = true;
+            return;
+        }
+        if (e is { Key: Key.L, KeyModifiers: KeyModifiers.None })
+        {
+            _viewModel.MapEditor.ToggleLock();
             e.Handled = true;
             return;
         }
@@ -488,6 +496,20 @@ public partial class MainWindow : Window
             default:
                 return false;
         }
+    }
+
+    /// <summary>The same keys for objects and effects.</summary>
+    private bool TryChangeObjectView(KeyModifiers modifiers)
+    {
+        Action? change = modifiers switch
+        {
+            KeyModifiers.None => _viewModel.MapEditor.HideSelected,
+            KeyModifiers.Shift => _viewModel.MapEditor.IsolateSelected,
+            KeyModifiers.Alt => _viewModel.MapEditor.ShowAllObjects,
+            _ => null
+        };
+        change?.Invoke();
+        return change != null;
     }
 
     private void OnViewportPointerPressed(object? sender, PointerPressedEventArgs e)

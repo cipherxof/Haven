@@ -355,6 +355,9 @@ public sealed class SceneHost
         ViewportControl.RequestNextFrameRendering();
     }
 
+    /// <summary>Whether a model is shown when its layer is.</summary>
+    public bool IsModelVisible(Model3D model) => _modelVisibility.GetValueOrDefault(model, model.Visible);
+
     public bool TryGetPlacement(Model3D model, out PlacedModelReference placement)
     {
         return _placementByModel.TryGetValue(model, out placement!);

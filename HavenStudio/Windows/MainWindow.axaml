@@ -89,6 +89,11 @@
                                 <MenuItem Header="Grid" ToggleType="CheckBox" IsChecked="{Binding MapEditor.GridVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Frame selection" InputGesture="F" IsEnabled="{Binding MapEditor.CanFrameSelection}" Click="OnFrameSelection"/>
                                 <MenuItem Header="-"/>
+                                <MenuItem Header="Hide selection" InputGesture="H" IsEnabled="{Binding MapEditor.CanHideSelection}" Click="OnHideSelection"/>
+                                <MenuItem Header="Show only the selection" InputGesture="Shift+H" IsEnabled="{Binding MapEditor.CanHideSelection}" Click="OnIsolateSelection"/>
+                                <MenuItem Header="Show all objects and effects" InputGesture="Alt+H" Click="OnShowAllObjects"/>
+                                <MenuItem Header="Lock or unlock selection" InputGesture="L" IsEnabled="{Binding MapEditor.CanHideSelection}" Click="OnLockSelection"/>
+                                <MenuItem Header="-"/>
                                 <MenuItem Header="Full screen" ToggleType="CheckBox" InputGesture="F11" IsChecked="{Binding IsFullscreen, Mode=TwoWay}"/>
                                 <MenuItem Header="Scene panel" ToggleType="CheckBox" InputGesture="Ctrl+B" IsChecked="{Binding IsScenePanelVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Inspector" ToggleType="CheckBox" InputGesture="Ctrl+I" IsChecked="{Binding IsInspectorVisible, Mode=TwoWay}"/>

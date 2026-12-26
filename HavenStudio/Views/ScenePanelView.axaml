@@ -63,7 +63,7 @@
                 </ListBox.Styles>
                 <ListBox.DataTemplates>
                     <DataTemplate DataType="editors:SceneTreeRow">
-                        <Grid ColumnDefinitions="Auto,21,Auto,*,Auto,30"
+                        <Grid ColumnDefinitions="Auto,21,Auto,*,Auto,Auto,30"
                               Background="Transparent"
                               Height="28"
                               Classes.off="{Binding !IsItemVisible}">
@@ -102,7 +102,15 @@
                                        Margin="9,0,5,0"
                                        VerticalAlignment="Center"
                                        Text="{Binding Detail}"/>
-                            <ToggleButton Grid.Column="5"
+                            <Button Grid.Column="5"
+                                    Theme="{StaticResource QuietButtonTheme}"
+                                    Padding="4"
+                                    IsVisible="{Binding IsLocked}"
+                                    Click="OnUnlock"
+                                    ToolTip.Tip="Unlock, so that this object can be clicked and moved on the map again">
+                                <LucideIcon Kind="Lock" Size="14"/>
+                            </Button>
+                            <ToggleButton Grid.Column="6"
                                           Theme="{StaticResource ChipTheme}"
                                           Classes="bare"
                                           IsVisible="{Binding CanToggleVisibility}"

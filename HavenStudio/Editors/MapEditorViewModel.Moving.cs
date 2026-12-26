@@ -74,7 +74,7 @@ public sealed partial class MapEditorViewModel
     {
         if (multi.Items.Count > target.Parts.Count)
         {
-            problems.Add($"{Count(multi.Items.Count - target.Parts.Count, "item")} stayed, because of a hidden layer or a place that cannot be changed here.");
+            problems.Add($"{Count(multi.Items.Count - target.Parts.Count, "item")} stayed, because they are hidden or locked, or their place cannot be changed here.");
         }
         SetManipulationStatus(string.Join(" ", problems.Distinct()));
     }

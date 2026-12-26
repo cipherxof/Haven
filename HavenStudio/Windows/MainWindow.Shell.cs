@@ -182,6 +182,14 @@ public partial class MainWindow
 
     private void OnUndo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Undo();
     private void OnRedo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Redo();
+    private void OnHideSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.HideSelected();
+
+    private void OnIsolateSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.IsolateSelected();
+
+    private void OnShowAllObjects(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.ShowAllObjects();
+
+    private void OnLockSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.ToggleLock();
+
     private void OnDropToGround(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.DropToGround();
 
     private void OnAlignToGround(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.AlignToGround();
@@ -331,6 +339,10 @@ public partial class MainWindow
             new("Export to another game", string.Empty, () => _ = ExportStageAsync()),
             new("Frame selection", "F", map.FocusSelected),
             new("Duplicate selection", "Ctrl+D", () => _ = map.DuplicateSelectedAsync()),
+            new("Hide selection", "H", map.HideSelected),
+            new("Show only the selection", "Shift+H", map.IsolateSelected),
+            new("Show all objects and effects", "Alt+H", map.ShowAllObjects),
+            new("Lock or unlock selection", "L", map.ToggleLock),
             new("Drop to ground", "End", map.DropToGround),
             new("Align to ground", "Shift+End", map.AlignToGround),
             new("Delete selection", "Del", map.DeleteSelected),

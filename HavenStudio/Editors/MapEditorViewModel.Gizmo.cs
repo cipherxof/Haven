@@ -87,8 +87,6 @@ public sealed partial class MapEditorViewModel
     private MapEntity? GetMovableSelection() => _selectedEntity switch
     {
         MultiSelectionEntity multi when multi.Items.Any(CanMove) => multi,
-        // One that is selected alone is shown, unless it was hidden after that.
-        EffectEntity { Effect.IsVisible: false } => null,
         { } entity when CanMove(entity) => entity,
         null when NavigationVisible && NavigationEditor is { CanEditNode: true, Selected: { } node } &&
                   _navigation.Zon is { } session && SelectedNavigationNode >= 0 =>
@@ -98,8 +96,9 @@ public sealed partial class MapEditorViewModel
 
     private bool CanMove(MapEntity entity) => entity switch
     {
-        PlacementEntity { CanEditPosition: true, Placement.Position: not null } => PlacementsVisible,
-        EffectEntity => EffectsVisible,
+        PlacementEntity { CanEditPosition: true, Placement.Position: not null, IsVisible: true, IsLocked: false } =>
+            PlacementsVisible,
+        EffectEntity { Effect.IsVisible: true } => EffectsVisible,
         LightEntity { CanEditPosition: true } => LightsVisible,
         CameraEntity => CamerasVisible,
         _ => false

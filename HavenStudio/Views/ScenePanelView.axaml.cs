@@ -89,11 +89,19 @@ public partial class ScenePanelView : UserControl
         }
     }
 
+    private void OnUnlock(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: SceneTreeRow { Item: PlacementEntity placement } })
+        {
+            placement.IsLocked = false;
+        }
+    }
+
     private void OnListDoubleTapped(object? sender, TappedEventArgs e)
     {
         // Quick clicks on a row's own buttons are not a request to frame the row.
         if (e.Source is not Control { DataContext: SceneTreeRow row } source ||
-            source.FindAncestorOfType<ToggleButton>(includeSelf: true) != null)
+            source.FindAncestorOfType<Button>(includeSelf: true) != null)
         {
             return;
         }

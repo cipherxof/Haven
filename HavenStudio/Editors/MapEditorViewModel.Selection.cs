@@ -63,8 +63,8 @@ public sealed partial class MapEditorViewModel
 
     private bool IsLayerShown(MapEntity entity) => entity switch
     {
-        PlacementEntity => PlacementsVisible,
-        EffectEntity => EffectsVisible,
+        PlacementEntity { IsVisible: true } => PlacementsVisible,
+        EffectEntity { Effect.IsVisible: true } => EffectsVisible,
         LightEntity => LightsVisible,
         _ => false
     };
@@ -286,7 +286,7 @@ public sealed partial class MapEditorViewModel
     {
         var camera = control.Scene.Camera;
         var models = _sceneHost.GetLayerModels(SceneLayer.VisualModels)
-            .Where(model => _sceneHost.TryGetPlacement(model, out _))
+            .Where(IsPickedObject)
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Effects))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Lights))
             .Where(model => model.Visible);

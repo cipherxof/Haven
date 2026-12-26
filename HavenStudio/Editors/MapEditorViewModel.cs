@@ -49,6 +49,8 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     private string? _positionEditStatus;
     private string? _rotationEditStatus;
     private string? _collisionReferenceEditStatus;
+    private bool _isVisible = true;
+    private bool _isLocked;
 
     public PlacementEntity(
         PlacedModelReference placement,
@@ -83,6 +85,33 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
     public IReadOnlyList<Model3D> Models { get; }
     public IReadOnlyList<ProjectModelOption> ProjectModels { get; }
     public IReadOnlyList<GeoReferenceOption> GeoReferences { get; }
+
+    /// <summary>Whether the map draws the object. Neither this nor the lock is saved.</summary>
+    public bool IsVisible
+    {
+        get => _isVisible;
+        set => SetView(ref _isVisible, value, nameof(IsVisible));
+    }
+
+    /// <summary>The pointer goes through a locked object, and it does not move.</summary>
+    public bool IsLocked
+    {
+        get => _isLocked;
+        set => SetView(ref _isLocked, value, nameof(IsLocked));
+    }
+
+    internal Action<PlacementEntity>? ViewChanged { get; init; }
+
+    private void SetView(ref bool field, bool value, string propertyName)
+    {
+        if (field != value)
+        {
+            field = value;
+            OnPropertyChanged(propertyName);
+            ViewChanged?.Invoke(this);
+        }
+    }
+
     public bool CanDuplicate => Placement.StandsOnPropertyChild ||
         Placement.Binding is { } binding &&
         (!binding.Site.IsNested ||
@@ -1573,7 +1602,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
 
         var pickModels = _sceneHost.GetLayerModels(SceneLayer.VisualModels)
-            .Where(model => model.Visible && _sceneHost.TryGetPlacement(model, out _))
+            .Where(IsPickedObject)
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Collision).Where(model => model.Visible))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Effects).Where(model => model.Visible))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Lights).Where(model => model.Visible))
@@ -2182,6 +2211,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(CanDeleteSelection));
         OnPropertyChanged(nameof(CanDuplicateSelection));
         OnPropertyChanged(nameof(CanPutOnGround));
+        OnPropertyChanged(nameof(CanHideSelection));
     }
 
     private void RefreshOutline()
@@ -2237,7 +2267,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             var name = modelPaths.TryGetValue(placement.ModelHash, out var modelPath)
                 ? Path.GetFileNameWithoutExtension(modelPath.FileName)
                 : FindModelName(placement.ModelHash);
-            _placements[placement] = new PlacementEntity(
+            var entity = new PlacementEntity(
                 placement,
                 models,
                 index,
@@ -2250,7 +2280,14 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                     "change model", changed, () => _gcxEditor.UpdatePlacementModelHashes([changed], hash).FirstOrDefault()),
                 (changed, hash) => EditScript(
                     "change collision mesh", changed, () => _gcxEditor.UpdatePlacementCollisionReference(changed, hash)),
-                transformed => RedrawMoved(transformed.Models));
+                transformed => RedrawMoved(transformed.Models))
+            {
+                IsVisible = !_hiddenObjects.Contains(placement),
+                IsLocked = _lockedObjects.Contains(placement),
+                ViewChanged = OnObjectViewChanged
+            };
+            _placements[placement] = entity;
+            DrawIfVisible(entity);
             index++;
         }
 
@@ -2704,6 +2741,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         CancelManipulation();
         _history.Clear();
+        _hiddenObjects.Clear();
+        _lockedObjects.Clear();
     }
 
     private void OnCollisionEditorPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)

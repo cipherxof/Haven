@@ -69,7 +69,10 @@ public sealed class SceneTreeRow : SceneTreeEntry, INotifyPropertyChanged, IDisp
         CollisionBlockViewModel or
         CollisionPrimViewModel or
         CollisionGeoPrimViewModel or
-        CollisionEffectViewModel;
+        CollisionEffectViewModel or
+        PlacementEntity;
+
+    public bool IsLocked => Item is PlacementEntity { IsLocked: true };
 
     public bool IsItemVisible
     {
@@ -81,6 +84,7 @@ public sealed class SceneTreeRow : SceneTreeEntry, INotifyPropertyChanged, IDisp
             CollisionPrimViewModel prim => prim.IsVisible,
             CollisionGeoPrimViewModel polygon => polygon.IsVisible,
             CollisionEffectViewModel effect => effect.IsVisible,
+            PlacementEntity placement => placement.IsVisible,
             _ => true
         };
         set
@@ -93,6 +97,7 @@ public sealed class SceneTreeRow : SceneTreeEntry, INotifyPropertyChanged, IDisp
                 case CollisionPrimViewModel prim: prim.IsVisible = value; break;
                 case CollisionGeoPrimViewModel polygon: polygon.IsVisible = value; break;
                 case CollisionEffectViewModel effect: effect.IsVisible = value; break;
+                case PlacementEntity placement: placement.IsVisible = value; break;
             }
             OnPropertyChanged();
         }
