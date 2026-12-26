@@ -1,0 +1,63 @@
+using System.Collections.Generic;
+using System.Linq;
+using HavenStudio.Extensions;
+using HavenStudio.Formats.Gcx;
+using HavenStudio.Formats.Lit;
+using OpenTK.Mathematics;
+
+namespace HavenStudio.Editors;
+
+/// <summary>What was copied on the map. It stays usable when another stage is opened.</summary>
+public sealed class MapClip
+{
+    public required string StageFolder { get; init; }
+    public required IReadOnlyList<CopiedObject> Objects { get; init; }
+    public required IReadOnlyList<CopiedEffect> Effects { get; init; }
+    public required IReadOnlyList<CopiedLightGroup> LightGroups { get; init; }
+
+    /// <summary>The point that a paste puts where the pointer is. Null when nothing in here has a place.</summary>
+    public required Vector3? Anchor { get; init; }
+
+    public int Count => Objects.Count + Effects.Count + LightGroups.Sum(group => group.Lights.Count);
+
+    /// <summary>The script that the commands of the objects belong to.</summary>
+    public required Gcx? Document { get; init; }
+
+    /// <summary>The things that were copied, to find them again while their stage is open.</summary>
+    public required IReadOnlyList<object> Originals { get; init; }
+}
+
+/// <param name="Command">The bytes of its command. Null when it cannot stand alone, for example in a loop.</param>
+/// <param name="Script">The script that has the command.</param>
+/// <param name="HasOnlyPlace">Whether the command says nothing more than what the other values here say.</param>
+public sealed record CopiedObject(
+    uint ModelHash,
+    string Title,
+    Vector3 Position,
+    Vector3? Rotation,
+    uint? CollisionHash,
+    byte[]? Command,
+    string? Script,
+    bool HasOnlyPlace);
+
+/// <param name="ParentName">The group of effects that it was in.</param>
+/// <param name="Endianness">The byte order of the data.</param>
+public sealed record CopiedEffect(CopiedEffectRecord Root, uint? ParentName, Endianness Endianness);
+
+/// <param name="Data">The bytes as they are in the file. Null for an effect that was never saved.</param>
+public sealed record CopiedEffectRecord(
+    int Name,
+    int Index,
+    Vector4 Position,
+    Vector3 Rotation,
+    byte[]? Data,
+    IReadOnlyList<CopiedEffectRecord> Children);
+
+/// <summary>The copied lights of one group.</summary>
+public sealed record CopiedLightGroup(
+    uint Type,
+    Vector4 BoundsMin,
+    Vector4 BoundsMax,
+    LitVariant Variant,
+    bool IsBigEndian,
+    IReadOnlyList<LitLight> Lights);

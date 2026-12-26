@@ -38,6 +38,14 @@ public sealed class GeoEffectChunkLayout
         }
     }
 
+    public Endianness Endianness => _endianness;
+
+    /// <summary>The stored bytes of an effect. Null when it is new.</summary>
+    public byte[]? CopyRecord(GeoEffect effect) => _recordData.GetValueOrDefault(effect)?.ToArray();
+
+    /// <summary>Gives a new effect the bytes of one from another file with the same byte order.</summary>
+    public void AddRecord(GeoEffect effect, byte[] record) => _recordData.Add(effect, record.ToArray());
+
     public byte[] Rebuild(IReadOnlyList<GeoEffect> effects)
     {
         ArgumentNullException.ThrowIfNull(effects);

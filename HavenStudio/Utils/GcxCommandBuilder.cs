@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HavenStudio.Formats.Geo;
 
 namespace HavenStudio.Utils;
 
@@ -15,7 +16,12 @@ public static class GcxCommandBuilder
 {
     /// <summary>Places a model. Scripts store whole units, in the order X, Y, Z.</summary>
     /// <param name="meshHash">The collision mesh in the stage's GEOM that moves with the model.</param>
-    public static byte[] BuildPlacement(uint modelHash, OpenTK.Mathematics.Vector3 position, uint? meshHash = null)
+    /// <param name="rotation">In radians.</param>
+    public static byte[] BuildPlacement(
+        uint modelHash,
+        OpenTK.Mathematics.Vector3 position,
+        uint? meshHash = null,
+        OpenTK.Mathematics.Vector3? rotation = null)
     {
         var values = new Dictionary<string, object>
         {
@@ -27,6 +33,13 @@ public static class GcxCommandBuilder
         if (meshHash is { } hash)
         {
             values["collision"] = hash;
+        }
+        if (rotation is { } turned)
+        {
+            // Scripts store the angles in the order X, Y, Z.
+            values["pitch"] = (int)GeoEffectChunkPatcher.EncodeAngle(turned.X);
+            values["roll"] = (int)GeoEffectChunkPatcher.EncodeAngle(turned.Y);
+            values["yaw"] = (int)GeoEffectChunkPatcher.EncodeAngle(turned.Z);
         }
         return BuildNewPutObject(values);
     }

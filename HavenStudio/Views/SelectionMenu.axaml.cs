@@ -25,6 +25,8 @@ public partial class SelectionMenu : ContextMenu
         var map = viewModel.MapEditor;
         FrameItem.IsVisible = isOnSelection && map.CanFrameSelection;
         DuplicateItem.IsVisible = isOnSelection && map.CanDuplicateSelection;
+        CopyItem.IsVisible = isOnSelection && map.CanCopySelection;
+        PasteItem.IsVisible = window.CanPaste;
         DeleteItem.IsVisible = isOnSelection && map.CanDeleteSelection;
         DropItem.IsVisible = AlignItem.IsVisible = isOnSelection && map.CanPutOnGround;
         SameModelItem.IsVisible = isOnSelection && map.CanSelectSameModel;
@@ -34,7 +36,7 @@ public partial class SelectionMenu : ContextMenu
         LockItem.IsVisible = isOnSelection && map.CanLockSelection;
         LockItem.Header = map.IsSelectionLocked ? "Unlock" : "Lock";
 
-        var isFirst = !(FrameItem.IsVisible || DuplicateItem.IsVisible || DeleteItem.IsVisible);
+        var isFirst = !(FrameItem.IsVisible || DuplicateItem.IsVisible || PasteItem.IsVisible || DeleteItem.IsVisible);
         PlaceLine.IsVisible = !isFirst && DropItem.IsVisible;
         FindLine.IsVisible = !isFirst && (SameModelItem.IsVisible || ScriptItem.IsVisible);
         ViewLine.IsVisible = !isFirst;
@@ -48,6 +50,16 @@ public partial class SelectionMenu : ContextMenu
         if (_viewModel is { } viewModel)
         {
             await viewModel.MapEditor.DuplicateSelectedAsync();
+        }
+    }
+
+    private void OnCopy(object? sender, RoutedEventArgs e) => _window?.CopySelection();
+
+    private async void OnPaste(object? sender, RoutedEventArgs e)
+    {
+        if (_window is { } window)
+        {
+            await window.PasteHereAsync();
         }
     }
 

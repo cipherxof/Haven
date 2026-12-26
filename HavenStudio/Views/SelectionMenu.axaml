@@ -3,6 +3,8 @@
              x:Class="HavenStudio.Views.SelectionMenu">
     <MenuItem x:Name="FrameItem" Header="Frame" InputGesture="F" Click="OnFrame"/>
     <MenuItem x:Name="DuplicateItem" Header="Duplicate" InputGesture="Ctrl+D" Click="OnDuplicate"/>
+    <MenuItem x:Name="CopyItem" Header="Copy" InputGesture="Ctrl+C" Click="OnCopy"/>
+    <MenuItem x:Name="PasteItem" Header="Paste here" InputGesture="Ctrl+V" Click="OnPaste"/>
     <MenuItem x:Name="DeleteItem" Header="Delete" InputGesture="Delete" Click="OnDelete"/>
     <MenuItem x:Name="PlaceLine" Header="-"/>
     <MenuItem x:Name="DropItem" Header="Drop to ground" InputGesture="End" Click="OnDrop"/>

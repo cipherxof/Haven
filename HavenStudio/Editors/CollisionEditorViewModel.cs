@@ -661,15 +661,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         var sourceViewModel = TreeTraversal.Flatten(Effects, effect => effect.Children)
             .FirstOrDefault(candidate => ReferenceEquals(candidate.Effect, source)) ??
             throw new InvalidOperationException("The placement's GEOM effect is no longer present.");
-        var usedHashes = TreeTraversal.Flatten(Effects, effect => effect.Children)
-            .Select(effect => unchecked((uint)effect.Effect.Name))
-            .ToHashSet();
-        var hash = unchecked((uint)source.Name);
-        do
-        {
-            hash = (hash + 1) & 0xFFFFFF;
-        }
-        while (hash == 0 || usedHashes.Contains(hash));
+        var hash = FindFreeName(unchecked((uint)source.Name) + 1);
 
         var clone = CloneEffect(source);
         clone.Name = unchecked((int)hash);
@@ -709,6 +701,89 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
                 result.Children.Add(CloneEffect(child));
             }
             return result;
+        }
+    }
+
+    /// <summary>The first name from here on that no effect has.</summary>
+    private uint FindFreeName(uint name)
+    {
+        var used = TreeTraversal.Flatten(Effects, effect => effect.Children)
+            .Select(effect => unchecked((uint)effect.Effect.Name))
+            .ToHashSet();
+        for (name &= 0xFFFFFF; name == 0 || used.Contains(name); name = (name + 1) & 0xFFFFFF)
+        {
+        }
+        return name;
+    }
+
+    /// <summary>Takes an effect with its children out of the document, to add it to this or another one.</summary>
+    public CopiedEffect? CopyEffect(CollisionEffectViewModel effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        return _effectLayout is { } layout
+            ? new CopiedEffect(
+                Copy(effect.Effect),
+                effect.Parent is { } parent ? unchecked((uint)parent.Effect.Name) : null,
+                layout.Endianness)
+            : null;
+
+        CopiedEffectRecord Copy(GeoEffect source) => new(
+            source.Name,
+            source.Index,
+            new Vector4(source.X, source.Y, source.Z, source.W),
+            new Vector3(source.RotationX, source.RotationY, source.RotationZ),
+            layout.CopyRecord(source),
+            source.Children.Select(Copy).ToArray());
+    }
+
+    /// <summary>
+    /// Adds a copied effect. It goes into the group with the same name as the one it was in, when there is one, and it
+    /// keeps its name unless another effect has it.
+    /// </summary>
+    /// <param name="distance">How far it goes from where it was copied.</param>
+    /// <exception cref="InvalidOperationException">The GEOM cannot take the effect.</exception>
+    public CollisionEffectStructureChange AddCopiedEffect(CopiedEffect copy, Vector3 distance)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        var layout = _effectLayout ?? throw new InvalidOperationException("This stage has no GEOM with effects.");
+        if (layout.Endianness != copy.Endianness)
+        {
+            throw new InvalidOperationException("Effects can only be copied between stages of the same game version.");
+        }
+
+        var parent = copy.ParentName is { } name
+            ? TreeTraversal.Flatten(Effects, effect => effect.Children)
+                .FirstOrDefault(effect => effect.Children.Count > 0 && unchecked((uint)effect.Effect.Name) == name)
+            : null;
+        var added = Create(copy.Root);
+        added.Name = unchecked((int)FindFreeName(unchecked((uint)copy.Root.Name)));
+        var change = new CollisionEffectStructureChange(
+            BuildEffectViewModel(added, parent), parent, (parent?.Children ?? Effects).Count, _selectedEffect);
+        RestoreEffect(change, _selectedEffect);
+        return change;
+
+        GeoEffect Create(CopiedEffectRecord record)
+        {
+            // An effect without a position keeps the values that stand for it.
+            var place = GeoEffectLayout.GetPositionSlot(record.Index) == 0 ? record.Position.Xyz : record.Position.Xyz + distance;
+            var effect = new GeoEffect
+            {
+                Name = record.Name,
+                Index = record.Index,
+                X = place.X,
+                Y = place.Y,
+                Z = place.Z,
+                W = record.Position.W,
+                RotationX = record.Rotation.X,
+                RotationY = record.Rotation.Y,
+                RotationZ = record.Rotation.Z
+            };
+            if (record.Data is { } data)
+            {
+                layout.AddRecord(effect, data);
+            }
+            effect.Children.AddRange(record.Children.Select(Create));
+            return effect;
         }
     }
 

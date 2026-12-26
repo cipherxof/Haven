@@ -48,7 +48,7 @@ public sealed partial class MapEditorViewModel
             }
             else
             {
-                await DuplicateTogetherAsync(SelectedTogether().ToArray(), by);
+                await DuplicateTogetherAsync(SelectedTogether().ToArray(), by, "duplicate");
             }
         }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
@@ -61,12 +61,13 @@ public sealed partial class MapEditorViewModel
         }
     }
 
-    private async Task DuplicateTogetherAsync(IReadOnlyList<MapEntity> items, Vector3 distance)
+    /// <param name="verb">What the user calls it.</param>
+    private async Task DuplicateTogetherAsync(IReadOnlyList<MapEntity> items, Vector3 distance, string verb)
     {
         var selected = items.Select(KeyOf).ToArray();
         var description = items is [var only]
-            ? $"duplicate {(only as PlacementEntity)?.ModelName ?? only.DisplayName}"
-            : $"duplicate {Count(items.Count, "item")}";
+            ? $"{verb} {(only as PlacementEntity)?.ModelName ?? only.DisplayName}"
+            : $"{verb} {Count(items.Count, "item")}";
         var copies = new List<object>();
         var problems = new List<string>();
 
@@ -81,7 +82,7 @@ public sealed partial class MapEditorViewModel
                 case PlacementEntity placement:
                     await CopyPlacementAsync(placement, isMarker: false);
                     break;
-                case EffectEntity { Effect: var effect } when !HasSelectedParent(effect):
+                case EffectEntity { Effect: var effect } when !HasParentIn(effect, items):
                     // The script places an object at every marker of such a group, also at the new one.
                     if (_placements.Values.FirstOrDefault(entity =>
                             entity.Placement.StandsOnPropertyChild &&
@@ -120,18 +121,6 @@ public sealed partial class MapEditorViewModel
         _history.RecordApplied(description, () => { }, () => RebindMultiSelection(copies));
         group.Complete();
         SetManipulationStatus(string.Join(" ", problems.Distinct()));
-
-        bool HasSelectedParent(CollisionEffectViewModel effect)
-        {
-            for (var parent = effect.Parent; parent != null; parent = parent.Parent)
-            {
-                if (selected.Contains(parent, ReferenceEqualityComparer.Instance))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
 
         async Task CopyPlacementAsync(PlacementEntity placement, bool isMarker)
         {
@@ -204,21 +193,26 @@ public sealed partial class MapEditorViewModel
             () => ApplyLightStructureChange(light.Session, () => group.Lights.RemoveAt(index)));
 
         var added = (LightEntity)FindEntity(copy)!;
-        if (added.CanEditPosition && added.GetPosition() is { } position)
-        {
-            WritePlaces("move light", [new(added, position + distance)], []);
-        }
-        if (added.Box is { } box)
-        {
-            // The light shines only in there.
-            added.Box = (box.Min + distance, box.Max + distance);
-        }
+        MoveNewLight(added, distance);
         if (added.IsOutsideGroupBounds && !wasOutside)
         {
             // The game would not draw the copy.
             GrowLightBounds(added);
         }
         return copy;
+    }
+
+    private void MoveNewLight(LightEntity light, Vector3 distance)
+    {
+        if (light.CanEditPosition && light.GetPosition() is { } position)
+        {
+            WritePlaces("move light", [new(light, position + distance)], []);
+        }
+        if (light.Box is { } box)
+        {
+            // The light shines only in there.
+            light.Box = (box.Min + distance, box.Max + distance);
+        }
     }
 
     private void DuplicateCamera(CameraEntity camera, Vector3 distance)

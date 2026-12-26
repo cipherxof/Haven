@@ -69,6 +69,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
 
     public string GcxFileName => _gcxFileName;
     public WorkspacePath? GcxWorkspacePath => _documentSession.CurrentPath;
+    public string StageFolder => _workspace?.RootPath ?? string.Empty;
+    internal Gcx? Document => _documentSession.Document;
     /// <summary>The hash of the file's contents when it was read or saved here last.</summary>
     public byte[]? SavedHash => _documentSession.SavedHash;
     public string GcxScriptCount => _gcxScriptCount;
