@@ -52,6 +52,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private Dictionary<GameType, string> _gameDirectories = [];
     private IReadOnlyList<string> _recentStages = [];
     private Dictionary<string, Services.MinimapProjection> _minimapScales = [];
+    private Dictionary<string, Services.CollisionSource> _collisionSources = [];
     private WindowPlacement? _window;
     private double? _prefabTrayHeight;
     private bool _isInspectorMinimized;
@@ -197,6 +198,15 @@ public sealed class SettingsStore : INotifyPropertyChanged
     public void SetStageViews(StageViews views)
     {
         _stageViews = StageViews.Remember(_stageViews, views);
+        Save();
+    }
+
+    /// <summary>The glTF file that was imported last into a GEOM.</summary>
+    public Services.CollisionSource? GetCollisionSource(string geometry) => _collisionSources.GetValueOrDefault(geometry);
+
+    public void SetCollisionSource(string geometry, Services.CollisionSource source)
+    {
+        _collisionSources[geometry] = source;
         Save();
     }
 
@@ -353,6 +363,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _gameDirectories = dto.GameDirectories ?? [];
                 _recentStages = dto.RecentStages ?? [];
                 _minimapScales = dto.MinimapScales ?? [];
+                _collisionSources = dto.CollisionSources ?? [];
                 _window = dto.Window;
                 _prefabTrayHeight = dto.PrefabTrayHeight;
                 _isInspectorMinimized = dto.IsInspectorMinimized;
@@ -389,6 +400,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 GameDirectories = _gameDirectories,
                 RecentStages = _recentStages.ToArray(),
                 MinimapScales = _minimapScales,
+                CollisionSources = _collisionSources,
                 Window = _window,
                 PrefabTrayHeight = _prefabTrayHeight,
                 IsInspectorMinimized = _isInspectorMinimized,
@@ -422,6 +434,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public Dictionary<GameType, string>? GameDirectories { get; set; }
         public string[]? RecentStages { get; set; }
         public Dictionary<string, Services.MinimapProjection>? MinimapScales { get; set; }
+        public Dictionary<string, Services.CollisionSource>? CollisionSources { get; set; }
         public WindowPlacement? Window { get; set; }
         public double? PrefabTrayHeight { get; set; }
         public bool IsInspectorMinimized { get; set; }

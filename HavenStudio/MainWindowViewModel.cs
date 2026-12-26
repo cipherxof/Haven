@@ -13,6 +13,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using HavenStudio.Editors;
+using HavenStudio.Editors.Collision;
 using HavenStudio.Editors.Lighting;
 using HavenStudio.Mcp;
 using HavenStudio.Rendering;
@@ -35,6 +36,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     public ObservableCollection<FileNode> RootItems { get; } = new();
     public GcxEditorViewModel GcxEditor { get; }
     public CollisionEditorViewModel CollisionEditor { get; }
+    public CollisionReimport Reimport { get; }
     public MapEditorViewModel MapEditor { get; }
     public MinimapViewModel Minimap { get; } = new();
     public SceneTreeViewModel SceneTree { get; }
@@ -276,6 +278,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         Library = library ?? new GameLibrary();
         GcxEditor = new GcxEditorViewModel(SceneHost);
         CollisionEditor = new CollisionEditorViewModel(SceneHost);
+        Reimport = new CollisionReimport(CollisionEditor);
         MapEditor = new MapEditorViewModel(SceneHost, CollisionEditor, GcxEditor);
         SceneTree = new SceneTreeViewModel(MapEditor);
         Palette = new CommandPaletteViewModel(SceneTree, OpenMatch);
@@ -873,6 +876,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             Library.Dispose();
         }
         SceneTree.Dispose();
+        Reimport.Dispose();
         GcxEditor.Dispose();
         MapEditor.Dispose();
         Minimap.Dispose();

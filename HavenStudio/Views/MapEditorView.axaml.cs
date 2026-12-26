@@ -151,6 +151,11 @@ public partial class MapEditorView : UserControl
     private async void OnBuildFromGltf(object? sender, RoutedEventArgs e) =>
         await RunOnGeomAsync((operations, geom) => operations.BuildGeomFromGltfAsync(geom));
 
+    private async void OnReimport(object? sender, RoutedEventArgs e) => await ReimportCollisionAsync();
+
+    /// <summary>Imports the glTF file of the last import again.</summary>
+    public Task ReimportCollisionAsync() => _operations?.ReimportGeomGltfAsync() ?? Task.CompletedTask;
+
     private async void OnTransportEffects(object? sender, RoutedEventArgs e) =>
         await RunOnGeomAsync((operations, geom) => operations.TransportGeomEffectsAsync(geom));
 

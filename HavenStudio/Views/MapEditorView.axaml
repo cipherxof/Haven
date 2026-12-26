@@ -398,6 +398,8 @@
                                 <StackPanel Classes="tool"><LucideIcon Kind="Upload"/><TextBlock Text="Import"/></StackPanel>
                                 <Button.Flyout>
                                     <MenuFlyout Placement="Top">
+                                        <MenuItem Header="{Binding Reimport.Title}" InputGesture="Ctrl+R" IsVisible="{Binding Reimport.HasSource}" Click="OnReimport"/>
+                                        <MenuItem Header="-" IsVisible="{Binding Reimport.HasSource}"/>
                                         <MenuItem Header="Positions from glTF…" Click="OnImportPositions"/>
                                         <MenuItem Header="Edited mesh from glTF…" Click="OnImportMesh"/>
                                         <MenuItem Header="All collision and markers from glTF…" Click="OnBuildFromGltf"/>

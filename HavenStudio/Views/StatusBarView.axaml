@@ -30,6 +30,19 @@
                 <LucideIcon Kind="Bot" Size="15" VerticalAlignment="Center"/>
                 <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Agents.Text}"/>
             </StackPanel>
+            <Button Theme="{StaticResource QuietButtonTheme}" Padding="7,2" VerticalAlignment="Center" Click="OnReimport"
+                    ToolTip.Tip="{Binding Reimport.ChangedDetails}">
+                <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="IsMapSelected"/>
+                        <Binding Path="Reimport.IsChanged"/>
+                    </MultiBinding>
+                </Button.IsVisible>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <LucideIcon Kind="RefreshCw" Size="14" VerticalAlignment="Center"/>
+                    <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Reimport.ChangedText}"/>
+                </StackPanel>
+            </Button>
             <StackPanel Orientation="Horizontal" Spacing="9" IsVisible="{Binding GcxEditor.IsBusy}">
                 <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding GcxEditor.ProgressText}"/>
                 <ProgressBar Width="139" MinWidth="0" Height="5" VerticalAlignment="Center" Minimum="0" Maximum="1"

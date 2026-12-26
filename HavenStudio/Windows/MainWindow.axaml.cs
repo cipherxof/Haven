@@ -79,6 +79,7 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
         BuildBookmarkMenus();
         _viewModel.Palette.SetCommands(BuildPaletteCommands());
+        _viewModel.Reimport.PropertyChanged += OnReimportChanged;
         _viewModel.SceneHost.ViewportControl.IsHitTestVisible = true;
         _viewModel.SceneHost.ViewportControl.Focusable = true;
         ConfigureHexEditor();
@@ -805,6 +806,7 @@ public partial class MainWindow : Window
         Closed -= OnWindowClosed;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.Library.PropertyChanged -= OnLibraryChanged;
+        _viewModel.Reimport.PropertyChanged -= OnReimportChanged;
         UnhookViewportEvents();
         foreach (var timer in _transientTimers)
         {

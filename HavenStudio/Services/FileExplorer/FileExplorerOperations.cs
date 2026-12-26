@@ -20,7 +20,7 @@ using Serilog;
 
 namespace HavenStudio.Services.FileExplorer;
 
-public sealed class FileExplorerOperations
+public sealed partial class FileExplorerOperations
 {
     private static readonly ILogger Log = Serilog.Log.ForContext<FileExplorerOperations>();
 
@@ -73,15 +73,6 @@ public sealed class FileExplorerOperations
 
     public Task ExportGeomGltfAsync(FileNode fileNode) =>
         ExecuteAsync("Export GEOM glTF", () => ExportGeomGltfCoreAsync(fileNode));
-
-    public Task ImportGeomGltfPositionsAsync(FileNode fileNode) =>
-        ExecuteAsync("Import GEOM glTF Positions", () => ImportGeomGltfPositionsCoreAsync(fileNode));
-
-    public Task ImportGeomGltfTopologyAsync(FileNode fileNode) =>
-        ExecuteAsync("Import GEOM glTF Mesh", () => ImportGeomGltfTopologyCoreAsync(fileNode));
-
-    public Task BuildGeomFromGltfAsync(FileNode fileNode) =>
-        ExecuteAsync("Build GEOM from glTF", () => BuildGeomFromGltfCoreAsync(fileNode));
 
     public Task CreateGeomFromGltfAsync() =>
         ExecuteAsync("Create GEOM from glTF", CreateGeomFromGltfCoreAsync);
@@ -464,184 +455,6 @@ public sealed class FileExplorerOperations
         catch (Exception exception)
         {
             PresentFailure("Export GEOM glTF", exception);
-        }
-        finally
-        {
-            geometry?.CloseStream();
-        }
-    }
-
-    private async Task ImportGeomGltfPositionsCoreAsync(FileNode fileNode)
-    {
-        var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Import Position-Only GEOM glTF",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("glTF 2.0") { Patterns = ["*.gltf"] }
-            ]
-        });
-        var file = files.FirstOrDefault();
-        if (_cancellationToken.IsCancellationRequested || file == null)
-        {
-            return;
-        }
-
-        GeomFile? geometry = null;
-        try
-        {
-            var workspace = RequireWorkspace();
-            geometry = new GeomFile(workspace.OpenRead(fileNode.WorkspacePath), workspace.Endianness);
-            var summary = GeomMeshExchange.ImportPositions(geometry, file.Path.LocalPath);
-            using var compiled = new MemoryStream();
-            geometry.Save(compiled, workspace.Endianness);
-            _cancellationToken.ThrowIfCancellationRequested();
-            workspace.Replace(fileNode.WorkspacePath, compiled.ToArray());
-            geometry.CloseStream();
-            geometry = null;
-
-            await _viewModel.LoadGeomFromWorkspacePathAsync(fileNode.WorkspacePath);
-            var warningText = summary.Warnings.Count == 0
-                ? string.Empty
-                : $"\n\nWarnings:\n{string.Join("\n", summary.Warnings.Take(5))}";
-            Log.Information(
-                "[GEOM] Imported {UpdatedVertexCount} position edits from '{SourcePath}' into '{TargetPath}' with {WarningCount} warnings.",
-                summary.UpdatedVertices,
-                file.Path.LocalPath,
-                fileNode.FullPath,
-                summary.Warnings.Count);
-            MessageDialog.Info(
-                "Import GEOM glTF Positions",
-                $"Updated {summary.UpdatedVertices} GEOM vertices.{warningText}");
-        }
-        catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            PresentFailure("Import GEOM glTF Positions", exception);
-        }
-        finally
-        {
-            geometry?.CloseStream();
-        }
-    }
-
-    private async Task ImportGeomGltfTopologyCoreAsync(FileNode fileNode)
-    {
-        var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Import Edited GEOM glTF Mesh",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("glTF 2.0") { Patterns = ["*.gltf"] }
-            ]
-        });
-        var file = files.FirstOrDefault();
-        if (_cancellationToken.IsCancellationRequested || file == null)
-        {
-            return;
-        }
-
-        GeomFile? geometry = null;
-        try
-        {
-            var workspace = RequireWorkspace();
-            geometry = new GeomFile(workspace.OpenRead(fileNode.WorkspacePath), workspace.Endianness);
-            var summary = GeomMeshExchange.ImportTopology(geometry, file.Path.LocalPath);
-            using var compiled = new MemoryStream();
-            geometry.Save(compiled, workspace.Endianness);
-            _cancellationToken.ThrowIfCancellationRequested();
-            workspace.Replace(fileNode.WorkspacePath, compiled.ToArray());
-            geometry.CloseStream();
-            geometry = null;
-
-            await _viewModel.LoadGeomFromWorkspacePathAsync(fileNode.WorkspacePath);
-            var warningText = summary.Warnings.Count == 0
-                ? string.Empty
-                : $"\n\nWarnings:\n{string.Join("\n", summary.Warnings.Take(5))}";
-            Log.Information(
-                "[GEOM] Imported topology for {UpdatedBlockCount} blocks ({VertexCount} vertices, {TriangleCount} triangles) from '{SourcePath}' into '{TargetPath}' with {WarningCount} warnings.",
-                summary.UpdatedBlocks,
-                summary.Vertices,
-                summary.Triangles,
-                file.Path.LocalPath,
-                fileNode.FullPath,
-                summary.Warnings.Count);
-            MessageDialog.Info(
-                "Import GEOM glTF Mesh",
-                $"Rebuilt {summary.UpdatedBlocks} GEOM blocks from {summary.Triangles} triangles.{warningText}");
-        }
-        catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            PresentFailure("Import GEOM glTF Mesh", exception);
-        }
-        finally
-        {
-            geometry?.CloseStream();
-        }
-    }
-
-    private async Task BuildGeomFromGltfCoreAsync(FileNode fileNode)
-    {
-        var files = await _owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Select Blender glTF With All Collision and Markers of the Stage",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("glTF 2.0") { Patterns = ["*.gltf"] }
-            ]
-        });
-        var file = files.FirstOrDefault();
-        if (_cancellationToken.IsCancellationRequested || file == null)
-        {
-            return;
-        }
-
-        GeomFile? geometry = null;
-        try
-        {
-            var workspace = RequireWorkspace();
-            geometry = new GeomFile(workspace.OpenRead(fileNode.WorkspacePath), workspace.Endianness);
-            var oldGroups = geometry.GeomGroups.Count;
-            var (summary, markers, compiled) = GeomMeshExchange.BuildMap(
-                geometry, file.Path.LocalPath, workspace.Endianness);
-            var volumes = StageVolumes.UpdateForOneGroup(workspace, oldGroups);
-            _cancellationToken.ThrowIfCancellationRequested();
-            workspace.Apply([new WorkspaceChange(fileNode.WorkspacePath, compiled), .. volumes.Changes]);
-            geometry.CloseStream();
-            geometry = null;
-
-            await _viewModel.LoadGeomFromWorkspacePathAsync(fileNode.WorkspacePath);
-            var volumeText = (volumes.Notice ?? volumes.Warning) is { } text ? $"\n\n{text}" : string.Empty;
-            var warningText = summary.Warnings.Count == 0
-                ? string.Empty
-                : $"\n\nWarnings:\n{string.Join("\n", summary.Warnings.Take(5))}";
-            Log.Information(
-                "[GEOM] Built '{TargetPath}' from '{SourcePath}': {BlockCount} blocks, {TriangleCount} triangles, {MarkerCount} markers, {WarningCount} warnings.",
-                fileNode.FullPath,
-                file.Path.LocalPath,
-                summary.Blocks,
-                summary.Triangles,
-                markers,
-                summary.Warnings.Count);
-            MessageDialog.Info(
-                "Build GEOM from glTF",
-                $"Replaced all collision with {summary.Triangles} triangles in {summary.Blocks} blocks and placed " +
-                $"{markers} markers. Other markers are where they were.{volumeText}{warningText}");
-        }
-        catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            PresentFailure("Build GEOM from glTF", exception);
         }
         finally
         {

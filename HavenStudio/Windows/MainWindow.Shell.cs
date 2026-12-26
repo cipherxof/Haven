@@ -294,6 +294,7 @@ public partial class MainWindow
             (Key.C, false) when CanUseHistory(e) => () => Run(CopySelection),
             (Key.V, false) when CanUseHistory(e) => PasteAtPointerAsync,
             (Key.V, true) when CanUseHistory(e) => PasteInPlaceAsync,
+            (Key.R, false) when _viewModel is { IsMapSelected: true, Reimport.HasSource: true } => ReimportCollisionAsync,
             // A text field keeps its own undo.
             (Key.Z, false) when CanUseHistory(e) => () => Run(_viewModel.MapEditor.Undo),
             (Key.Z, true) or (Key.Y, false) when CanUseHistory(e) => () => Run(_viewModel.MapEditor.Redo),
@@ -369,6 +370,10 @@ public partial class MainWindow
             }),
             new("Toggle grid", string.Empty, () => map.GridVisible = !map.GridVisible)
         ]);
+        if (_viewModel.Reimport is { HasSource: true } reimport)
+        {
+            commands.Add(new(reimport.Title, "Ctrl+R", () => _ = ReimportCollisionAsync()));
+        }
         commands.AddRange(map.Outline.Select(group => new PaletteEntry(
             $"Show or hide {group.DisplayName.ToLowerInvariant()}",
             string.Empty,

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using HavenStudio.Windows;
 using Serilog;
 
 namespace HavenStudio.Views;
@@ -13,6 +14,14 @@ public partial class StatusBarView : UserControl
     public StatusBarView()
     {
         InitializeComponent();
+    }
+
+    private async void OnReimport(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is MainWindow window)
+        {
+            await window.ReimportCollisionAsync();
+        }
     }
 
     private void OnOpenMgoSite(object? sender, RoutedEventArgs e)
