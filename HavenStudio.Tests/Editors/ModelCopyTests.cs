@@ -92,6 +92,7 @@ public sealed class ModelCopyTests
             map.Redo();
             await MapFixture.Pump(map.WaitUntilLoadedAsync());
             Assert.True(IsLampShown(map));
+            Assert.Equal(700, Assert.IsType<PlacementEntity>(map.SelectedEntity).PositionX);
         });
     }
 

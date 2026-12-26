@@ -188,6 +188,13 @@ public sealed class SceneHost
     public void ReplaceLayer(SceneLayer layer, IEnumerable<Model3D> models)
     {
         ArgumentNullException.ThrowIfNull(models);
+        ExchangeModels(layer, models);
+        ViewportControl.RequestNextFrameRendering();
+        LayerChanged?.Invoke(layer);
+    }
+
+    private void ExchangeModels(SceneLayer layer, IEnumerable<Model3D> models)
+    {
         var replacement = models.Distinct().ToList();
         var current = _layers[layer];
         var desiredVisibility = replacement.ToDictionary(
@@ -234,9 +241,6 @@ public sealed class SceneHost
                 Scene.Models.Add(model);
             }
         }
-
-        ViewportControl.RequestNextFrameRendering();
-        LayerChanged?.Invoke(layer);
     }
 
     public void ClearLayer(SceneLayer layer)
@@ -412,7 +416,8 @@ public sealed class SceneHost
     {
         ArgumentNullException.ThrowIfNull(batches);
         var models = batches.SelectMany(batch => batch.Models).ToList();
-        ReplaceLayer(SceneLayer.VisualModels, models);
+        // The change is reported when the objects of the models are known, so that a selected object stays selected.
+        ExchangeModels(SceneLayer.VisualModels, models);
         _placementByModel.Clear();
 
         foreach (var batch in batches)
