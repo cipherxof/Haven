@@ -154,11 +154,13 @@ public sealed partial class MapEditorViewModel
             {
                 return;
             }
-            MoveScriptObjects(description, [copy], distance, problems);
-            MoveMarkers(description, [copy], distance, problems);
-            if (CreateManipulationTarget(copy) is { } target)
+            if (copy.Placement.Position is { } position)
             {
-                _manipulationController.PreviewPosition(target, target.Position);
+                WritePlaces(description, [new(copy, position + distance)], problems);
+            }
+            else
+            {
+                problems.Add("The script does not say where the object is.");
             }
             copies.Add(isMarker && _collisionEditor.FindEffect(copy.Placement.SourceEffect!) is { } effect
                 ? effect
@@ -176,9 +178,9 @@ public sealed partial class MapEditorViewModel
             () => _collisionEditor.RestoreEffect(change, change.Effect));
         var copies = Utils.TreeTraversal.Flatten([change.Effect], child => child.Children)
             .Where(child => GeoEffectLayout.CanRotate(child.Effect))
-            .Select(child => (MapEntity)new EffectEntity(child))
+            .Select(child => new NewPlace(new EffectEntity(child), new Vector3(child.X, child.Y, child.Z) + distance))
             .ToArray();
-        MoveMarkers("move effect", copies, distance, problems);
+        WritePlaces("move effect", copies, problems);
         if (change.Parent == null)
         {
             problems.Add("The copy has a name of its own, so it does nothing until a script uses it.");
@@ -202,9 +204,9 @@ public sealed partial class MapEditorViewModel
             () => ApplyLightStructureChange(light.Session, () => group.Lights.RemoveAt(index)));
 
         var added = (LightEntity)FindEntity(copy)!;
-        if (added.CanEditPosition)
+        if (added.CanEditPosition && added.GetPosition() is { } position)
         {
-            MoveLights("move light", [added], distance);
+            WritePlaces("move light", [new(added, position + distance)], []);
         }
         if (added.Box is { } box)
         {

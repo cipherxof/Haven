@@ -29,83 +29,138 @@ public sealed partial class MapEditorViewModel
     {
         // Scripts have whole numbers. With a whole distance, everything keeps its place relative to the others.
         distance = new Vector3(MathF.Round(distance.X), MathF.Round(distance.Y), MathF.Round(distance.Z));
-        var entities = target.Parts.Select(part => (MapEntity)part.Entity).ToArray();
         var problems = new List<string>();
         if (distance != Vector3.Zero)
         {
-            var description = $"move {Count(entities.Length, "item")}";
+            var description = $"move {Count(target.Parts.Count, "item")}";
             using var group = _history.BeginGroup(description);
-            MoveScriptObjects(description, entities, distance, problems);
-            MoveMarkers(description, entities, distance, problems);
-            MoveLights(description, entities, distance);
+            WritePlaces(
+                description,
+                target.Parts.Select(part => new NewPlace((MapEntity)part.Entity, part.Position + distance)).ToArray(),
+                problems);
             group.Complete();
         }
-        foreach (var part in target.Parts)
+        else
         {
-            _manipulationController.PreviewPosition(part, GetEntityPosition((MapEntity)part.Entity) ?? part.Position);
+            _manipulationController.PreviewPosition(target, target.Position);
         }
 
-        if (multi.Items.Count > entities.Length)
+        if (multi.Items.Count > target.Parts.Count)
         {
-            problems.Add($"{Count(multi.Items.Count - entities.Length, "item")} stayed, because of a hidden layer or a place that cannot be changed here.");
+            problems.Add($"{Count(multi.Items.Count - target.Parts.Count, "item")} stayed, because of a hidden layer or a place that cannot be changed here.");
         }
         SetManipulationStatus(string.Join(" ", problems.Distinct()));
     }
 
-    private void MoveScriptObjects(
-        string description, IReadOnlyList<MapEntity> entities, Vector3 distance, List<string> problems)
+    /// <summary>Where a thing goes.</summary>
+    /// <param name="Turn">How far it turns around an axis of the world, in radians. Null leaves its direction alone.</param>
+    private readonly record struct NewPlace(MapEntity Entity, Vector3 Position, (Vector3 Axis, float Angle)? Turn = null)
     {
-        var placements = entities
-            .OfType<PlacementEntity>()
-            .Select(entity => entity.Placement)
-            .Where(placement => !UsesEffectPosition(placement));
+        public Vector3 Rotate(Vector3 rotation) =>
+            Turn is { } turn ? EulerRotation.Turn(rotation, turn.Axis, turn.Angle) : rotation;
+    }
+
+    /// <summary>Writes new places. The caller groups the edits, so that one undo brings everything back.</summary>
+    /// <param name="problems">Gets why some things stayed.</param>
+    private void WritePlaces(string description, IReadOnlyList<NewPlace> places, List<string> problems)
+    {
+        PlaceScriptObjects(description, places, problems);
+        PlaceMarkers(description, places, problems);
+        PlaceLights(description, places);
+        foreach (var place in places)
+        {
+            Show(place.Entity);
+        }
+    }
+
+    /// <summary>Draws a thing where the map data has it now.</summary>
+    private void Show(MapEntity entity)
+    {
+        if (CreateManipulationTarget(entity) is { } target)
+        {
+            _manipulationController.PreviewPosition(target, target.Position);
+            if (CanTurn(entity))
+            {
+                _manipulationController.PreviewRotation(target, target.Rotation);
+            }
+        }
+        (entity as PlacementEntity)?.RefreshTransformFromSource();
+    }
+
+    private void PlaceScriptObjects(string description, IReadOnlyList<NewPlace> places, List<string> problems)
+    {
+        var objects = places
+            .Where(place => place.Entity is PlacementEntity { Placement: var placement } && !UsesEffectPosition(placement))
+            .Select(place => (((PlacementEntity)place.Entity).Placement, Place: place));
         // Every step keeps the whole script before and after it, so there is one for all objects of a script.
-        foreach (var script in placements.GroupBy(placement => placement.Binding!.Source))
+        foreach (var script in objects.GroupBy(item => item.Placement.Binding!.Source))
         {
             EditScript(description, script.Key, () =>
             {
-                problems.AddRange(_gcxEditor.MovePlacements(script.ToArray(), distance));
+                foreach (var (placement, place) in script)
+                {
+                    var problem = _gcxEditor.UpdatePlacementPosition(placement, place.Position);
+                    if (problem == null && place.Turn != null)
+                    {
+                        problem = _gcxEditor.UpdatePlacementRotation(
+                            placement, place.Rotate(placement.Rotation ?? Vector3.Zero));
+                    }
+                    if (problem != null)
+                    {
+                        problems.Add(problem);
+                    }
+                }
                 return null;
             });
         }
     }
 
-    private void MoveMarkers(
-        string description, IReadOnlyList<MapEntity> entities, Vector3 distance, List<string> problems)
+    private void PlaceMarkers(string description, IReadOnlyList<NewPlace> places, List<string> problems)
     {
         // Several objects can stand on one marker, and the marker can be selected too.
-        var markers = entities
-            .Select(entity => entity switch
+        var markers = places
+            .Select(place => (Place: place, Marker: place.Entity switch
             {
                 EffectEntity { Effect.Effect: var marker } => marker,
                 PlacementEntity { Placement: var placement } when UsesEffectPosition(placement) => placement.SourceEffect,
                 _ => null
-            })
-            .OfType<GeoEffect>()
-            .Distinct(ReferenceEqualityComparer.Instance)
-            .Cast<GeoEffect>();
-        foreach (var marker in markers)
+            }))
+            .Where(item => item.Marker != null)
+            .DistinctBy(item => item.Marker!, ReferenceEqualityComparer.Instance);
+        foreach (var (place, marker) in markers)
         {
-            if (EditEffect(description, marker, effect =>
-                    effect.SetPosition(effect.X + distance.X, effect.Y + distance.Y, effect.Z + distance.Z)) is { } problem)
+            if (EditEffect(description, marker!, effect =>
+                {
+                    effect.SetPosition(place.Position.X, place.Position.Y, place.Position.Z);
+                    if (place.Turn != null)
+                    {
+                        var rotation = place.Rotate(new(effect.RotationX, effect.RotationY, effect.RotationZ));
+                        effect.SetRotation(rotation.X, rotation.Y, rotation.Z);
+                    }
+                }) is { } problem)
             {
                 problems.Add(problem);
             }
         }
     }
 
-    private void MoveLights(string description, IReadOnlyList<MapEntity> entities, Vector3 distance)
+    private void PlaceLights(string description, IReadOnlyList<NewPlace> places)
     {
-        foreach (var file in entities.OfType<LightEntity>().GroupBy(light => light.Session))
+        foreach (var file in places.Where(place => place.Entity is LightEntity).GroupBy(place => ((LightEntity)place.Entity).Session))
         {
-            var places = file.Select(light => (Light: light, Start: light.GetPosition()!.Value)).ToArray();
-            _history.Execute(description, () => Move(distance), () => Move(Vector3.Zero));
+            var lights = file
+                .Select(place => (Light: (LightEntity)place.Entity, Start: ((LightEntity)place.Entity).GetPosition()!.Value, End: place.Position))
+                .ToArray();
+            _history.Execute(
+                description,
+                () => Move(light => light.End),
+                () => Move(light => light.Start));
 
-            void Move(Vector3 by)
+            void Move(Func<(LightEntity Light, Vector3 Start, Vector3 End), Vector3> getPlace)
             {
-                foreach (var (light, start) in places)
+                foreach (var item in lights)
                 {
-                    light.SetPositionDirect(start + by);
+                    item.Light.SetPositionDirect(getPlace(item));
                 }
                 // The lights are drawn again once for all of them.
                 file.Key.MarkDirty();

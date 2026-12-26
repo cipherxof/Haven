@@ -363,6 +363,19 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.End)
+        {
+            if (e.KeyModifiers == KeyModifiers.Shift)
+            {
+                _viewModel.MapEditor.AlignToGround();
+            }
+            else
+            {
+                _viewModel.MapEditor.DropToGround();
+            }
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Delete)
         {
             _viewModel.MapEditor.DeleteSelected();

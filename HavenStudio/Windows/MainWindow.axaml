@@ -71,6 +71,8 @@
                                 <MenuItem Header="Undo" InputGesture="Ctrl+Z" IsEnabled="{Binding MapEditor.CanUndo}" Click="OnUndo"/>
                                 <MenuItem Header="Redo" InputGesture="Ctrl+Shift+Z" IsEnabled="{Binding MapEditor.CanRedo}" Click="OnRedo"/>
                                 <MenuItem Header="Duplicate selection" InputGesture="Ctrl+D" IsEnabled="{Binding MapEditor.CanDuplicateSelection}" Click="OnDuplicateSelection"/>
+                                <MenuItem Header="Drop to ground" InputGesture="End" IsEnabled="{Binding MapEditor.CanPutOnGround}" Click="OnDropToGround"/>
+                                <MenuItem Header="Align to ground" InputGesture="Shift+End" IsEnabled="{Binding MapEditor.CanPutOnGround}" Click="OnAlignToGround"/>
                                 <MenuItem Header="Delete selection" InputGesture="Delete" IsEnabled="{Binding MapEditor.CanDeleteSelection}" Click="OnDeleteSelection"/>
                                 <MenuItem Header="-"/>
                                 <MenuItem Header="Filter the scene list" InputGesture="Ctrl+F" Click="OnFilterScene"/>

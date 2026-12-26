@@ -2180,6 +2180,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(CanFrameSelection));
         OnPropertyChanged(nameof(CanDeleteSelection));
         OnPropertyChanged(nameof(CanDuplicateSelection));
+        OnPropertyChanged(nameof(CanPutOnGround));
     }
 
     private void RefreshOutline()

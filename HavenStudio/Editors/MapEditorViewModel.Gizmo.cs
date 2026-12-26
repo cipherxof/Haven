@@ -42,7 +42,9 @@ public sealed partial class MapEditorViewModel
             : null;
     }
 
-    private bool CanTurnSelection => _selectedEntity switch
+    private bool CanTurnSelection => CanTurn(_selectedEntity);
+
+    private static bool CanTurn(MapEntity? entity) => entity switch
     {
         PlacementEntity placement => placement.CanEditRotation,
         EffectEntity effect => GeoEffectLayout.CanRotate(effect.Effect.Effect),

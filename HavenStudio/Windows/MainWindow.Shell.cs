@@ -182,6 +182,10 @@ public partial class MainWindow
 
     private void OnUndo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Undo();
     private void OnRedo(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.Redo();
+    private void OnDropToGround(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.DropToGround();
+
+    private void OnAlignToGround(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.AlignToGround();
+
     private async void OnDuplicateSelection(object? sender, RoutedEventArgs e) => await _viewModel.MapEditor.DuplicateSelectedAsync();
     private void OnDeleteSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.DeleteSelected();
     private void OnFrameSelection(object? sender, RoutedEventArgs e) => _viewModel.MapEditor.FocusSelected();
@@ -327,6 +331,8 @@ public partial class MainWindow
             new("Export to another game", string.Empty, () => _ = ExportStageAsync()),
             new("Frame selection", "F", map.FocusSelected),
             new("Duplicate selection", "Ctrl+D", () => _ = map.DuplicateSelectedAsync()),
+            new("Drop to ground", "End", map.DropToGround),
+            new("Align to ground", "Shift+End", map.AlignToGround),
             new("Delete selection", "Del", map.DeleteSelected),
             new("Toggle overhead view", "V", () => _viewModel.IsOverhead = !_viewModel.IsOverhead),
             new("Toggle full screen", "F11", () => _viewModel.IsFullscreen = !_viewModel.IsFullscreen),
