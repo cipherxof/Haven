@@ -137,6 +137,21 @@ public sealed partial class MapEditorViewModel
         }
     }
 
+    /// <summary>Which markers the modes use. Null when the script does not ask for the mode.</summary>
+    private async Task<StageModes?> GetStageModesAsync(CancellationToken cancellationToken)
+    {
+        // The script is maybe followed already.
+        await GameModeUpdateTask;
+        if (_stageModes != null || !HasGameModes)
+        {
+            return _stageModes;
+        }
+        var script = _gameModeScript;
+        var modes = await _gcxEditor.ReadModesAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ReferenceEquals(script, _gameModeScript) ? _stageModes ??= modes : null;
+    }
+
     private void UpdateGameMode()
     {
         if (!HasGameModes || !HasGameMode || _stageModes != null)

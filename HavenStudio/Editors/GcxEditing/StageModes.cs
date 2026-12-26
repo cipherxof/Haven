@@ -42,6 +42,10 @@ public enum SpawnSide
 public sealed record ModeSpawns(
     GameMode Mode, bool IsSmallRoom, SpawnSide Side, bool IsRespawn, IReadOnlyList<uint> Markers);
 
+/// <summary>A marker that only some modes have, such as a base, a target or an item.</summary>
+/// <param name="Spawns">The markers of a base where players can come back.</param>
+public sealed record ModeObjective(GameMode Mode, bool IsSmallRoom, uint Marker, IReadOnlyList<uint> Spawns);
+
 /// <summary>
 /// The markers that a stage uses in each game mode. Its script asks the game for the mode, and names the markers of the
 /// spawns, bases, targets and items under these conditions. Small rooms have markers of their own.
@@ -75,6 +79,14 @@ public sealed class StageModes
     private static readonly HashSet<uint> SmallRoomOptions = [GclNames.Hash("propM")];
     private static readonly HashSet<uint> LargeRoomOptions = [GclNames.Hash("prop0"), GclNames.Hash("prop1")];
 
+    /// <summary>The options with one marker. Those with a group of markers are left out.</summary>
+    private static readonly uint[] ObjectiveOptions =
+        [.. new[] { "prop", "prp", "propM", "prop0", "prop1", "propA", "propB" }.Select(name => GclNames.Hash(name))];
+
+    /// <summary>The places around a base where players can come back.</summary>
+    private static readonly uint[] BaseSpawnOptions =
+        [.. new[] { "resp1", "resp2", "resp3", "resp4" }.Select(name => GclNames.Hash(name))];
+
     /// <summary>The goals, which the game knows by name without the script.</summary>
     private static readonly Dictionary<(GameMode, bool IsSmallRoom), uint[]> Goals = new()
     {
@@ -97,7 +109,8 @@ public sealed class StageModes
         Dictionary<(GameMode Mode, bool IsSmallRoom), HashSet<uint>> used,
         Dictionary<(GameMode Mode, bool IsSmallRoom), EffectModels> models,
         Dictionary<bool, RaceCourse> raceCourses,
-        IReadOnlyList<ModeSpawns> spawns)
+        IReadOnlyList<ModeSpawns> spawns,
+        IReadOnlyList<ModeObjective> objectives)
     {
         Spawns = spawns;
         _used = used;
@@ -106,6 +119,7 @@ public sealed class StageModes
         _sometimes = used.Values.SelectMany(names => names).ToHashSet();
         _always = _sometimes.Where(name => used.Values.All(names => names.Contains(name))).ToHashSet();
         _sometimes.ExceptWith(_always);
+        Objectives = objectives.Where(objective => !_always.Contains(objective.Marker)).ToArray();
         foreach (var (key, names) in used.Where(pair => pair.Key.IsSmallRoom))
         {
             _byRoomSize.UnionWith(names.Except(used[key with { IsSmallRoom = false }]));
@@ -118,6 +132,9 @@ public sealed class StageModes
     /// while the script runs. A side of a mode that the script forgets has an empty list.
     /// </summary>
     public IReadOnlyList<ModeSpawns> Spawns { get; }
+
+    /// <summary>The bases, targets, goals and items of the modes. Those that every mode has are left out.</summary>
+    public IReadOnlyList<ModeObjective> Objectives { get; }
 
     /// <summary>The goals of a mode, which the game looks for by name.</summary>
     public static IReadOnlyList<uint> GetGoals(GameMode mode, bool isSmallRoom) =>
@@ -138,6 +155,7 @@ public sealed class StageModes
         var models = new Dictionary<(GameMode, bool), EffectModels>();
         var raceCourses = new Dictionary<bool, RaceCourse>();
         var spawns = new List<ModeSpawns>();
+        var objectives = new List<ModeObjective>();
         for (var rule = 0; rule <= LastRule; rule++)
         {
             foreach (var isSmallRoom in new[] { false, true })
@@ -162,10 +180,11 @@ public sealed class StageModes
                 if (Enum.IsDefined(mode))
                 {
                     spawns.AddRange(FindSpawns(commands, document, mode, isSmallRoom));
+                    objectives.AddRange(FindObjectives(commands, document, mode, isSmallRoom));
                 }
             }
         }
-        return new StageModes(used, models, raceCourses, spawns);
+        return new StageModes(used, models, raceCourses, spawns, objectives);
     }
 
     /// <summary>What the game shows at the markers in one mode.</summary>
@@ -253,6 +272,24 @@ public sealed class StageModes
                     option.Side,
                     option.IsRespawn,
                     setting.SelectMany(command => ReadNames(command, document, option.Option)).Distinct().ToArray()));
+    }
+
+    private static IEnumerable<ModeObjective> FindObjectives(
+        IReadOnlyList<ScriptCommand> commands, Gcx document, GameMode mode, bool isSmallRoom)
+    {
+        var otherRooms = isSmallRoom ? LargeRoomOptions : SmallRoomOptions;
+        return commands
+            .Where(command => command.IsCalled)
+            .SelectMany(command => ObjectiveOptions
+                .Where(option => !otherRooms.Contains(option))
+                .SelectMany(option => ReadNames(command, document, option))
+                .Select(marker => new ModeObjective(
+                    mode,
+                    isSmallRoom,
+                    marker,
+                    BaseSpawnOptions.SelectMany(option => ReadNames(command, document, option)).Distinct().ToArray())))
+            .Concat(GetGoals(mode, isSmallRoom).Select(goal => new ModeObjective(mode, isSmallRoom, goal, [])))
+            .DistinctBy(objective => objective.Marker);
     }
 
     private static bool IsOnlyKnownInGame(GclNode value) =>

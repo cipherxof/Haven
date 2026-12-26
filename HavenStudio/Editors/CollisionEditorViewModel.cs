@@ -606,7 +606,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _selectedEffect.SetPosition(position.X, position.Y, position.Z);
     }
 
-    public CollisionEffectStructureChange? AddEffect(Vector3 position)
+    /// <param name="name">The name that a script uses for it. An effect without one can get it later.</param>
+    public CollisionEffectStructureChange? AddEffect(Vector3 position, uint name = 0)
     {
         var geometry = _documentSession.Document;
         if (geometry == null || _effectLayout == null)
@@ -616,7 +617,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
 
         var effect = new GeoEffect
         {
-            Name = 0,
+            Name = unchecked((int)name),
             Index = 2,
             X = position.X,
             Y = position.Y,
@@ -655,8 +656,9 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         return change;
     }
 
-    /// <summary>Adds a copy of an effect behind it, with a name that no other effect has.</summary>
-    public CollisionEffectDuplicate DuplicateEffect(GeoEffect source)
+    /// <summary>Adds a copy of an effect behind it.</summary>
+    /// <param name="name">The name of the copy. Null for one that no other effect has.</param>
+    public CollisionEffectDuplicate DuplicateEffect(GeoEffect source, uint? name = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (_documentSession.Document == null)
@@ -671,7 +673,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         var sourceViewModel = TreeTraversal.Flatten(Effects, effect => effect.Children)
             .FirstOrDefault(candidate => ReferenceEquals(candidate.Effect, source)) ??
             throw new InvalidOperationException("The placement's GEOM effect is no longer present.");
-        var hash = FindFreeName(unchecked((uint)source.Name) + 1);
+        var hash = name ?? FindFreeName(unchecked((uint)source.Name) + 1);
 
         var clone = CloneEffect(source);
         clone.Name = unchecked((int)hash);

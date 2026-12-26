@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -121,16 +122,115 @@ public partial class MapEditorView : UserControl
         }
     }
 
-    private void OnAddEffect(object? sender, RoutedEventArgs e)
+    private async void OnAddEffect(object? sender, RoutedEventArgs e)
     {
+        if (sender is not Button button || ViewModel?.MapEditor is not { } map)
+        {
+            return;
+        }
         try
         {
-            ViewModel?.MapEditor.AddEffect();
+            var reading = map.FindGameplayMarkersAsync();
+            // Following the script takes a moment, and an empty effect does not need it.
+            MenuFlyout? waiting = null;
+            if (!reading.IsCompleted)
+            {
+                waiting = CreateEffectMenu(map, [new MenuItem { Header = "Reading the script…", IsEnabled = false }]);
+                waiting.ShowAt(button);
+            }
+            var gameplay = await reading;
+            if (waiting is { IsOpen: false })
+            {
+                return;
+            }
+            // A menu does not show items that it gets while it is open, so there is another one.
+            waiting?.Hide();
+            CreateEffectMenu(map, CreateModeItems(map, gameplay)).ShowAt(button);
         }
         catch (Exception exception)
         {
             MessageDialog.Error("Add Effect Error", exception.Message);
         }
+    }
+
+    private static MenuFlyout CreateEffectMenu(MapEditorViewModel map, IEnumerable<Control> items)
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.Top };
+        menu.Items.Add(CreateEffectItem("Empty effect", map.AddEffect));
+        foreach (var item in items)
+        {
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    private static IEnumerable<Control> CreateModeItems(MapEditorViewModel map, IReadOnlyList<GameplayMarkers> gameplay)
+    {
+        if (gameplay.Count > 0)
+        {
+            yield return new Separator();
+        }
+        foreach (var mode in map.GameModes.Where(option => option.Mode != null))
+        {
+            var rooms = gameplay.Where(markers => markers.Mode == mode.Mode).ToLookup(markers => markers.IsSmallRoom);
+            var items = CreateItems(rooms[false]);
+            if (rooms[true].Any())
+            {
+                items.Add(new Separator());
+                items.Add(new MenuItem { Header = "In small rooms", ItemsSource = CreateItems(rooms[true]) });
+            }
+            if (items.Count > 0)
+            {
+                yield return new MenuItem { Header = mode.Name, ItemsSource = items };
+            }
+        }
+
+        List<Control> CreateItems(IEnumerable<GameplayMarkers> room)
+        {
+            var spawns = room.ToLookup(markers => markers.AreSpawns);
+            var items = spawns[true].Select(CreateItem).ToList<Control>();
+            if (items.Count > 0 && spawns[false].Any())
+            {
+                items.Add(new Separator());
+            }
+            items.AddRange(spawns[false].Select(CreateItem));
+            return items;
+        }
+
+        MenuItem CreateItem(GameplayMarkers markers)
+        {
+            var count = markers.Names.Count;
+            var item = CreateEffectItem(
+                markers.AreSpawns ? $"{markers.Title} ({count})"
+                : count > 1 ? $"{markers.Title} with {count - 1} spawns"
+                : markers.Title,
+                () => map.PlaceGameplayMarkers(markers, map.SpawnPosition));
+            var action = markers.Missing == 0 ? "Moves what is on the map already."
+                : markers.Missing == count ? "Not on the map yet."
+                : $"Moves what is on the map already, and adds the {markers.Missing} that are missing.";
+            ToolTip.SetTip(item, markers.OtherModes.Count == 0
+                ? action
+                : $"{action}\nAlso used by {string.Join(", ", markers.OtherModes)}.");
+            return item;
+        }
+    }
+
+    private static MenuItem CreateEffectItem(string title, Action action)
+    {
+        // Names have underscores, which would become access keys.
+        var item = new MenuItem { Header = new TextBlock { Text = title } };
+        item.Click += (_, _) =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception exception)
+            {
+                MessageDialog.Error("Add Effect Error", exception.Message);
+            }
+        };
+        return item;
     }
 
     private async void OnGenerate(object? sender, RoutedEventArgs e)

@@ -384,7 +384,7 @@
                             </Button>
                             <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddEffect"
                                     IsEnabled="{Binding CollisionEditor.CanAddEffect}"
-                                    ToolTip.Tip="Add an effect where you clicked last, or in the middle of the view">
+                                    ToolTip.Tip="Add an effect or place spawns, bases and targets where you clicked last, or in the middle of the view">
                                 <StackPanel Classes="tool"><LucideIcon Kind="Sparkles"/><TextBlock Text="Add effect"/></StackPanel>
                             </Button>
                             <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddCamera"

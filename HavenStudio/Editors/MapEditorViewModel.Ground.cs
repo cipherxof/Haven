@@ -38,10 +38,7 @@ public sealed partial class MapEditorViewModel
         }
         // What is moved is no ground, or things that are dropped together would stand on each other.
         var moved = targets.SelectMany(target => target.Models).ToHashSet();
-        var ground = new GroundFinder(
-            _sceneHost.GetLayerModels(SceneLayer.VisualModels)
-                .Where(model => model is { Visible: true, IsDecoration: false, IsSky: false } && !moved.Contains(model)),
-            _sceneHost.GetLayerModels(SceneLayer.Collision));
+        var ground = CreateGroundFinder(moved);
 
         var places = new List<NewPlace>();
         int floating = 0, untilted = 0;
@@ -87,6 +84,12 @@ public sealed partial class MapEditorViewModel
         }
         SetManipulationStatus(string.Join(" ", problems.Distinct()));
     }
+
+    /// <param name="moved">Models to leave out.</param>
+    private GroundFinder CreateGroundFinder(IReadOnlySet<Model3D> moved) => new(
+        _sceneHost.GetLayerModels(SceneLayer.VisualModels)
+            .Where(model => model is { Visible: true, IsDecoration: false, IsSky: false } && !moved.Contains(model)),
+        _sceneHost.GetLayerModels(SceneLayer.Collision));
 
     private static Vector3[] GetPoints(IEnumerable<Model3D> models) => models
         .SelectMany(model =>
