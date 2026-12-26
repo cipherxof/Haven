@@ -94,6 +94,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     public WorkspacePath? GeomWorkspacePath => _documentSession.CurrentPath;
     public IWorkspaceCatalog? GeomWorkspace => _documentSession.Workspace;
     public bool IsDirty => _documentSession.IsDirty;
+    /// <summary>The GEOM is being written on another thread, which changes the offsets in it.</summary>
+    public bool IsSaving { get; private set; }
     /// <summary>The hash of the file's contents when it was read or saved here last.</summary>
     public byte[]? SavedHash => _documentSession.SavedHash;
     public bool HasSelectedBlock => _selectedBlock != null;
@@ -321,9 +323,17 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
     public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
         RebuildEffectChunk();
-        if (await _documentSession.SaveAsync(cancellationToken))
+        IsSaving = true;
+        try
         {
-            OnPropertyChanged(nameof(IsDirty));
+            if (await _documentSession.SaveAsync(cancellationToken))
+            {
+                OnPropertyChanged(nameof(IsDirty));
+            }
+        }
+        finally
+        {
+            IsSaving = false;
         }
     }
 

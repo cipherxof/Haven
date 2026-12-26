@@ -77,6 +77,8 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
     public IBinaryDocument? HexDocument => _scriptEditor.HexDocument;
     public bool HasSelectedScript => _scriptEditor.HasSelectedScript;
     public bool IsDirty => _documentSession.IsDirty || Text.HasPendingEdits;
+    /// <summary>The script is being written on another thread, which changes the offsets in it.</summary>
+    public bool IsSaving { get; private set; }
     public bool IsBusy => _isBusy;
     public bool IsProgressIndeterminate => _isProgressIndeterminate;
     public double ProgressValue => _progressValue;
@@ -284,7 +286,15 @@ public sealed partial class GcxEditorViewModel : INotifyPropertyChanged, IDispos
         {
             throw new InvalidDataException(Text.ApplyError);
         }
-        await _documentSession.SaveAsync(cancellationToken);
+        IsSaving = true;
+        try
+        {
+            await _documentSession.SaveAsync(cancellationToken);
+        }
+        finally
+        {
+            IsSaving = false;
+        }
         UpdateMetadata();
         OnPropertyChanged(nameof(IsDirty));
     }

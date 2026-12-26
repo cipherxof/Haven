@@ -47,6 +47,8 @@ public interface IWorkspaceCatalog
 
     /// <summary>The files with edits that are not on the disk yet.</summary>
     IReadOnlyList<WorkspacePath> UnsavedFiles => [];
+    /// <summary>The same files with their edits, in the order in which they were made.</summary>
+    IReadOnlyList<UnsavedFile> GetEdits() => [];
     /// <summary>
     /// Changes files in memory until <see cref="SaveEdits"/>. Everybody who reads from the workspace sees the edits. A
     /// file that gets back what is on the disk has no edits any more.

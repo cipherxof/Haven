@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using HavenStudio.Services;
 using Lucide.Avalonia;
 
 namespace HavenStudio.Utils;
@@ -84,6 +85,35 @@ public static class MessageDialog
             ]).ShowDialog<object?>(owner) is SaveChoice choice
             ? choice
             : SaveChoice.Cancel;
+
+    /// <summary>Asks what to do with changes that an earlier Haven could not save.</summary>
+    /// <param name="changed">The files that do not fit the changes any more. With any of them, nothing can be restored.</param>
+    public static async Task<RecoveryChoice> AskToRestoreAsync(
+        Window owner, RecoveredWork work, IReadOnlyList<string> changed)
+    {
+        var lost = $"Haven ended before your changes of {string.Join(", ", work.FileNames)} in {work.StageName} were saved. " +
+                   $"The last copy of them is from {work.Time.LocalDateTime:g}.";
+        var dialog = changed.Count == 0
+            ? Build(
+                "Restore your unsaved changes?",
+                $"{lost}\n\nRestored changes are written to the stage when you save the map.",
+                MessageType.Info,
+                [
+                    new Choice("Not now", null, IsCancel: true),
+                    new Choice("Discard", RecoveryChoice.Discard),
+                    new Choice("Restore", RecoveryChoice.Restore, IsAccept: true)
+                ])
+            : Build(
+                "Your unsaved changes cannot be restored",
+                $"{lost}\n\n{string.Join(", ", changed)} {(changed.Count == 1 ? "was" : "were")} changed since then, " +
+                $"so your changes do not fit any more. The copies are in {work.Folder}.",
+                MessageType.Warning,
+                [
+                    new Choice("Delete the copies", RecoveryChoice.Discard),
+                    new Choice("Keep the copies", null, IsAccept: true, IsCancel: true)
+                ]);
+        return await dialog.ShowDialog<object?>(owner) is RecoveryChoice choice ? choice : RecoveryChoice.NotNow;
+    }
 
     private static Window Build(string title, string message, MessageType type, IReadOnlyList<Choice> choices)
     {

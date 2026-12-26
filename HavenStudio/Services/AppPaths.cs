@@ -14,4 +14,5 @@ public static class AppPaths
     public static string GameIndex => Path.Combine(DataDirectory, "index");
     public static string Thumbnails => Path.Combine(DataDirectory, "thumbnails");
     public static string Backups => Path.Combine(DataDirectory, "backups");
+    public static string Recovery => Path.Combine(DataDirectory, "recovery");
 }

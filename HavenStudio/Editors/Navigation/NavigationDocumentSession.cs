@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Services;
@@ -30,6 +31,8 @@ public abstract class NavigationDocumentSession<T> where T : class
     public T Document { get { lock (_sync) return _document; } }
     public long Revision { get { lock (_sync) return _revision; } }
     public bool IsDirty { get { lock (_sync) return !_current.AsSpan().SequenceEqual(_saved); } }
+    /// <summary>The hash of the file's contents when it was read or saved here last.</summary>
+    public byte[] SavedHash { get { lock (_sync) return SHA256.HashData(_saved); } }
     public event Action? Changed;
     public byte[] Snapshot() { lock (_sync) return (byte[])_current.Clone(); }
     protected abstract T Parse(byte[] bytes);

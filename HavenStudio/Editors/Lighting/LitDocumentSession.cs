@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Formats.Lit;
@@ -25,6 +26,8 @@ public sealed class LitDocumentSession
     public WorkspacePath Path { get; }
     public LitFile Document { get; }
     public byte[] OriginalBytes { get; private set; }
+    /// <summary>The hash of the file's contents when it was read or saved here last.</summary>
+    public byte[] SavedHash => SHA256.HashData(OriginalBytes);
     public bool IsDirty { get; private set; }
     public string DisplayName => Path.FileName;
 

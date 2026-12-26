@@ -59,6 +59,7 @@ public partial class MainWindow : Window
         using var iconStream = AssetLoader.Open(new Uri("avares://HavenStudio/Assets/icon.png"));
         Icon = new WindowIcon(iconStream);
         _viewModel = new MainWindowViewModel();
+        _viewModel.StartRecovery((work, changed) => MessageDialog.AskToRestoreAsync(this, work, changed));
         _fileOpenCoordinator = new FileOpenCoordinator(new MainWindowFileOpenActions(this, _viewModel));
         DataContext = _viewModel;
         _fileExplorerView = ScenePanelView.FileExplorer;

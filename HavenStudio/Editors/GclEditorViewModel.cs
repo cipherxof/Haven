@@ -10,6 +10,7 @@ using AvaloniaEdit.Document;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Gcl;
 using HavenStudio.Services.Scripting;
+using HavenStudio.Services.Workspace;
 
 namespace HavenStudio.Editors;
 
@@ -247,6 +248,25 @@ public sealed class GclEditorViewModel : INotifyPropertyChanged, IDisposable
     public Task DiscardEditsAsync()
     {
         SetPendingEdits(false);
+        _revision = -1;
+        return RefreshAsync();
+    }
+
+    /// <summary>The text with edits that are not in the document yet. Null when there are none.</summary>
+    public UnsavedScript? CopyPendingEdits() => HasPendingEdits && _session.CurrentPath is { } path
+        ? new UnsavedScript(path, Script.Text, Resources.Text, _session.Revision != _revision)
+        : null;
+
+    /// <summary>Puts edits from <see cref="CopyPendingEdits"/> back into the text of the same document.</summary>
+    public Task RestorePendingEditsAsync(UnsavedScript edits)
+    {
+        EditAnyway();
+        ReplaceChangedPart(Script, edits.Script);
+        ReplaceChangedPart(Resources, edits.Resources);
+        if (!edits.IsConflict)
+        {
+            return Task.CompletedTask;
+        }
         _revision = -1;
         return RefreshAsync();
     }

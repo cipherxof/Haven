@@ -591,7 +591,12 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         }
 
         LeaveView();
-        var snapshot = _workspaceSession.Snapshot!;
+        await OfferRecoveryAsync(catalog, IsCurrent);
+        if (!IsCurrent())
+        {
+            return;
+        }
+        var snapshot = catalog.Snapshot!;
         _fileNodes = BuildNodes(snapshot);
         ShowFiles();
 
@@ -626,12 +631,16 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         RestoreView(folderPath);
         GcxEditor.SetGeomFile(CollisionEditor.GeomFile);
 
-        var gcxPath = snapshot.WithExtension(".gcx").FirstOrDefault()?.Path;
+        var gcxPath = _restoredScript?.Path ?? snapshot.WithExtension(".gcx").FirstOrDefault()?.Path;
         await GcxEditor.LoadFromWorkspacePathAsync(gcxPath);
 
         if (loadGeneration != Volatile.Read(ref _workspaceLoadGeneration))
         {
             return;
+        }
+        if (_restoredScript is { } script)
+        {
+            await RestoreScriptAsync(script, IsCurrent);
         }
 
         var stageStem = Path.GetFileNameWithoutExtension(geomPath?.FileName ?? gcxPath?.FileName);
@@ -642,6 +651,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
 
         Minimap.SetLoading();
         _ = LoadMinimapAsync(catalog);
+
+        bool IsCurrent() => !_disposed && loadGeneration == Volatile.Read(ref _workspaceLoadGeneration);
     }
 
     /// <summary>Reads the minimap again after an edit or undo, if the textures of the stage changed.</summary>
@@ -844,6 +855,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             _statusTimer = null;
         }
 
+        StopRecovery();
         ViewportControl.ViewChanged -= ShowCameraOnMinimap;
         DisconnectCamera();
         SettingsStore.Current.PropertyChanged -= OnSettingsChanged;

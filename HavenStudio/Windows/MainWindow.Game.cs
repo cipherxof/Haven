@@ -74,6 +74,7 @@ public partial class MainWindow
         _viewModel.RefreshUnsaved();
         if (_isClosingConfirmed || !_viewModel.HasUnsavedChanges)
         {
+            _viewModel.ForgetRecovery();
             var state = WindowState == WindowState.FullScreen ? _windowedState : WindowState;
             SettingsStore.Current.Window = new WindowPlacement(
                 Position.X, Position.Y, _restoredSize.Width, _restoredSize.Height, state == WindowState.Maximized);

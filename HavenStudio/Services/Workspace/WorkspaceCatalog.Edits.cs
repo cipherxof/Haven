@@ -25,6 +25,11 @@ public sealed partial class WorkspaceCatalog
     public IReadOnlyList<WorkspacePath> UnsavedFiles =>
         _edits.OrderBy(edit => edit.Value.Revision).Select(edit => edit.Key).ToArray();
 
+    public IReadOnlyList<UnsavedFile> GetEdits() => _edits
+        .OrderBy(edit => edit.Value.Revision)
+        .Select(edit => new UnsavedFile(edit.Key, edit.Value.Data, edit.Value.Saved))
+        .ToArray();
+
     public void Edit(IReadOnlyList<WorkspaceChange> changes)
     {
         lock (_editLock)
