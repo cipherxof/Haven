@@ -33,6 +33,7 @@
         <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
         <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
         <PackageReference Include="SharpZipLib" Version="1.4.2" />
+        <PackageReference Include="Tomlyn" Version="0.19.0" />
         <!-- Pins Avalonia.Desktop's vulnerable transitive 0.21.2 dependency. -->
         <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     </ItemGroup>
@@ -48,5 +49,7 @@
         <EmbeddedResource Include="Assets\Gcl\*" />
         <!-- The models of the game by category. -->
         <EmbeddedResource Include="Assets\Models\*" />
+        <!-- The gear that comes with MGO2. -->
+        <EmbeddedResource Include="Assets\Gear\*" />
     </ItemGroup>
 </Project>
