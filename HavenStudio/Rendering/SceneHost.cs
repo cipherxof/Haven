@@ -209,9 +209,11 @@ public sealed class SceneHost
                 .ToDictionary(model => model, model => _placementByModel[model])
             : new Dictionary<Model3D, PlacedModelReference>();
 
+        // A layer can have thousands of models, so searching the list for each of them takes long.
+        var leaving = current.ToHashSet();
+        Scene.Models.RemoveAll(leaving.Contains);
         foreach (var model in current)
         {
-            Scene.Models.Remove(model);
             _modelVisibility.Remove(model);
             _modelRenderModes.Remove(model);
             if (layer == SceneLayer.VisualModels)
@@ -221,6 +223,7 @@ public sealed class SceneHost
         }
 
         current.Clear();
+        var present = Scene.Models.ToHashSet();
         foreach (var model in replacement)
         {
             current.Add(model);
@@ -236,7 +239,7 @@ public sealed class SceneHost
             {
                 model.Mute = _visualModelsMute;
             }
-            if (!Scene.Models.Contains(model))
+            if (present.Add(model))
             {
                 Scene.Models.Add(model);
             }
