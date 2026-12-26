@@ -2,6 +2,8 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Avalonia3DControl.Core.Models;
 using HavenStudio.Formats.Dds;
 using HavenStudio.Formats.Mdn;
@@ -25,6 +27,8 @@ public sealed class ModelPicture
     /// <summary>The part of a model that has to be empty for its two sides to count as separate objects.</summary>
     private const float WidestGap = 0.3f;
     private const int LargestTexture = 512;
+    /// <summary>Pictures with fewer rows are drawn at once, because several of them are drawn at the same time.</summary>
+    private const int SmallestShared = 300;
     private const uint Untextured = 0xFFB4B7BD;
 
     private static readonly Vector3 Light = Vector3.Normalize(new Vector3(-0.45f, 0.75f, 0.65f));
@@ -166,7 +170,7 @@ public sealed class ModelPicture
         {
             colors.AsSpan(0, size).Clear();
             depths.AsSpan(0, size).Fill(float.NegativeInfinity);
-            DrawParts(yaw, new Canvas(colors, depths, fullWidth, fullHeight));
+            DrawParts(yaw, new Canvas(colors, depths, fullWidth, fullHeight, 0, fullHeight - 1));
             if (_exposure == 0)
             {
                 _exposure = MeasureExposure(colors.AsSpan(0, size));
@@ -191,19 +195,36 @@ public sealed class ModelPicture
         {
             transformed[set] = set.Transform(turn, _center, scale, canvas.Width / 2f, canvas.Height / 2f);
         }
-        foreach (var part in _parts)
+        // Every band has the triangles in the same order, so the picture is the same as if one thread draws it.
+        var bands = canvas.Height < SmallestShared ? 1 : Environment.ProcessorCount * 2;
+        ForEachBand(canvas.Height, bands, (top, bottom) =>
         {
-            var vertices = transformed[part.Vertices];
-            for (var index = 0; index + 2 < part.Indices.Length; index += 3)
+            var band = canvas with { Top = top, Bottom = bottom };
+            foreach (var part in _parts)
             {
-                DrawTriangle(
-                    canvas,
-                    part,
-                    vertices[part.Indices[index]],
-                    vertices[part.Indices[index + 1]],
-                    vertices[part.Indices[index + 2]]);
+                var vertices = transformed[part.Vertices];
+                for (var index = 0; index + 2 < part.Indices.Length; index += 3)
+                {
+                    DrawTriangle(
+                        band,
+                        part,
+                        vertices[part.Indices[index]],
+                        vertices[part.Indices[index + 1]],
+                        vertices[part.Indices[index + 2]]);
+                }
             }
+        });
+    }
+
+    /// <param name="draw">Gets the first and the last row of a band.</param>
+    private static void ForEachBand(int height, int bands, Action<int, int> draw)
+    {
+        if (bands <= 1)
+        {
+            draw(0, height - 1);
+            return;
         }
+        Parallel.For(0, bands, band => draw((int)((long)height * band / bands), (int)((long)height * (band + 1) / bands) - 1));
     }
 
     private static void DrawTriangle(Canvas canvas, Part part, in Vertex a, in Vertex b, in Vertex c)
@@ -215,8 +236,8 @@ public sealed class ModelPicture
         }
         var left = Math.Max(0, (int)MathF.Ceiling(MathF.Min(a.X, MathF.Min(b.X, c.X)) - 0.5f));
         var right = Math.Min(canvas.Width - 1, (int)MathF.Floor(MathF.Max(a.X, MathF.Max(b.X, c.X)) - 0.5f));
-        var top = Math.Max(0, (int)MathF.Ceiling(MathF.Min(a.Y, MathF.Min(b.Y, c.Y)) - 0.5f));
-        var bottom = Math.Min(canvas.Height - 1, (int)MathF.Floor(MathF.Max(a.Y, MathF.Max(b.Y, c.Y)) - 0.5f));
+        var top = Math.Max(canvas.Top, (int)MathF.Ceiling(MathF.Min(a.Y, MathF.Min(b.Y, c.Y)) - 0.5f));
+        var bottom = Math.Min(canvas.Bottom, (int)MathF.Floor(MathF.Max(a.Y, MathF.Max(b.Y, c.Y)) - 0.5f));
         if (left > right || top > bottom)
         {
             return;
@@ -232,7 +253,13 @@ public sealed class ModelPicture
             var weightB = (dx * (c.Y - a.Y) - dy * (c.X - a.X)) / area;
             var weightC = (dy * (b.X - a.X) - dx * (b.Y - a.Y)) / area;
             var row = y * canvas.Width;
-            for (var x = left; x <= right; x++, weightB += stepB, weightC += stepC)
+            var (first, last) = (left, right);
+            SkipOutside(weightB, stepB, left, ref first, ref last);
+            SkipOutside(weightC, stepC, left, ref first, ref last);
+            SkipOutside(1 - weightB - weightC, -stepB - stepC, left, ref first, ref last);
+            weightB += stepB * (first - left);
+            weightC += stepC * (first - left);
+            for (var x = first; x <= last; x++, weightB += stepB, weightC += stepC)
             {
                 var weightA = 1 - weightB - weightC;
                 if (weightA < 0 || weightB < 0 || weightC < 0)
@@ -266,6 +293,19 @@ public sealed class ModelPicture
                     canvas.Depths[row + x] = depth;
                 }
             }
+        }
+    }
+
+    /// <summary>Most of the rectangle around a triangle is not in it. The pixels at the edge are still checked one by one.</summary>
+    private static void SkipOutside(float weight, float step, int left, ref int first, ref int last)
+    {
+        if (step > 0 && weight < 0)
+        {
+            first = Math.Max(first, left + (int)MathF.Min(-weight / step, last - left + 1) - 1);
+        }
+        else if (step < 0)
+        {
+            last = Math.Min(last, left + (int)MathF.Min(MathF.Max(-weight / step, -1), last - left) + 1);
         }
     }
 
@@ -310,32 +350,39 @@ public sealed class ModelPicture
     {
         var result = new byte[width * height * 4];
         var count = samples * samples;
-        for (var y = 0; y < height; y++)
+        ForEachBand(height, height < SmallestShared ? 1 : Environment.ProcessorCount, (top, bottom) =>
         {
-            for (var x = 0; x < width; x++)
+            for (var y = top; y <= bottom; y++)
             {
-                float red = 0, green = 0, blue = 0, alpha = 0;
-                for (var row = 0; row < samples; row++)
+                for (var x = 0; x < width; x++)
                 {
-                    var start = (y * samples + row) * width * samples + x * samples;
-                    for (var column = 0; column < samples; column++)
+                    uint red = 0, green = 0, blue = 0, sum = 0;
+                    for (var row = 0; row < samples; row++)
                     {
-                        var color = colors[start + column];
-                        red += Red(color);
-                        green += Green(color);
-                        blue += Blue(color);
-                        alpha += color >> 24;
+                        var start = (y * samples + row) * width * samples + x * samples;
+                        for (var column = 0; column < samples; column++)
+                        {
+                            var color = colors[start + column];
+                            red += color & 0xFF;
+                            green += color >> 8 & 0xFF;
+                            blue += color >> 16 & 0xFF;
+                            sum += color >> 24;
+                        }
                     }
+                    if (sum == 0)
+                    {
+                        continue;
+                    }
+                    var alpha = (float)sum / count;
+                    var target = (y * width + x) * 4;
+                    // Premultiplied colours cannot be brighter than their alpha.
+                    result[target] = (byte)MathF.Min(alpha, blue * exposure / count);
+                    result[target + 1] = (byte)MathF.Min(alpha, green * exposure / count);
+                    result[target + 2] = (byte)MathF.Min(alpha, red * exposure / count);
+                    result[target + 3] = (byte)alpha;
                 }
-                alpha /= count;
-                var target = (y * width + x) * 4;
-                // Premultiplied colours cannot be brighter than their alpha.
-                result[target] = (byte)MathF.Min(alpha, blue * exposure / count);
-                result[target + 1] = (byte)MathF.Min(alpha, green * exposure / count);
-                result[target + 2] = (byte)MathF.Min(alpha, red * exposure / count);
-                result[target + 3] = (byte)alpha;
             }
-        }
+        });
         return result;
     }
 
@@ -349,7 +396,9 @@ public sealed class ModelPicture
 
     private readonly record struct Face(int Part, int Index, Vector3 Min, Vector3 Max);
 
-    private readonly record struct Canvas(uint[] Colors, float[] Depths, int Width, int Height);
+    /// <param name="Top">The first row to draw.</param>
+    /// <param name="Bottom">The last row to draw.</param>
+    private readonly record struct Canvas(uint[] Colors, float[] Depths, int Width, int Height, int Top, int Bottom);
 
     private readonly record struct Vertex(float X, float Y, float Depth, float U, float V, float Light, float Alpha);
 
@@ -402,12 +451,19 @@ public sealed class ModelPicture
     }
 
     /// <summary>A texture with smaller copies, of which the one closest to the size on screen is used.</summary>
-    private sealed class Texture
+    private sealed class Texture(int width, int height, int fourCc)
     {
+        /// <summary>All colors of a piece share most of their textures, and decoding takes longer than drawing.</summary>
+        private static readonly ConditionalWeakTable<byte[], Texture> Decoded = [];
+
         private readonly List<Level> _levels = [];
 
         public static Texture? Decode(ResolvedTexture source)
         {
+            if (Decoded.TryGetValue(source.Data, out var known) && known.IsFrom(source))
+            {
+                return known;
+            }
             var format = source.FourCC switch { 9 => "DXT1", 10 => "DXT3", 11 => "DXT5", _ => null };
             if (format == null)
             {
@@ -423,7 +479,7 @@ public sealed class ModelPicture
                     colors[index] |= 0xFF000000;
                 }
             }
-            var texture = new Texture();
+            var texture = new Texture(source.Width, source.Height, source.FourCC);
             for (var level = new Level(colors, source.Width, source.Height); ; level = level.Halve())
             {
                 if (Math.Max(level.Width, level.Height) <= LargestTexture)
@@ -432,10 +488,13 @@ public sealed class ModelPicture
                 }
                 if (level is { Width: 1, Height: 1 })
                 {
+                    Decoded.AddOrUpdate(source.Data, texture);
                     return texture;
                 }
             }
         }
+
+        private bool IsFrom(ResolvedTexture source) => (source.Width, source.Height, source.FourCC) == (width, height, fourCc);
 
         /// <param name="density">The part of the texture that one pixel covers.</param>
         public Level GetLevel(float density)

@@ -85,6 +85,21 @@ public sealed class ModelPictureTests
         (ushort)(4 * colors.Length), 4, 9,
         colors.SelectMany(color => new byte[] { (byte)color, (byte)(color >> 8), (byte)color, (byte)(color >> 8), 0, 0, 0, 0 }).ToArray());
 
+    [Fact]
+    public void Large_pictures_have_no_gaps()
+    {
+        // These are drawn in parts.
+        const int large = 500;
+        var pixels = ModelPicture.Create(Square(), new Dictionary<uint, ResolvedTexture>())!.Draw(0, large, large);
+
+        var rows = Enumerable.Range(0, large)
+            .Select(y => string.Concat(Enumerable.Range(0, large).Select(x => pixels[(y * large + x) * 4 + 3] == 0 ? ' ' : '#')).Trim())
+            .SkipWhile(row => row.Length == 0).Reverse().SkipWhile(row => row.Length == 0).ToArray();
+
+        Assert.True(rows.Length > 300, $"{rows.Length} rows");
+        Assert.All(rows, row => Assert.Equal(new string('#', rows[0].Length), row));
+    }
+
     private static int Coverage(byte[] pixels) => pixels.Where((_, index) => index % 4 == 3).Count(alpha => alpha > 0);
 
     private static (int Blue, int Green, int Red, int Alpha) Pixel(byte[] pixels, int x, int y)
