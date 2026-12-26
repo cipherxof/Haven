@@ -548,7 +548,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             OnPropertyChanged(nameof(IsLightingMode));
             OnPropertyChanged(nameof(IsNavigationMode));
             OnPropertyChanged(nameof(SceneSummary));
-            OnPropertyChanged(nameof(HintText));
         }
     }
     public bool IsSceneMode => _mode == EditorMode.Scene;
@@ -570,7 +569,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             OnPropertyChanged(nameof(IsSelectTool));
             OnPropertyChanged(nameof(IsConnectTool));
             OnPropertyChanged(nameof(IsRouteTool));
-            OnPropertyChanged(nameof(HintText));
+            OnPropertyChanged(nameof(ToolPrompt));
         }
     }
 
@@ -578,19 +577,13 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     public bool IsConnectTool => _activeTool == MapTool.ConnectNode;
     public bool IsRouteTool => _activeTool == MapTool.RouteTo;
 
-    private static string AddKeyName => OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
-
-    public string HintText => (_activeTool, _mode) switch
+    /// <summary>What a tool waits for. Null while no tool is active.</summary>
+    public string? ToolPrompt => _activeTool switch
     {
-        (MapTool.ConnectNode, _) =>
+        MapTool.ConnectNode =>
             $"Click a node to connect it to node {NavigationEditor.SelectedSlotText} with distance {NavigationEditor.Distance}. Esc to cancel",
-        (MapTool.RouteTo, _) => $"Click a node to preview the route from node {NavigationEditor.SelectedSlotText}. Esc to cancel",
-        (_, EditorMode.Collision) when IsCamoView =>
-            "Click a face to edit its camo. Shift+drag selects all faces in a box, also hidden ones. Shift+click adds or removes a face",
-        (_, EditorMode.Collision) => "Click to select collision, Alt+click for the face behind. Double-click to frame it",
-        (_, EditorMode.Navigation) => "Click to select. Drag a movement node to move it; hold Shift for height only, or X, Y or Z to lock an axis",
-        _ => $"Click to select. {AddKeyName}+click or {AddKeyName}+drag selects several. " +
-             "Drag an arrow to move or a ring to turn; hold Shift for height only or steps of 15°, Alt to move a copy"
+        MapTool.RouteTo => $"Click a node to preview the route from node {NavigationEditor.SelectedSlotText}. Esc to cancel",
+        _ => null
     };
 
     public ViewportShading Shading
@@ -1154,7 +1147,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             ActiveTool = MapTool.Select;
         }
         NotifyInspectorChanged();
-        OnPropertyChanged(nameof(HintText));
+        OnPropertyChanged(nameof(ToolPrompt));
     }
 
     private void OnNavigationEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)

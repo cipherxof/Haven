@@ -21,7 +21,7 @@
     </UserControl.Styles>
     <Grid ColumnDefinitions="*,Auto" Margin="14,0,7,0">
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,21,0"
-                   IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.HintText}" ToolTip.Tip="{Binding MapEditor.HintText}"/>
+                   IsVisible="{Binding IsMapSelected}" Text="{Binding MapEditor.ToolPrompt}" ToolTip.Tip="{Binding MapEditor.ToolPrompt}"/>
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding IsScriptingSelected}" Text="{Binding GcxEditor.Text.StatusText}"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="21">

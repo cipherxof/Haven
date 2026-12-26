@@ -221,7 +221,6 @@ public sealed partial class MapEditorViewModel
         OnPropertyChanged(nameof(IsCamoCloth));
         OnPropertyChanged(nameof(IsCamoPattern));
         OnPropertyChanged(nameof(CamoNeedsPatternFile));
-        OnPropertyChanged(nameof(HintText));
     }
 
     private void PaintCamo()
