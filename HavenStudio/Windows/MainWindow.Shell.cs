@@ -393,7 +393,8 @@ public partial class MainWindow
             new("Preferences", string.Empty, () => OnOpenPreferences(this, new RoutedEventArgs())),
             new("Encrypt or decrypt a file", string.Empty, () => OnEncryptDecryptFile(this, new RoutedEventArgs())),
             new("Encrypt or decrypt a folder", string.Empty, () => OnEncryptDecryptFolder(this, new RoutedEventArgs())),
-            new("String hashing", string.Empty, () => OnStringHashing(this, new RoutedEventArgs()))
+            new("String hashing", string.Empty, () => OnStringHashing(this, new RoutedEventArgs())),
+            new("Gear editor", string.Empty, () => OnOpenGearEditor(this, new RoutedEventArgs()))
         ]);
         commands.AddRange(BuildBookmarkCommands());
         return commands;

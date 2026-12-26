@@ -63,6 +63,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private bool _letAgentsUseWindow = true;
     private float _flySpeed = 1;
     private IReadOnlyList<StageViews> _stageViews = [];
+    private string? _gearFile;
 
     private const int DefaultSnapStep = 100;
 
@@ -333,6 +334,20 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The gear.toml that was opened last.</summary>
+    public string? GearFile
+    {
+        get => _gearFile;
+        set
+        {
+            if (_gearFile != value)
+            {
+                _gearFile = value;
+                Save();
+            }
+        }
+    }
+
     public bool IsMgs3 => SelectedGame == GameType.MetalGearSolid3GcxOnly;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -374,6 +389,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _letAgentsUseWindow = dto.LetAgentsUseWindow;
                 _flySpeed = dto.FlySpeed;
                 _stageViews = dto.StageViews ?? [];
+                _gearFile = dto.GearFile;
             }
         }
         catch (Exception ex)
@@ -410,7 +426,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 SnapStep = _snapStep,
                 LetAgentsUseWindow = _letAgentsUseWindow,
                 FlySpeed = _flySpeed,
-                StageViews = _stageViews.ToArray()
+                StageViews = _stageViews.ToArray(),
+                GearFile = _gearFile
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
@@ -445,5 +462,6 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public bool LetAgentsUseWindow { get; set; } = true;
         public float FlySpeed { get; set; } = 1;
         public StageViews[]? StageViews { get; set; }
+        public string? GearFile { get; set; }
     }
 }

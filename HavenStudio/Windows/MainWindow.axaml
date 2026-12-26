@@ -114,6 +114,7 @@
                                 <Separator/>
                                 <MenuItem Header="Check the map…" IsEnabled="{Binding HasStage}" Click="OnCheckMap"/>
                                 <MenuItem Header="Generate minimap…" IsEnabled="{Binding HasStage}" Click="OnGenerateMinimap"/>
+                                <MenuItem Header="Gear editor…" Click="OnOpenGearEditor"/>
                             </MenuItem>
                         </Menu>
                     </StackPanel>

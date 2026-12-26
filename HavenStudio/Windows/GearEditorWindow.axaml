@@ -1,0 +1,388 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:gear="clr-namespace:HavenStudio.Editors.Gear"
+        xmlns:formats="clr-namespace:HavenStudio.Formats.Gear"
+        xmlns:views="clr-namespace:HavenStudio.Views"
+        x:Class="HavenStudio.Windows.GearEditorWindow"
+        x:DataType="gear:GearEditorViewModel"
+        Title="{Binding Title}"
+        Width="1440" Height="900" MinWidth="1080" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource AppTextBrush}">
+    <Window.Styles>
+        <Style Selector="ProgressBar.memory">
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Height" Value="5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Maximum" Value="1"/>
+            <Setter Property="Foreground" Value="{DynamicResource MemoryGoodBrush}"/>
+        </Style>
+        <Style Selector="ProgressBar.memory.caution">
+            <Setter Property="Foreground" Value="{DynamicResource MemoryCautionBrush}"/>
+        </Style>
+        <Style Selector="ProgressBar.memory.danger">
+            <Setter Property="Foreground" Value="{DynamicResource MemoryDangerBrush}"/>
+        </Style>
+    </Window.Styles>
+    <Window.DataTemplates>
+        <DataTemplate x:DataType="gear:GearRoomBar">
+            <StackPanel Spacing="4" Margin="0,0,0,9" Background="Transparent" ToolTip.Tip="{Binding Bar.Details}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="muted" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                    <TextBlock Grid.Column="1" Classes="muted" Margin="9,0,0,0" Text="{Binding Bar.Text}"/>
+                </Grid>
+                <ProgressBar Classes="memory" Classes.caution="{Binding Bar.IsCaution}" Classes.danger="{Binding Bar.IsDanger}"
+                             Value="{Binding Bar.Value, Mode=OneWay}"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:DataType="gear:GearTextureItem">
+            <Grid ColumnDefinitions="34,*,Auto" Margin="0,2">
+                <TextBlock Classes="mono muted" Text="{Binding Id}"/>
+                <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                <SelectableTextBlock Grid.Column="2" Classes="mono" Foreground="{DynamicResource MutedTextBrush}" Text="{Binding TextureText}"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:DataType="gear:NewPieceSideForm">
+            <StackPanel Spacing="7">
+                <CheckBox Content="{Binding Title}" IsChecked="{Binding IsUsed}"/>
+                <StackPanel Spacing="7" Margin="0,0,0,7" IsVisible="{Binding IsUsed}">
+                    <TextBlock Classes="label" Text="Model" IsVisible="{Binding HasModels}"/>
+                    <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Choose one of the game" ItemsSource="{Binding Models}"
+                              SelectedItem="{Binding Choice}" IsVisible="{Binding HasModels}"
+                              ToolTip.Tip="All models in the pages for this place. Those that no piece uses yet come first."/>
+                    <Grid ColumnDefinitions="*,86" ColumnSpacing="7">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="label" Text="Name or hash"/>
+                            <TextBox Classes="mono" Text="{Binding Model}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Classes="label" Text="Page"/>
+                            <TextBox Classes="mono" Text="{Binding Page}" ToolTip.Tip="The page with the model, or 0 for a model that is always loaded"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Classes="label" Text="Colors"/>
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding AllKinds}" SelectedItem="{Binding Kind}"
+                              ToolTip.Tip="Textures replace a pattern of the model. Tints change the hue and shade of one."/>
+                    <CheckBox Content="Hide the same body parts" IsChecked="{Binding Fits}" IsEnabled="{Binding CanFit}"
+                              ToolTip.Tip="The body hides what is below the copied piece. With this, it does so below the new model too."/>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:DataType="gear:ColorSideForm">
+            <StackPanel Spacing="7" IsVisible="{Binding IsPossible}">
+                <CheckBox Content="{Binding Title}" IsChecked="{Binding IsUsed}"/>
+                <StackPanel Spacing="7" Margin="0,0,0,7" IsVisible="{Binding IsUsed}">
+                    <StackPanel Spacing="7" IsVisible="{Binding IsTint}">
+                        <Grid ColumnDefinitions="52,*,42">
+                            <TextBlock Classes="label" VerticalAlignment="Center" Text="Hue"/>
+                            <Slider Grid.Column="1" Maximum="1000" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Hue}"/>
+                            <TextBlock Grid.Column="2" Classes="muted" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding Hue}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="52,*,42">
+                            <TextBlock Classes="label" VerticalAlignment="Center" Text="Shade"/>
+                            <Slider Grid.Column="1" Maximum="1000" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Shade}"/>
+                            <TextBlock Grid.Column="2" Classes="muted" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding Shade}"/>
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Spacing="7" IsVisible="{Binding !IsTint}">
+                        <ComboBox HorizontalAlignment="Stretch" PlaceholderText="Choose a texture of the game" ItemsSource="{Binding Textures}"
+                                  SelectedItem="{Binding Choice}" IsVisible="{Binding HasTextures}"
+                                  ToolTip.Tip="All textures in the pages for colors of this place. Those that no color uses yet come first."/>
+                        <Grid ColumnDefinitions="*,86" ColumnSpacing="7">
+                            <StackPanel Spacing="3">
+                                <TextBlock Classes="label" Text="Texture"/>
+                                <TextBox Classes="mono" Text="{Binding Texture}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="3">
+                                <TextBlock Classes="label" Text="Page"/>
+                                <TextBox Classes="mono" Text="{Binding Page}"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="label" Text="More textures to replace"/>
+                            <TextBox Classes="mono" Text="{Binding Swap}" Watermark="from, to"
+                                     ToolTip.Tip="Two or four hashes with commas between them: what to replace, and its replacement"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Spacing="3">
+                        <TextBlock Classes="label" Text="Texture of the model"/>
+                        <TextBox Classes="mono" Text="{Binding ModelTexture}"
+                                 ToolTip.Tip="What the colors of this piece replace or tint. All of them share it."/>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+    </Window.DataTemplates>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="12,8" ColumnSpacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Button Content="Open…" Click="OnOpen" ToolTip.Tip="Open gear.toml in the folder gear of mgo-plugin (Ctrl+O)"/>
+                    <Button Classes="primary" Content="Save" IsEnabled="{Binding IsModified}" Click="OnSave"
+                            ToolTip.Tip="Write gear.toml and gear.bin (Ctrl+S)"/>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="7" IsEnabled="{Binding CanUndo}" Click="OnUndo" ToolTip.Tip="{Binding UndoText}">
+                        <LucideIcon Kind="Undo2"/>
+                    </Button>
+                    <Button Theme="{StaticResource QuietButtonTheme}" Padding="7" IsEnabled="{Binding CanRedo}" Click="OnRedo" ToolTip.Tip="{Binding RedoText}">
+                        <LucideIcon Kind="Redo2"/>
+                    </Button>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Text="{Binding Message}" ToolTip.Tip="{Binding Message}"/>
+                <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" Text="Reading the game…" IsVisible="{Binding IsLoading}"/>
+                <Border Grid.Column="3" Classes="segments">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Gender" Content="Male" IsChecked="{Binding ShowsMale}"/>
+                        <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Gender" Content="Female" IsChecked="{Binding ShowsFemale}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="440" DockPanel.Dock="Top" Margin="0,120,0,0"
+                    IsVisible="{Binding !HasFile}">
+            <TextBlock Classes="heading" TextAlignment="Center" Text="No gear open"/>
+            <TextBlock Classes="muted" TextAlignment="Center" TextWrapping="Wrap"
+                       Text="Open gear.toml in the folder gear of mgo-plugin. It lists the pieces, colors, camos and weapon skins that SaveMGO adds to the game."/>
+            <Button Classes="primary" HorizontalAlignment="Center" Content="Open gear.toml…" Click="OnOpen"/>
+        </StackPanel>
+
+        <Grid ColumnDefinitions="336,*,344" IsVisible="{Binding HasFile}">
+            <Border Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="12" Spacing="8">
+                        <TextBox Watermark="Find a name or number" Text="{Binding Filter}"/>
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Places}" SelectedItem="{Binding Place}"/>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <CheckBox Content="Only SaveMGO's own" IsChecked="{Binding ShowsOnlyNew}"
+                                      ToolTip.Tip="New pieces, and pieces of the game that got more colors than the camos"/>
+                            <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" Text="{Binding CountText}"/>
+                        </Grid>
+                    </StackPanel>
+                    <Button DockPanel.Dock="Bottom" Margin="12" HorizontalAlignment="Stretch" Content="New piece" IsEnabled="{Binding CanAddPiece}" Click="OnNewPiece"
+                            ToolTip.Tip="Add a piece for the same place as the selected one"/>
+                    <ListBox x:Name="PieceList" ItemsSource="{Binding Pieces}" SelectedItem="{Binding Selected}" Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="gear:GearPieceItem">
+                                <Grid ColumnDefinitions="64,*" ColumnSpacing="9" Margin="2,3">
+                                    <views:GearThumbnail Width="64" Height="48" View="{Binding View}" Pictures="{Binding Pictures}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Name}" ToolTip.Tip="{Binding Name}"/>
+                                            <TextBlock Grid.Column="1" Classes="mono" Margin="7,0,0,0" Foreground="{DynamicResource SecondaryTextBrush}" Text="{Binding Id}"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto,52" ColumnSpacing="7">
+                                            <TextBlock Classes="muted" TextTrimming="CharacterEllipsis" Text="{Binding Details}"/>
+                                            <Border Grid.Column="1" Background="{DynamicResource FlagBackgroundBrush}" CornerRadius="4" Padding="5,0" VerticalAlignment="Center" IsVisible="{Binding IsNew}">
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource FlagTextBrush}" Text="New"/>
+                                            </Border>
+                                            <ProgressBar Grid.Column="2" Classes="memory" Classes.caution="{Binding Memory.IsCaution, FallbackValue=False}"
+                                                         Classes.danger="{Binding Memory.IsDanger, FallbackValue=False}" IsVisible="{Binding HasMemory}"
+                                                         Value="{Binding Memory.Value, Mode=OneWay, FallbackValue=0}" ToolTip.Tip="{Binding Memory.Text}"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <Grid Grid.Column="1" RowDefinitions="3*,Auto,2*">
+                <views:GearPreview x:Name="Preview" View="{Binding Preview}" Pictures="{Binding Pictures}" EmptyText="{Binding PreviewText}"
+                                   ToolTip.Tip="Drag to turn it" ToolTip.ShowDelay="1200"/>
+                <StackPanel Margin="16,12" VerticalAlignment="Top" IsHitTestVisible="False" Spacing="2">
+                    <TextBlock Classes="heading" Text="{Binding Selected.Name, FallbackValue=''}"/>
+                    <TextBlock Classes="muted" Text="{Binding SelectedColor.Name, FallbackValue=''}"/>
+                </StackPanel>
+                <StackPanel Grid.Row="1" Margin="16,9,16,0" Spacing="7">
+                    <Border Classes="warning" IsVisible="{Binding HasPreviewProblem}">
+                        <TextBlock TextWrapping="Wrap" Text="{Binding PreviewProblem}"/>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Memory}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" ColumnSpacing="21"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+                <DockPanel Grid.Row="2">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="16,3,12,3">
+                        <TextBlock Classes="heading" VerticalAlignment="Center" Text="Colors"/>
+                        <Button Grid.Column="1" Content="New color" IsEnabled="{Binding CanAddColor}" Click="OnNewColor"/>
+                    </Grid>
+                    <ListBox x:Name="ColorList" ItemsSource="{Binding Colors}" SelectedItem="{Binding SelectedColor}" Background="Transparent" Padding="8,0,8,8"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="gear:GearColorItem">
+                                <StackPanel Width="104" Spacing="2" ToolTip.Tip="{Binding Tip}" Background="Transparent">
+                                    <views:GearThumbnail Width="104" Height="78" View="{Binding View}" Pictures="{Binding Pictures}"/>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="mono" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Text="{Binding Id}"/>
+                                        <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{DynamicResource FlagTextBrush}" IsVisible="{Binding !IsFromGame}"/>
+                                    </Grid>
+                                    <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Grid>
+
+            <Border Grid.Column="2" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1,0,0,0">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Classes="segments" Margin="12" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <RadioButton x:Name="PieceTab" Theme="{StaticResource SegmentTheme}" GroupName="Side" Content="Piece" IsChecked="True"/>
+                            <RadioButton x:Name="ListsTab" Theme="{StaticResource SegmentTheme}" GroupName="Side" Content="Camos and skins"/>
+                            <RadioButton x:Name="CheckTab" Theme="{StaticResource SegmentTheme}" GroupName="Side" Content="{Binding ProblemText}"/>
+                        </StackPanel>
+                    </Border>
+                    <Panel>
+                        <ScrollViewer IsVisible="{Binding #PieceTab.IsChecked}">
+                            <StackPanel>
+                                <StackPanel Margin="16,2,16,16" Spacing="9" IsVisible="{Binding HasPieceForm}">
+                                    <TextBlock Classes="heading" Text="{Binding PieceForm.Title, FallbackValue=''}"/>
+                                    <Grid ColumnDefinitions="96,*" ColumnSpacing="7">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Classes="label" Text="Number"/>
+                                            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding PieceForm.Numbers, FallbackValue={x:Null}}"
+                                                      SelectedItem="{Binding PieceForm.Number, FallbackValue={x:Null}}"
+                                                      ToolTip.Tip="Outfits are saved with it, so it can only be changed while the piece has no colors."/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Classes="label" Text="Copy of"/>
+                                            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding PieceForm.Likes, FallbackValue={x:Null}}"
+                                                      SelectedItem="{Binding PieceForm.Like, FallbackValue={x:Null}}"
+                                                      ToolTip.Tip="The new piece is worn in the same way as this one."/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Classes="label" Text="Note"/>
+                                        <TextBox Text="{Binding PieceForm.Note, FallbackValue=''}" ToolTip.Tip="What this list and gear.toml call the piece. The game does not show it."/>
+                                    </StackPanel>
+                                    <ContentControl Content="{Binding PieceForm.Male, FallbackValue={x:Null}}"/>
+                                    <ContentControl Content="{Binding PieceForm.Female, FallbackValue={x:Null}}"/>
+                                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MemoryDangerBrush}" Text="{Binding PieceForm.Problem, FallbackValue=''}"
+                                               IsVisible="{Binding PieceForm.HasProblem, FallbackValue=False}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                        <Button Classes="primary" Content="{Binding PieceForm.ApplyText, FallbackValue=''}" IsEnabled="{Binding PieceForm.IsValid, FallbackValue=False}" Click="OnApplyPiece"/>
+                                        <Button Content="Cancel" IsVisible="{Binding PieceForm.IsNew, FallbackValue=False}" Click="OnCancelForm"/>
+                                        <Button Content="Remove" IsVisible="{Binding CanRemovePiece}" Click="OnRemovePiece" ToolTip.Tip="Remove the piece with all its colors"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Margin="16,2,16,16" Spacing="4" IsVisible="{Binding !HasPieceForm}">
+                                    <TextBlock Classes="heading" Text="Piece of the game"/>
+                                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="Its model stays as it is, but it can get more colors."/>
+                                </StackPanel>
+                                <Border Classes="section" IsVisible="{Binding HasColorForm}">
+                                    <StackPanel Spacing="9">
+                                        <TextBlock Classes="heading" Text="{Binding ColorForm.Title, FallbackValue=''}"/>
+                                        <Grid ColumnDefinitions="96,*" ColumnSpacing="7">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Classes="label" Text="Number"/>
+                                                <TextBox Classes="mono" Text="{Binding ColorForm.Number, FallbackValue=''}" ToolTip.Tip="The game lists the numbers up to 0x3F"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="3">
+                                                <TextBlock Classes="label" Text="Name"/>
+                                                <Panel>
+                                                    <TextBox Text="{Binding ColorForm.Name, FallbackValue=''}" IsVisible="{Binding !ColorForm.UsesIcon, FallbackValue=True}"/>
+                                                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ColorForm.Icons, FallbackValue={x:Null}}"
+                                                              SelectedItem="{Binding ColorForm.Icon, FallbackValue={x:Null}}" IsVisible="{Binding ColorForm.UsesIcon, FallbackValue=False}"/>
+                                                </Panel>
+                                            </StackPanel>
+                                        </Grid>
+                                        <CheckBox Content="Use a name that the game has" IsChecked="{Binding ColorForm.UsesIcon, FallbackValue=False}"
+                                                  ToolTip.Tip="The game shows these in every language."/>
+                                        <ContentControl Content="{Binding ColorForm.Male, FallbackValue={x:Null}}"/>
+                                        <ContentControl Content="{Binding ColorForm.Female, FallbackValue={x:Null}}"/>
+                                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MemoryDangerBrush}" Text="{Binding ColorForm.Problem, FallbackValue=''}"
+                                                   IsVisible="{Binding ColorForm.HasProblem, FallbackValue=False}"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <Button Classes="primary" Content="{Binding ColorForm.ApplyText, FallbackValue=''}" IsEnabled="{Binding ColorForm.IsValid, FallbackValue=False}" Click="OnApplyColor"/>
+                                            <Button Content="Cancel" IsVisible="{Binding ColorForm.IsNew, FallbackValue=False}" Click="OnCancelForm"/>
+                                            <Button Content="Remove" IsVisible="{Binding CanRemoveColor}" Click="OnRemoveColor"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Classes="section">
+                                    <StackPanel Spacing="9">
+                                        <TextBlock Classes="heading" Text="Camos"/>
+                                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding CamoText}"/>
+                                        <Button Content="Add the camos" IsVisible="{Binding CanGetCamos}" Click="OnAddCamos"/>
+                                        <Button Content="Remove the camos" IsVisible="{Binding CanWearCamos}" Click="OnRemoveCamos"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <ScrollViewer IsVisible="{Binding #ListsTab.IsChecked}">
+                            <StackPanel>
+                                <StackPanel Margin="16,2,16,16" Spacing="9">
+                                    <TextBlock Classes="heading" Text="Camos"/>
+                                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="Every piece that wears camos gets all of them. Their order decides the numbers of the colors."/>
+                                    <ItemsControl ItemsSource="{Binding Camos}"/>
+                                    <Grid ColumnDefinitions="*,104" ColumnSpacing="7">
+                                        <TextBox Watermark="Name" Text="{Binding NewCamoName}"/>
+                                        <TextBox Grid.Column="1" Classes="mono" Watermark="0x000000" Text="{Binding NewCamoTexture}"/>
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                        <Button Content="Add camo" Click="OnAddCamo"/>
+                                        <Button Content="Remove the last" Click="OnRemoveLastCamo"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Border Classes="section">
+                                    <StackPanel Spacing="9">
+                                        <TextBlock Classes="heading" Text="Weapon skins"/>
+                                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Players save these numbers. 255 is the gold skin, which has no texture here."/>
+                                        <ItemsControl ItemsSource="{Binding Skins}"/>
+                                        <Grid ColumnDefinitions="*,104" ColumnSpacing="7">
+                                            <TextBox Watermark="Note" Text="{Binding NewSkinName}"/>
+                                            <TextBox Grid.Column="1" Classes="mono" Watermark="0x000000" Text="{Binding NewSkinTexture}"/>
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <Button Content="Add skin" Click="OnAddSkin"/>
+                                            <Button Content="Remove the last" Click="OnRemoveLastSkin"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <ScrollViewer IsVisible="{Binding #CheckTab.IsChecked}">
+                            <StackPanel>
+                                <StackPanel Margin="16,2,16,16" Spacing="9">
+                                    <TextBlock Classes="heading" Text="{Binding ProblemText}"/>
+                                    <ItemsControl ItemsSource="{Binding Problems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="formats:GearProblem">
+                                                <Grid ColumnDefinitions="Auto,*" Margin="0,4">
+                                                    <LucideIcon Kind="CircleX" Foreground="{DynamicResource MemoryDangerBrush}" VerticalAlignment="Top" Margin="0,1,11,0" IsVisible="{Binding IsError}"/>
+                                                    <LucideIcon Kind="TriangleExclamationPoint" Foreground="{DynamicResource MemoryCautionBrush}" VerticalAlignment="Top" Margin="0,1,11,0" IsVisible="{Binding !IsError}"/>
+                                                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="{Binding Text}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <Border Classes="section">
+                                    <StackPanel Spacing="9">
+                                        <TextBlock Classes="heading" Text="Room in the game"/>
+                                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="What gear.bin needs of the space that both games have for it."/>
+                                        <ItemsControl ItemsSource="{Binding Room}"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Panel>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>
