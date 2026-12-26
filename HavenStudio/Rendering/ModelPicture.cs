@@ -27,6 +27,9 @@ public sealed class ModelPicture
     /// <summary>The part of a model that has to be empty for its two sides to count as separate objects.</summary>
     private const float WidestGap = 0.3f;
     private const int LargestTexture = 512;
+    /// <summary>The part of a model that counts as bright, and how bright it may get.</summary>
+    private const float BrightShare = 0.05f;
+    private const float BrightestShown = 215;
     /// <summary>Pictures with fewer rows are drawn at once, because several of them are drawn at the same time.</summary>
     private const int SmallestShared = 300;
     private const uint Untextured = 0xFFB4B7BD;
@@ -335,15 +338,28 @@ public sealed class ModelPicture
     {
         double sum = 0;
         var count = 0;
+        var pixelsOf = new int[256];
         foreach (var color in colors)
         {
             if (color >> 24 > 127)
             {
-                sum += Red(color) * 0.3 + Green(color) * 0.59 + Blue(color) * 0.11;
+                var brightness = Red(color) * 0.3 + Green(color) * 0.59 + Blue(color) * 0.11;
+                sum += brightness;
+                pixelsOf[(int)brightness]++;
                 count++;
             }
         }
-        return count == 0 || sum == 0 ? 1 : Math.Clamp(TargetBrightness * count / (float)sum, 1, StrongestExposure);
+        if (count == 0 || sum == 0)
+        {
+            return 1;
+        }
+        // The bare arms below a black shirt must not turn white.
+        var bright = 255;
+        for (var brighter = pixelsOf[bright]; bright > 1 && brighter < count * BrightShare; brighter += pixelsOf[bright])
+        {
+            bright--;
+        }
+        return Math.Clamp(MathF.Min(TargetBrightness * count / (float)sum, BrightestShown / bright), 1, StrongestExposure);
     }
 
     private static byte[] Reduce(uint[] colors, int width, int height, int samples, float exposure)

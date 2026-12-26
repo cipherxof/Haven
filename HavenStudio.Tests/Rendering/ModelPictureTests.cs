@@ -100,6 +100,20 @@ public sealed class ModelPictureTests
         Assert.All(rows, row => Assert.Equal(new string('#', rows[0].Length), row));
     }
 
+    [Fact]
+    public void The_bright_part_of_a_dark_model_does_not_turn_white()
+    {
+        const ushort dark = 0x1082, bright = 0x9CF3;
+        var model = Square();
+        AddCoordinates(model, MdnVertexBuffer.TypeTextureCoords0, 0, 1);
+        var texture = Blocks(dark, dark, dark, dark, dark, dark, dark, bright);
+
+        var pixels = ModelPicture.Create(model, new Dictionary<uint, ResolvedTexture> { [0x77] = texture })!.Draw(0, Size, Size);
+
+        var brightest = Enumerable.Range(0, Size).Max(x => Pixel(pixels, x, Size / 2).Red);
+        Assert.InRange(brightest, 150, 240);
+    }
+
     private static int Coverage(byte[] pixels) => pixels.Where((_, index) => index % 4 == 3).Count(alpha => alpha > 0);
 
     private static (int Blue, int Green, int Red, int Alpha) Pixel(byte[] pixels, int x, int y)
