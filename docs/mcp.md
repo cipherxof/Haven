@@ -38,6 +38,7 @@ Haven's preferences then, and never changes them. An agent can also choose this 
 | Tools | For |
 | --- | --- |
 | `list_stages`, `open_stage`, `get_stage`, `save_stage` | Finding, opening and saving a stage |
+| `check_map` | Finding mistakes in the stage, as **Check the map…** does |
 | `list_objects`, `place_object`, `edit_object`, `duplicate_object`, `delete_object` | Models that the script places |
 | `find_ground` | The heights of floors, roofs and models at a point |
 | `list_markers`, `add_marker`, `edit_marker`, `delete_marker`, `copy_markers` | The named places in the GEOM (effects in Haven) |

@@ -17,6 +17,7 @@ internal sealed record AgentTools(MapSession Session, string Folder)
     public CollisionTools Collision { get; } = new(Session);
     public LightTools Lights { get; } = new(Session);
     public NavigationTools Navigation { get; } = new(Session);
+    public CheckTools Checks { get; } = new(Session);
 
     /// <param name="root">The folder of the game, if the test needs one.</param>
     /// <param name="game">Decides the byte order: "mgs4" or "arcade". The default is what is set already.</param>
