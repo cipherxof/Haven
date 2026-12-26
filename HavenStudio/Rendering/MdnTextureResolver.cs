@@ -372,6 +372,14 @@ public sealed class MdnTextureResolver
         height = primaryHeight;
         normalizedData = data;
 
+        // Some lists have a wrong size beside the texture, but the one of the image fits its data.
+        if (GetExpectedDxtSize(primaryWidth, primaryHeight, fourCc) != data.Length &&
+            GetExpectedDxtSize(secondaryWidth, secondaryHeight, fourCc) == data.Length)
+        {
+            (width, height) = (secondaryWidth, secondaryHeight);
+            return true;
+        }
+
         if (TryFitDimensionsByScaling(primaryWidth, primaryHeight, fourCc, data, out width, out height, out normalizedData))
         {
             return true;
