@@ -74,7 +74,7 @@ public readonly record struct MapPointerCompletion(
 public sealed class MapManipulationController
 {
     public const double DragThreshold = 4.0;
-    /// <summary>Turns go in whole degrees, or in these steps with Shift.</summary>
+    /// <summary>Turns go in whole degrees, or in these steps with Shift or when moves go in steps.</summary>
     public const int CoarseTurnStep = 15;
 
     private readonly SceneHost _sceneHost;
@@ -135,11 +135,13 @@ public sealed class MapManipulationController
     }
 
     /// <param name="isShiftHeld">Moves only up and down, or turns in large steps.</param>
+    /// <param name="step">Moves go in steps of this length. Zero moves freely.</param>
     public bool TryUpdate(
         Point point,
         OpenGL3DControl control,
         bool isShiftHeld,
-        out MapDragUpdate update)
+        out MapDragUpdate update,
+        int step = 0)
     {
         update = default;
         if (!_pointerPressed)
@@ -162,14 +164,19 @@ public sealed class MapManipulationController
         if (_ring is { } ring)
         {
             _dragging = true;
-            Turn(ring, point, isShiftHeld ? CoarseTurnStep : 1);
+            Turn(ring, point, isShiftHeld || step > 0 ? CoarseTurnStep : 1);
             PreviewRotation(_target, _lastRotation);
             update = new MapDragUpdate(_target, _target.Position, started, IsTurn: true);
             return true;
         }
-        if (!TryCalculatePosition(point, control, isShiftHeld, out var position))
+        var constraint = _handle != MapDragAxis.None ? _handle : isShiftHeld ? MapDragAxis.Y : _axisConstraint;
+        if (!TryCalculatePosition(point, control, constraint, out var position))
         {
             return false;
+        }
+        if (step > 0)
+        {
+            position = Snap(_target, position, constraint, step);
         }
 
         _dragging = true;
@@ -275,6 +282,31 @@ public sealed class MapManipulationController
             _target!.Rotation, ring.Direction, MathHelper.DegreesToRadians((float)TurnedDegrees));
     }
 
+    /// <summary>
+    /// The nearest place on a grid of the world, along the axes of a drag. Things that move together keep their
+    /// distances, so for them the way is a number of whole steps.
+    /// </summary>
+    public static Vector3 Snap(MapManipulationTarget target, Vector3 position, MapDragAxis constraint, int step)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(step);
+        var origin = target.Parts.Any(part => part != target) ? target.Position : Vector3.Zero;
+        var snapped = target.Position;
+        foreach (var axis in constraint switch
+                 {
+                     MapDragAxis.X => [0],
+                     MapDragAxis.Y => [1],
+                     MapDragAxis.Z => [2],
+                     MapDragAxis.XY => [0, 1],
+                     MapDragAxis.YZ => [1, 2],
+                     _ => (int[])[0, 2]
+                 })
+        {
+            snapped[axis] = origin[axis] + MathF.Round((position[axis] - origin[axis]) / step) * step;
+        }
+        return snapped;
+    }
+
     public static bool TryCalculatePlaneDrag(
         Vector3 initialPosition,
         Vector3 startRayOrigin,
@@ -338,7 +370,7 @@ public sealed class MapManipulationController
     private bool TryCalculatePosition(
         Point point,
         OpenGL3DControl control,
-        bool heightOnly,
+        MapDragAxis constraint,
         out Vector3 position)
     {
         position = _target!.Position;
@@ -359,8 +391,7 @@ public sealed class MapManipulationController
             cameraNormal = Vector3.Normalize(cameraNormal);
         }
 
-        var effectiveAxisConstraint = _handle != MapDragAxis.None ? _handle : heightOnly ? MapDragAxis.Y : _axisConstraint;
-        var axis = effectiveAxisConstraint switch
+        var axis = constraint switch
         {
             MapDragAxis.X => Vector3.UnitX,
             MapDragAxis.Y => Vector3.UnitY,
@@ -386,7 +417,7 @@ public sealed class MapManipulationController
             startDirection,
             currentOrigin,
             currentDirection,
-            effectiveAxisConstraint switch
+            constraint switch
             {
                 MapDragAxis.XY => Vector3.UnitZ,
                 MapDragAxis.YZ => Vector3.UnitX,

@@ -357,6 +357,12 @@ public partial class MainWindow : Window
         {
             return;
         }
+        if (e is { Key: Key.N, KeyModifiers: KeyModifiers.None })
+        {
+            _viewModel.MapEditor.IsSnapping = !_viewModel.MapEditor.IsSnapping;
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Delete)
         {
             _viewModel.MapEditor.DeleteSelected();
@@ -442,7 +448,8 @@ public partial class MainWindow : Window
         _viewModel.MapEditor.PointerMoved(
             point,
             viewport,
-            e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            e.KeyModifiers.HasFlag(KeyModifiers.Shift),
+            e.KeyModifiers.HasFlag(CommandKey));
         var buttons = e.GetCurrentPoint(viewport).Properties;
         _viewModel.MapEditor.HoverCollision(
             point,
@@ -508,7 +515,8 @@ public partial class MainWindow : Window
             point,
             viewport,
             e.KeyModifiers.HasFlag(KeyModifiers.Shift),
-            e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+            e.KeyModifiers.HasFlag(KeyModifiers.Alt),
+            e.KeyModifiers.HasFlag(CommandKey));
         if (_frameOnRelease)
         {
             _frameOnRelease = false;

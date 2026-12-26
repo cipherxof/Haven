@@ -76,6 +76,32 @@ public sealed class MapManipulationControllerTests
         Assert.Equal(new Vector3(15, 5, 20), position);
     }
 
+    [Theory]
+    [InlineData(MapDragAxis.X, 200, 5, 20)]
+    [InlineData(MapDragAxis.Y, 10, -100, 20)]
+    [InlineData(MapDragAxis.XY, 200, -100, 20)]
+    [InlineData(MapDragAxis.Ground, 200, 5, 100)]
+    [InlineData(MapDragAxis.None, 200, 5, 100)]
+    public void Steps_end_on_a_grid_and_leave_the_other_axes_alone(MapDragAxis handle, float x, float y, float z)
+    {
+        var target = new MapManipulationTarget(new object(), new Vector3(10, 5, 20), []);
+
+        var place = MapManipulationController.Snap(target, new Vector3(151, -149, 149), handle, 100);
+
+        Assert.Equal(new Vector3(x, y, z), place);
+    }
+
+    [Fact]
+    public void Things_that_move_together_move_by_whole_steps()
+    {
+        var part = new MapManipulationTarget(new object(), new Vector3(3, 0, 0), []);
+        var target = new MapManipulationTarget(new object(), new Vector3(10, 5, 20), [part]);
+
+        var place = MapManipulationController.Snap(target, new Vector3(151, 5, 20), MapDragAxis.X, 100);
+
+        Assert.Equal(new Vector3(110, 5, 20), place);
+    }
+
     [Fact]
     public void Height_axis_drag_preserves_horizontal_position()
     {

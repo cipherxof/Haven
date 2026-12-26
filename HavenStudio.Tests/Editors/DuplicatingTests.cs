@@ -191,9 +191,4 @@ public sealed class DuplicatingTests
 
     private static IEnumerable<PlacementEntity> SelectedObjects(MapEditorViewModel map) =>
         Assert.IsType<MultiSelectionEntity>(map.SelectedEntity).Items.Cast<PlacementEntity>();
-
-    private static byte[] NoMarkers() => GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111);
-
-    private static byte[] Markers(params GeoEffect[] markers) =>
-        GeomFixtures.BuildWithMarkers(EndianBinaryReader.DefaultEndianness, markers);
 }

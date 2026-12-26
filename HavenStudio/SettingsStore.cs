@@ -57,7 +57,11 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private bool _isInspectorMinimized;
     private bool _isScenePanelMinimized;
     private bool _isGameModeBarMinimized;
+    private bool _isSnapping;
+    private int _snapStep = DefaultSnapStep;
     private bool _letAgentsUseWindow = true;
+
+    private const int DefaultSnapStep = 100;
 
     private SettingsStore()
     {
@@ -251,6 +255,33 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Whether things on the map move in steps of <see cref="SnapStep"/>.</summary>
+    public bool IsSnapping
+    {
+        get => _isSnapping;
+        set
+        {
+            if (_isSnapping != value)
+            {
+                _isSnapping = value;
+                Save();
+            }
+        }
+    }
+
+    public int SnapStep
+    {
+        get => _snapStep;
+        set
+        {
+            if (_snapStep != value)
+            {
+                _snapStep = value;
+                Save();
+            }
+        }
+    }
+
     /// <summary>Whether AI agents can work in the window of Haven.</summary>
     public bool LetAgentsUseWindow
     {
@@ -301,6 +332,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _isInspectorMinimized = dto.IsInspectorMinimized;
                 _isScenePanelMinimized = dto.IsScenePanelMinimized;
                 _isGameModeBarMinimized = dto.IsGameModeBarMinimized;
+                _isSnapping = dto.IsSnapping;
+                _snapStep = dto.SnapStep > 0 ? dto.SnapStep : DefaultSnapStep;
                 _letAgentsUseWindow = dto.LetAgentsUseWindow;
             }
         }
@@ -333,6 +366,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 IsInspectorMinimized = _isInspectorMinimized,
                 IsScenePanelMinimized = _isScenePanelMinimized,
                 IsGameModeBarMinimized = _isGameModeBarMinimized,
+                IsSnapping = _isSnapping,
+                SnapStep = _snapStep,
                 LetAgentsUseWindow = _letAgentsUseWindow
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
@@ -362,6 +397,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public bool IsInspectorMinimized { get; set; }
         public bool IsScenePanelMinimized { get; set; }
         public bool IsGameModeBarMinimized { get; set; }
+        public bool IsSnapping { get; set; }
+        public int SnapStep { get; set; } = DefaultSnapStep;
         public bool LetAgentsUseWindow { get; set; } = true;
     }
 }

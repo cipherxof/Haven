@@ -107,6 +107,13 @@
                                   IsVisible="{Binding MapEditor.HasGrass}" ToolTip.Tip="Grass">
                         <LucideIcon Kind="Sprout"/>
                     </ToggleButton>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.IsSnapping}"
+                                  ToolTip.Tip="{Binding MapEditor.SnapToolTip}">
+                        <LucideIcon Kind="Magnet"/>
+                    </ToggleButton>
+                    <ComboBox Width="82" IsVisible="{Binding MapEditor.IsSnapping}" ToolTip.Tip="The length of a step"
+                              ItemsSource="{x:Static editors:MapEditorViewModel.SnapSteps}"
+                              SelectedItem="{Binding MapEditor.SnapStep}"/>
                     <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding IsFullscreen}"
                                   ToolTip.Tip="Show only this view, on the full screen (F11)">
                         <LucideIcon Kind="Maximize"/>

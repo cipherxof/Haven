@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using HavenStudio.Editors;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Gcl;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Mdn;
 using HavenStudio.Rendering;
 using HavenStudio.Services.Workspace;
@@ -51,6 +52,12 @@ internal static class MapFixture
         using var file = File.Create(Path.Combine(folder, "crate.mdn"));
         MdnFile.Write(file, GameFixtures.Square(0x77), EndianBinaryReader.DefaultEndianness);
     }
+
+    /// <summary>A map with one collision mesh and no markers.</summary>
+    public static byte[] NoMarkers() => GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x111111);
+
+    public static byte[] Markers(params GeoEffect[] markers) =>
+        GeomFixtures.BuildWithMarkers(EndianBinaryReader.DefaultEndianness, markers);
 
     public static byte[] Compile(string script, string resources = "") =>
         GclCompiler.Compile(new GclSource(Header + script, resources, [])).Container.Build();

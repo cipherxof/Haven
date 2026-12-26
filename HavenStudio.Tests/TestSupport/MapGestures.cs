@@ -1,4 +1,5 @@
 using Avalonia3DControl;
+using Avalonia3DControl.Core.Cameras;
 using HavenStudio.Editors;
 using HavenStudio.Rendering;
 using HavenStudio.Services.Workspace;
@@ -40,8 +41,12 @@ internal static class MapGestures
         var control = new OpenGL3DControl();
         control.Measure(new Avalonia.Size(1200, 800));
         control.Arrange(new Avalonia.Rect(0, 0, 1200, 800));
-        control.Scene.Camera.Position = target + new Vector3(3000, 4000, 6000);
-        control.Scene.Camera.Target = target;
+        var camera = control.Scene.Camera;
+        camera.Mode = ProjectionMode.Perspective;
+        camera.AspectRatio = 1.5f;
+        camera.FarPlane = 100_000;
+        camera.Position = target + new Vector3(3000, 4000, 6000);
+        camera.Target = target;
         return control;
     }
 
@@ -49,14 +54,19 @@ internal static class MapGestures
         control.Scene.Camera.GetViewMatrix() * control.Scene.Camera.GetProjectionMatrix(), control.Bounds.Size, place)!.Value;
 
     /// <summary>Drags an arrow of the gizmo by a part of its length.</summary>
-    public static void DragArrow(MapEditorViewModel map, OpenGL3DControl control, MapDragAxis axis, bool isCopyHeld = false)
+    public static void DragArrow(
+        MapEditorViewModel map,
+        OpenGL3DControl control,
+        MapDragAxis axis,
+        bool isCopyHeld = false,
+        bool isSnapSwitched = false)
     {
         var arrow = map.GetGizmo(control)!.Arrows.Single(arrow => arrow.Axis == axis);
         var grab = arrow.Start + (arrow.Tip - arrow.Start) * 0.9;
         var end = grab + (arrow.Tip - arrow.Start) * 0.7;
         map.PointerPressed(grab, control, isCopyHeld: isCopyHeld);
         Assert.Equal(axis, map.ActiveHandle);
-        map.PointerMoved(end, control, isShiftHeld: false);
-        map.PointerReleased(end, control, isShiftHeld: false);
+        map.PointerMoved(end, control, isShiftHeld: false, isSnapSwitched);
+        map.PointerReleased(end, control, isShiftHeld: false, isSnapSwitched: isSnapSwitched);
     }
 }

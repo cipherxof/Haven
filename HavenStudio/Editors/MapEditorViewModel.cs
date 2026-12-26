@@ -1357,7 +1357,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     }
 
     /// <param name="isShiftHeld">Moves only up and down, or turns in large steps.</param>
-    public void PointerMoved(Point point, OpenGL3DControl control, bool isShiftHeld)
+    /// <param name="isSnapSwitched">Moves freely while moves go in steps, and in steps otherwise.</param>
+    public void PointerMoved(Point point, OpenGL3DControl control, bool isShiftHeld, bool isSnapSwitched = false)
     {
         if (TryDragSelectionBox(point))
         {
@@ -1367,7 +1368,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             HoverGizmo(GetGizmo(control)?.HitTest(point) ?? MapDragAxis.None);
         }
-        if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update))
+        if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update, GetDragStep(isSnapSwitched)))
         {
             ProcessDragUpdate(update);
             var lit = update.Target.Parts
@@ -1381,13 +1382,14 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         }
     }
 
-    public void PointerReleased(Point point, OpenGL3DControl control, bool isShiftHeld, bool isBehind = false)
+    public void PointerReleased(
+        Point point, OpenGL3DControl control, bool isShiftHeld, bool isBehind = false, bool isSnapSwitched = false)
     {
         if (TryFinishSelectionBox(point, control))
         {
             return;
         }
-        if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update))
+        if (_manipulationController.TryUpdate(point, control, isShiftHeld, out var update, GetDragStep(isSnapSwitched)))
         {
             ProcessDragUpdate(update);
         }
