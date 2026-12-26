@@ -349,6 +349,7 @@ public partial class MainWindow
             new("Add an object", "Ctrl+P", ShowPrefabs),
             new("Import a model file", string.Empty, () => _ = ImportModelFileAsync()),
             new("Choose the game folder", string.Empty, () => _ = ChooseGameFolderAsync()),
+            new("Show changes", string.Empty, () => OnShowChanges(this, new RoutedEventArgs())),
             new("Restore original files", string.Empty, () => OnRestoreOriginals(this, new RoutedEventArgs())),
             new("Save map", "Ctrl+S", () => _ = SaveMapAsync()),
             new("Export to another game", string.Empty, () => _ = ExportStageAsync()),

@@ -26,6 +26,15 @@ public sealed record LightTarget(LitLight Light) : MapTarget;
 /// <param name="Node">Null for the whole zone.</param>
 public sealed record NavigationTarget(int Zone, int? Node) : MapTarget;
 
+/// <summary>The sun and the ambient light of a file.</summary>
+public sealed record GlobalLightTarget(LitFile Lights) : MapTarget;
+
+/// <param name="Index">Its place in the list of the script, from 0.</param>
+public sealed record CameraTarget(int Index) : MapTarget;
+
+/// <summary>Where something was that is not on the map any more.</summary>
+public sealed record PlaceTarget(Vector3 Position) : MapTarget;
+
 public sealed partial class MapEditorViewModel
 {
     /// <summary>What the camera shows around an object that has no model to look at.</summary>
@@ -66,6 +75,17 @@ public sealed partial class MapEditorViewModel
                 NavigationVisible = true;
                 SelectedOutlineItem = item;
                 break;
+            case CameraTarget { Index: var index } when _cameras.ElementAtOrDefault(index) is { } camera:
+                CamerasVisible = true;
+                SelectedOutlineItem = camera;
+                break;
+            case GlobalLightTarget { Lights: var lights } when FindGlobalLight(lights) is { } global:
+                // It shines everywhere, so there is no place to go to.
+                SelectedOutlineItem = global;
+                return true;
+            case PlaceTarget { Position: var place }:
+                ClearSelection();
+                return ShowPlace(place);
             default:
                 return false;
         }
@@ -77,6 +97,9 @@ public sealed partial class MapEditorViewModel
         _gcxEditor.Placements.FirstOrDefault(placement => ReferenceEquals(placement, target.Placement)) ??
         _gcxEditor.Placements.FirstOrDefault(placement =>
             placement.ModelHash == target.Model && placement.Position == target.Position);
+
+    private LightEntity? FindGlobalLight(LitFile lights) =>
+        _lightEntities.FirstOrDefault(entity => entity.IsGlobal && ReferenceEquals(entity.Session.Document, lights));
 
     private NavigationOutlineItem? FindNavigation(int zone, int node) => TreeTraversal
         .Flatten(NavigationEditor.Outline, item => item.Children)

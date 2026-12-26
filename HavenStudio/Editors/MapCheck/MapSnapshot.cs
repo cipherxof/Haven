@@ -38,6 +38,8 @@ public sealed record LightFileCopy(string Name, LitFile Lights, LitFile Copy);
 /// </summary>
 public sealed class MapSnapshot
 {
+    private readonly Lazy<byte[]?> _scriptBytes;
+    private readonly Lazy<byte[]?> _geometryBytes;
     private readonly Lazy<Gcx?> _script;
     private readonly Lazy<GeomFile?> _geometry;
     private readonly Lazy<StageModes?> _modes;
@@ -59,11 +61,11 @@ public sealed class MapSnapshot
         PendingText = script.Text.HasPendingEdits ? script.Text.ApplyError : null;
 
         // Copying a file with edits takes a moment, so the others are read in the background.
-        var scriptBytes = ReadLater(script.HasDocument ? script.GcxWorkspacePath : null, script.IsDirty, script.CopyDocument);
-        _script = new(() => scriptBytes() is { } bytes ? GcxFile.Read(new MemoryStream(bytes)) : null);
-        var geometryBytes = ReadLater(
+        _scriptBytes = ReadLater(script.HasDocument ? script.GcxWorkspacePath : null, script.IsDirty, script.CopyDocument);
+        _script = new(() => ScriptBytes is { } bytes ? GcxFile.Read(new MemoryStream(bytes)) : null);
+        _geometryBytes = ReadLater(
             collision.HasGeomLoaded ? collision.GeomWorkspacePath : null, collision.IsDirty, collision.CopyDocument);
-        _geometry = new(() => geometryBytes() is { } bytes ? new GeomFile(new MemoryStream(bytes), files.Endianness) : null);
+        _geometry = new(() => GeometryBytes is { } bytes ? new GeomFile(new MemoryStream(bytes), files.Endianness) : null);
         var hasModes = StageModes.IsAskedFor(script.StageScript);
         _modes = new(() => hasModes && Script is { } document
             ? StageModes.Read(document, GclLanguageStore.Current.Names)
@@ -99,15 +101,10 @@ public sealed class MapSnapshot
             .ToArray();
         Navigation = map.NavigationEditor.ZonDocument?.Document;
 
-        Func<byte[]?> ReadLater(WorkspacePath? path, bool isDirty, Func<byte[]> copy)
-        {
-            if (path == null || isDirty)
-            {
-                var bytes = path == null ? null : copy();
-                return () => bytes;
-            }
-            return () => files.ReadAllBytes(path);
-        }
+        Lazy<byte[]?> ReadLater(WorkspacePath? path, bool isDirty, Func<byte[]> copy) =>
+            path == null ? new((byte[]?)null)
+            : isDirty ? new(copy())
+            : new(() => files.ReadAllBytes(path));
     }
 
     public IWorkspaceCatalog Files { get; }
@@ -127,6 +124,9 @@ public sealed class MapSnapshot
     /// </summary>
     public string? PendingText { get; }
 
+    /// <summary>Null when no script is open.</summary>
+    public byte[]? ScriptBytes => _scriptBytes.Value;
+    public byte[]? GeometryBytes => _geometryBytes.Value;
     public Gcx? Script => _script.Value;
     public GeomFile? Geometry => _geometry.Value;
 
