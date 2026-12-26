@@ -49,6 +49,7 @@
             <StackPanel Orientation="Horizontal" Spacing="9" Margin="0,9,0,0" HorizontalAlignment="Center">
                 <Button Classes="primary" Padding="16,9" Content="Choose game folder" IsVisible="{Binding !Library.HasGame}" Click="OnChooseGame"/>
                 <Button Classes="primary" Padding="16,9" Content="Choose a stage" IsVisible="{Binding Library.HasGame}" Click="OnChooseStage"/>
+                <Button Padding="16,9" Content="New map" IsVisible="{Binding Library.HasGame}" Click="OnNewMap"/>
                 <Button Padding="16,9" Content="Open stage folder" Click="OnOpenStage"/>
             </StackPanel>
             <StackPanel Spacing="5" Margin="0,19,0,0" HorizontalAlignment="Center" IsVisible="{Binding HasRecentStages}">

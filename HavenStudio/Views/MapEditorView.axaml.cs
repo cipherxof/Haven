@@ -82,6 +82,14 @@ public partial class MapEditorView : UserControl
         }
     }
 
+    private async void OnNewMap(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is MainWindow window)
+        {
+            await window.CreateMapAsync();
+        }
+    }
+
     private void OnChooseStage(object? sender, RoutedEventArgs e) =>
         (TopLevel.GetTopLevel(this) as MainWindow)?.ShowStageSelector();
 

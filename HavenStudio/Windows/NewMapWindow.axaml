@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editors="clr-namespace:HavenStudio.Editors"
+        x:Class="HavenStudio.Windows.NewMapWindow"
+        x:DataType="editors:NewMapViewModel"
+        Title="New map"
+        Width="520" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource AppTextBrush}">
+    <StackPanel Margin="19" Spacing="16">
+        <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="A new map starts as a copy of a stage of the game. The stage itself is not changed."/>
+            <Grid ColumnDefinitions="88,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="7" RowSpacing="7">
+                <TextBlock Classes="label" VerticalAlignment="Center" Text="Copy of"/>
+                <ComboBox Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" ItemsSource="{Binding Sources}" SelectedItem="{Binding Source, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="editors:StageRow">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock Text="{Binding Title}"/>
+                                <TextBlock Classes="muted" Text="{Binding Detail}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Grid.Row="1" Classes="label" VerticalAlignment="Center" Text="Name"/>
+                <TextBox x:Name="NameBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Name, Mode=TwoWay}"
+                         ToolTip.Tip="The name of the folder. The game, or a plugin for it, has to know a stage of this name to start the map."/>
+                <TextBlock Grid.Row="2" Classes="label" VerticalAlignment="Center" Text="Folder"/>
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Folder, Mode=TwoWay}"
+                         ToolTip.Tip="The map gets a folder of its own in here"/>
+                <Button Grid.Row="2" Grid.Column="2" Content="Choose…" Click="OnChooseFolder"/>
+            </Grid>
+            <StackPanel Spacing="4">
+                <TextBlock Classes="heading" Text="Leave out"/>
+                <CheckBox Content="Placed objects" IsChecked="{Binding RemovesObjects, Mode=TwoWay}"
+                          ToolTip.Tip="Trees, windows, barrels and other models that the script places"/>
+                <CheckBox Margin="24,0,0,0" Content="The effects that only these objects use" IsEnabled="{Binding RemovesObjects}" IsChecked="{Binding RemovesEffects, Mode=TwoWay}"
+                          ToolTip.Tip="The markers in the GEOM that say where the objects stand"/>
+                <CheckBox Content="Lights" IsChecked="{Binding RemovesLights, Mode=TwoWay}"
+                          ToolTip.Tip="All lights but the sun. The light files stay, because the models of the stage name them."/>
+                <CheckBox Content="Navigation of bots" IsChecked="{Binding RemovesNavigation, Mode=TwoWay}"
+                          ToolTip.Tip="The .zon and .nv2 files. Bots cannot walk on the map until it has new ones."/>
+            </StackPanel>
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Everything else stays, because the game needs it to start a map: the ground and buildings, the sky, the collision, the script, and the effects for spawns, goals, items and sounds. You can replace or delete it later."/>
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="9">
+            <StackPanel VerticalAlignment="Center" Spacing="5">
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Message}"/>
+                <ProgressBar MinWidth="0" Height="5" IsIndeterminate="True" IsVisible="{Binding IsBusy}"/>
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Bottom" Content="Cancel" IsCancel="True" Click="OnCancel"/>
+            <Button Grid.Column="2" VerticalAlignment="Bottom" Classes="primary" Content="Create map" IsDefault="True" IsEnabled="{Binding CanCreate}" Click="OnCreate"/>
+        </Grid>
+    </StackPanel>
+</Window>

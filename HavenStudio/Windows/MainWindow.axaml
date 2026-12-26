@@ -54,6 +54,7 @@
                         </Button>
                         <Menu VerticalAlignment="Center">
                             <MenuItem Header="File">
+                                <MenuItem Header="New map…" Click="OnNewMap"/>
                                 <MenuItem Header="Choose a stage…" Click="OnChooseStage"/>
                                 <MenuItem Header="Open stage folder…" InputGesture="Ctrl+O" Click="OnOpenFolder"/>
                                 <MenuItem Header="Open file…" InputGesture="Ctrl+Shift+O" Click="OnOpenFile"/>

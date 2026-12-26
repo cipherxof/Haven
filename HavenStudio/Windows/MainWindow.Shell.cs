@@ -334,6 +334,7 @@ public partial class MainWindow
         }
         commands.AddRange(
         [
+            new("New map", string.Empty, () => _ = CreateMapAsync()),
             new("Choose a stage", string.Empty, ShowStageSelector),
             new("Open stage folder", "Ctrl+O", () => _ = OpenFolderAsync()),
             new("Open file", "Ctrl+Shift+O", () => _ = OpenFileAsync()),
