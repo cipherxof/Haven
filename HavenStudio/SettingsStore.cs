@@ -60,6 +60,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private bool _isSnapping;
     private int _snapStep = DefaultSnapStep;
     private bool _letAgentsUseWindow = true;
+    private float _flySpeed = 1;
 
     private const int DefaultSnapStep = 100;
 
@@ -297,6 +298,20 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    /// <summary>How fast held keys move the camera. 1 is the usual speed.</summary>
+    public float FlySpeed
+    {
+        get => _flySpeed;
+        set
+        {
+            if (_flySpeed != value)
+            {
+                _flySpeed = value;
+                Save();
+            }
+        }
+    }
+
     public bool IsMgs3 => SelectedGame == GameType.MetalGearSolid3GcxOnly;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -335,6 +350,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _isSnapping = dto.IsSnapping;
                 _snapStep = dto.SnapStep > 0 ? dto.SnapStep : DefaultSnapStep;
                 _letAgentsUseWindow = dto.LetAgentsUseWindow;
+                _flySpeed = dto.FlySpeed;
             }
         }
         catch (Exception ex)
@@ -368,7 +384,8 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 IsGameModeBarMinimized = _isGameModeBarMinimized,
                 IsSnapping = _isSnapping,
                 SnapStep = _snapStep,
-                LetAgentsUseWindow = _letAgentsUseWindow
+                LetAgentsUseWindow = _letAgentsUseWindow,
+                FlySpeed = _flySpeed
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
@@ -400,5 +417,6 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public bool IsSnapping { get; set; }
         public int SnapStep { get; set; } = DefaultSnapStep;
         public bool LetAgentsUseWindow { get; set; } = true;
+        public float FlySpeed { get; set; } = 1;
     }
 }

@@ -25,7 +25,7 @@ namespace HavenStudio;
 
 public sealed record RecentStage(string Name, string Folder);
 
-public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
+public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 {
     private static readonly ILogger _log = Log.ForContext<MainWindowViewModel>();
 
@@ -293,6 +293,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         SettingsStore.Current.PropertyChanged += OnSettingsChanged;
         Minimap.PropertyChanged += OnMinimapChanged;
         ViewportControl.ViewChanged += ShowCameraOnMinimap;
+        ConnectCamera();
         StartStatusTimer();
     }
 
@@ -841,6 +842,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
 
         ViewportControl.ViewChanged -= ShowCameraOnMinimap;
+        DisconnectCamera();
         SettingsStore.Current.PropertyChanged -= OnSettingsChanged;
         GcxEditor.PropertyChanged -= OnGcxEditorChanged;
         Library.PropertyChanged -= OnLibraryChanged;

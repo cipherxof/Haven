@@ -15,6 +15,8 @@ namespace Avalonia3DControl.Core.Input
 
         public event Action? RenderRequested;
         public event Action? FocusRequested;
+        /// <summary>Raised with the notches that the wheel was turned while the right button was held.</summary>
+        public event Action<float>? FlySpeedTurned;
 
         public bool IsRightMouseDown => _isRightMousePressed;
 
@@ -82,7 +84,14 @@ namespace Avalonia3DControl.Core.Input
         public void HandlePointerWheelChanged(PointerWheelEventArgs e)
         {
             var delta = (float)e.Delta.Y;
-            _cameraController.HandleZoom(delta);
+            if (e.GetCurrentPoint(null).Properties.IsRightButtonPressed)
+            {
+                FlySpeedTurned?.Invoke(delta);
+            }
+            else
+            {
+                _cameraController.HandleZoom(delta);
+            }
             e.Handled = true;
         }
 

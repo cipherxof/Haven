@@ -61,6 +61,7 @@ namespace Avalonia3DControl
         /// <summary>How far the camera in the orbital mode flies in a second.</summary>
         private const float OrbitalFlightSpeed = 10000f;
         private readonly FlightKeys _flightKeys = new();
+        private float _flySpeed = 1;
         private Window? _window;
         private bool _allowHotkeys;
         private bool _gradientBarVisible = false;
@@ -90,6 +91,30 @@ namespace Avalonia3DControl
                 }
             }
         }
+
+        /// <summary>One notch of the mouse wheel.</summary>
+        private const float FlySpeedStep = 1.25f;
+        // Whole steps, so that the wheel gets back to the usual speed.
+        public static readonly float SlowestFlySpeed = MathF.Pow(FlySpeedStep, -16);
+        public static readonly float FastestFlySpeed = MathF.Pow(FlySpeedStep, 10);
+
+        /// <summary>How fast held keys move the camera. 1 is the usual speed.</summary>
+        public float FlySpeed
+        {
+            get => _flySpeed;
+            set
+            {
+                var speed = Math.Clamp(value, SlowestFlySpeed, FastestFlySpeed);
+                if (_flySpeed == speed)
+                {
+                    return;
+                }
+                _flySpeed = speed;
+                FlySpeedChanged?.Invoke();
+            }
+        }
+
+        public event Action? FlySpeedChanged;
 
         /// <summary>Held keys are moving the camera.</summary>
         internal bool IsFlying => _flightKeys.IsFlying;
@@ -308,6 +333,7 @@ namespace Avalonia3DControl
                     _editorInputHandler = new EditorInputHandler(_editorCameraController);
                     _editorInputHandler.RenderRequested += () => RequestNextFrameRendering();
                     _editorInputHandler.FocusRequested += () => Focus();
+                    _editorInputHandler.FlySpeedTurned += ChangeFlySpeed;
                 }
                 else
                 {
@@ -528,10 +554,13 @@ namespace Avalonia3DControl
         /// <summary>The control does not hear of keys that are released elsewhere.</summary>
         private void StopFlying() => _flightKeys.ReleaseAll();
 
+        /// <param name="notches">Of the mouse wheel. Up is faster.</param>
+        internal void ChangeFlySpeed(float notches) => FlySpeed *= MathF.Pow(FlySpeedStep, notches);
+
         /// <summary>Moves the camera on by what the held keys did since the last frame.</summary>
         private void Fly()
         {
-            var way = _flightKeys.TakeWay();
+            var way = _flightKeys.TakeWay() * _flySpeed;
             if (way != Vector3.Zero)
             {
                 if (_cameraMode == CameraMode.Editor)

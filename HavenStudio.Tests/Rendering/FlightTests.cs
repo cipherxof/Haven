@@ -1,9 +1,12 @@
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia3DControl;
 using Avalonia3DControl.Core;
 using Avalonia3DControl.Core.Cameras;
 using Avalonia3DControl.Core.Input;
+using HavenStudio.Services.Game;
+using HavenStudio.Tests.TestSupport;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.Rendering;
@@ -160,6 +163,78 @@ public sealed class FlightTests
             Assert.False(viewport.IsFlying);
         }
     }
+
+    [Fact]
+    public void The_wheel_zooms_and_with_the_right_button_it_changes_the_speed()
+    {
+        var camera = new EditorCameraController(new Scene3D());
+        using var input = new EditorInputHandler(camera);
+        var notches = new List<float>();
+        input.FlySpeedTurned += notches.Add;
+        var start = camera.Position;
+
+        Turn(RawInputModifiers.RightMouseButton, 1);
+        Turn(RawInputModifiers.RightMouseButton, -2);
+        Assert.Equal([1, -2], notches);
+        Assert.Equal(start, camera.Position);
+
+        Turn(RawInputModifiers.None, 1);
+        Assert.Equal(2, notches.Count);
+        Assert.NotEqual(start, camera.Position);
+
+        void Turn(RawInputModifiers buttons, double delta) => input.HandlePointerWheelChanged(new PointerWheelEventArgs(
+            new Border(), new Pointer(0, PointerType.Mouse, true), new Border(), default, 0,
+            new PointerPointProperties(buttons, PointerUpdateKind.Other), KeyModifiers.None, new Avalonia.Vector(0, delta)));
+    }
+
+    [Fact]
+    public void The_speed_has_limits_and_finds_back_to_the_usual_one()
+    {
+        var viewport = new OpenGL3DControl();
+        viewport.ChangeFlySpeed(2);
+        Assert.Equal(1.5625f, viewport.FlySpeed, 0.0001f);
+
+        viewport.ChangeFlySpeed(100);
+        Assert.Equal(OpenGL3DControl.FastestFlySpeed, viewport.FlySpeed);
+        viewport.ChangeFlySpeed(-10);
+        Assert.Equal(1, viewport.FlySpeed, 0.0001f);
+
+        viewport.ChangeFlySpeed(-100);
+        Assert.Equal(OpenGL3DControl.SlowestFlySpeed, viewport.FlySpeed);
+        viewport.ChangeFlySpeed(16);
+        Assert.Equal(1, viewport.FlySpeed, 0.0001f);
+    }
+
+    [Fact]
+    public void The_next_window_flies_as_fast_as_the_last_one() => SingleThreadPump.Run(() =>
+    {
+        SettingsStore.Current.IsTemporary = true;
+        using var temp = new TempDirectory();
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        var before = SettingsStore.Current.FlySpeed;
+        SettingsStore.Current.FlySpeed = 1;
+        try
+        {
+            using (var window = new MainWindowViewModel(library))
+            {
+                Assert.Equal("Speed 1×", window.FlySpeedText);
+                var changes = new List<string?>();
+                window.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+                window.ViewportControl.ChangeFlySpeed(-2);
+
+                Assert.Equal([nameof(window.FlySpeedText)], changes);
+                Assert.Equal(FormattableString.CurrentCulture($"Speed {0.64}×"), window.FlySpeedText);
+            }
+            using var next = new MainWindowViewModel(library);
+            Assert.Equal(0.64f, next.ViewportControl.FlySpeed, 0.0001f);
+        }
+        finally
+        {
+            SettingsStore.Current.FlySpeed = before;
+        }
+        return Task.CompletedTask;
+    });
 
     private static bool Press(OpenGL3DControl viewport, Key key, KeyModifiers modifiers = KeyModifiers.None) =>
         Send(viewport, InputElement.KeyDownEvent, key, modifiers);
