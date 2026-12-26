@@ -23,7 +23,7 @@ public sealed class PastingTests
         map.SelectItems([Object(map, 100)]);
         var clip = Assert.IsType<MapClip>(map.CopySelected());
 
-        await Pump(map.PasteAsync(clip, new Vector3(900.4f, 0, -50), "main"));
+        await Pump(map.PasteAsync(clip, new Vector3(900.4f, 0, -50), "main", []));
         Assert.Equal(new Vector3(900, 0, -50), Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement.Position);
         Assert.Equal("Undo paste crate (Ctrl+Z)", map.UndoToolTip);
         map.Undo();
@@ -31,7 +31,7 @@ public sealed class PastingTests
         Assert.Equal(100, Assert.IsType<PlacementEntity>(map.SelectedEntity).PositionX);
 
         map.DeleteSelected();
-        await Pump(map.PasteAsync(clip, new Vector3(-800, 0, 0), "main"));
+        await Pump(map.PasteAsync(clip, new Vector3(-800, 0, 0), "main", []));
 
         Assert.False(map.HasNotice, map.Notice);
         Assert.Equal(-800, Assert.IsType<PlacementEntity>(map.SelectedEntity).PositionX);
@@ -70,7 +70,7 @@ public sealed class PastingTests
         {
             var (script, geometry) = (gcx.CopyDocument(), collision.CopyDocument());
 
-            await Pump(map.PasteAsync(clip, new Vector3(1300, 100, 300), "proc1"));
+            await Pump(map.PasteAsync(clip, new Vector3(1300, 100, 300), "proc1", []));
 
             var objects = Objects(map).OrderBy(entity => entity.PositionX).ToArray();
             Assert.Equal(
@@ -115,7 +115,7 @@ public sealed class PastingTests
         {
             var before = collision.CopyDocument();
 
-            await Pump(map.PasteAsync(clip!, new Vector3(0, 0, 0), "proc1"));
+            await Pump(map.PasteAsync(clip!, new Vector3(0, 0, 0), "proc1", []));
 
             Assert.True(map.HasCollisionMesh(0x111111));
             Assert.Equal(0x111111u, Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement.CollisionReferenceHash);
@@ -139,12 +139,12 @@ public sealed class PastingTests
         });
         Run(EmptyScript, NoMarkers(), async (map, _, _) =>
         {
-            await Pump(map.PasteAsync(clip!, null, "main"));
+            await Pump(map.PasteAsync(clip!, null, "main", []));
             Assert.Equal(new Vector3(500, 20, 300), Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement.Position);
 
             map.SnapStep = 250;
             map.IsSnapping = true;
-            await Pump(map.PasteAsync(clip!, new Vector3(1130, 33, -120), "main"));
+            await Pump(map.PasteAsync(clip!, new Vector3(1130, 33, -120), "main", []));
             map.IsSnapping = false;
             Assert.Equal(new Vector3(1250, 33, 0), Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement.Position);
         });
@@ -170,7 +170,7 @@ public sealed class PastingTests
             var document = map.PrimaryLightDocument!.Document;
             var (before, groups) = (document.ToArray(), document.Groups.Count);
 
-            await Pump(map.PasteAsync(clip!, place + new Vector3(1000, 0, 0), null));
+            await Pump(map.PasteAsync(clip!, place + new Vector3(1000, 0, 0), null, []));
 
             Assert.False(map.HasNotice, map.Notice);
             var pasted = Assert.IsType<LightEntity>(map.SelectedEntity);

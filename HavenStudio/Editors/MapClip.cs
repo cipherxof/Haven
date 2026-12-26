@@ -5,6 +5,7 @@ using HavenStudio.Extensions;
 using HavenStudio.Formats.Gcx;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Lit;
+using HavenStudio.Services.Workspace;
 using OpenTK.Mathematics;
 using Serilog;
 
@@ -28,6 +29,9 @@ public sealed class MapClip
 
     /// <summary>The GEOM with the collision meshes of the objects.</summary>
     public required GeomFile? Geometry { get; init; }
+
+    /// <summary>The files of the stage, with the models of the objects.</summary>
+    public required IWorkspaceCatalog? Files { get; init; }
 
     /// <summary>The things that were copied, to find them again while their stage is open.</summary>
     public required IReadOnlyList<object> Originals { get; init; }

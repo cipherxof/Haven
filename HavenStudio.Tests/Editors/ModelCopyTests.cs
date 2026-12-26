@@ -49,6 +49,53 @@ public sealed class ModelCopyTests
     });
 
     [Fact]
+    public void Objects_that_are_pasted_from_another_stage_bring_their_models()
+    {
+        MapClip? clip = null;
+        MapFixture.Run(
+            "main {\n    chara [07a516] [111111] -model lamp -pos 100 0 0\n}\n",
+            MapFixture.NoMarkers(),
+            (map, _, _) =>
+            {
+                map.SelectItems([Objects(map).Single()]);
+                clip = map.CopySelected();
+                return Task.CompletedTask;
+            },
+            ("lamp.mdn", Lamp()));
+
+        Run(async (map, gcx, files, changes) =>
+        {
+            var script = gcx.CopyDocument();
+            // When nothing is pasted, the stage does not get the model either.
+            var nothing = new MapClip
+            {
+                StageFolder = "", Objects = [], Effects = [], LightGroups = [], Originals = [new object()],
+                Anchor = null, Document = null, Geometry = null, Files = null
+            };
+            await MapFixture.Pump(map.PasteAsync(nothing, Vector3.Zero, null, changes));
+            Assert.Empty(files.UnsavedFiles);
+            Assert.False(map.CanUndo);
+
+            // The script was chosen in another stage.
+            await MapFixture.Pump(map.PasteAsync(clip!, new Vector3(700, 0, 0), "no_such_script", changes));
+            Assert.False(map.HasNotice, map.Notice);
+            Assert.Equal("proc1", Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement.Binding?.ScriptName);
+            Assert.True(IsLampShown(map));
+            Assert.Equal(700, Assert.IsType<PlacementEntity>(map.SelectedEntity).PositionX);
+            Assert.Contains("lamp.mdn", map.UnsavedDocuments);
+
+            map.Undo();
+            await MapFixture.Pump(map.WaitUntilLoadedAsync());
+            Assert.False(map.CanUndo);
+            Assert.Empty(files.UnsavedFiles);
+            Assert.Equal(script, gcx.CopyDocument());
+            map.Redo();
+            await MapFixture.Pump(map.WaitUntilLoadedAsync());
+            Assert.True(IsLampShown(map));
+        });
+    }
+
+    [Fact]
     public void Undo_and_redo_do_not_wait_for_the_models() => Run(async (map, gcx, files, changes) =>
     {
         await MapFixture.Pump(map.PlaceModelAsync(Hash("crate"), "crate", new Vector3(900, 0, 0), "proc1"));

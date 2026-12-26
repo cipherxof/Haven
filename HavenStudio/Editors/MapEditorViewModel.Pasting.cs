@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Lit;
+using HavenStudio.Services.Workspace;
 using HavenStudio.Utils;
 using OpenTK.Mathematics;
 
@@ -38,6 +39,7 @@ public sealed partial class MapEditorViewModel
             StageFolder = _gcxEditor.StageFolder,
             Document = _gcxEditor.Document,
             Geometry = _collisionEditor.GeomFile,
+            Files = Files,
             Originals = selected.Select(KeyOf).ToArray(),
             Anchor = GetAnchor(selected),
             Objects = selected.OfType<PlacementEntity>().Select(CopyObject).OfType<CopiedObject>().ToArray(),
@@ -126,14 +128,20 @@ public sealed partial class MapEditorViewModel
 
     /// <summary>Adds what was copied and selects it. One undo takes all of it back.</summary>
     /// <param name="place">Where it goes. Null keeps the places from which it was copied.</param>
-    /// <param name="script">The script that gets objects from another stage.</param>
+    /// <param name="script">
+    /// The script that gets objects from another stage. Without one, or when this stage does not have it, the first
+    /// script that places objects gets them.
+    /// </param>
+    /// <param name="files">What this stage needs to show objects from another stage. Can be empty.</param>
     public async Task PasteAsync(
         MapClip clip,
         Vector3? place,
         string? script,
+        IReadOnlyList<WorkspaceChange> files,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(clip);
+        ArgumentNullException.ThrowIfNull(files);
         if (_isDuplicating)
         {
             return;
@@ -152,7 +160,7 @@ public sealed partial class MapEditorViewModel
             else
             {
                 await PasteTogetherAsync(
-                    clip, GetPasteDistance(clip.Anchor, place, clip.Count), script, cancellationToken);
+                    clip, GetPasteDistance(clip.Anchor, place, clip.Count), script, files, cancellationToken);
             }
         }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
@@ -185,8 +193,13 @@ public sealed partial class MapEditorViewModel
         MapClip clip,
         Vector3 distance,
         string? script,
+        IReadOnlyList<WorkspaceChange> files,
         CancellationToken cancellationToken)
     {
+        if (files.Count > 0)
+        {
+            await PrepareForFilesAsync(cancellationToken);
+        }
         var missing = FindMissingMeshes(clip);
         var meshes = missing.Length > 0 && _collisionEditor.GeomFile is { } geometry
             ? await Task.Run(() => clip.ReadMeshes(missing, geometry.Reader.Endianness), cancellationToken)
@@ -199,6 +212,7 @@ public sealed partial class MapEditorViewModel
         using var group = _history.BeginGroup(description);
         // Undo runs from the last step to the first, so everything is as before when this selects it again.
         _history.RecordApplied(description, () => RebindMultiSelection(selected), () => { });
+        await AddFilesAsync(description, files, cancellationToken);
         await PasteObjectsAsync(clip, distance, script, meshes, added, problems, cancellationToken);
         PasteEffects(clip, distance, added, problems);
         PasteLights(clip, distance, added, problems);
@@ -219,7 +233,7 @@ public sealed partial class MapEditorViewModel
     private async Task PasteObjectsAsync(
         MapClip clip,
         Vector3 distance,
-        string? target,
+        string? chosen,
         IReadOnlyDictionary<uint, GeoReferenceMesh> meshes,
         List<object> added,
         List<string> problems,
@@ -227,6 +241,10 @@ public sealed partial class MapEditorViewModel
     {
         // Other options of a command can name things that only its own script has.
         var keepsCommands = clip.Document != null && ReferenceEquals(clip.Document, _gcxEditor.Document);
+        // Finding this reads all scripts.
+        var target = clip.Objects.All(KeepsCommand) ? null
+            : _gcxEditor.ProcedureNames.Contains(chosen) ? chosen
+            : _gcxEditor.DefaultPlacementProcedureName;
         foreach (var script in clip.Objects.GroupBy(item => KeepsCommand(item) ? item.Script : target))
         {
             if (script.Key == null)
