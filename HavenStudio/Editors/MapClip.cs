@@ -1,9 +1,12 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Gcx;
+using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Lit;
 using OpenTK.Mathematics;
+using Serilog;
 
 namespace HavenStudio.Editors;
 
@@ -23,8 +26,40 @@ public sealed class MapClip
     /// <summary>The script that the commands of the objects belong to.</summary>
     public required Gcx? Document { get; init; }
 
+    /// <summary>The GEOM with the collision meshes of the objects.</summary>
+    public required GeomFile? Geometry { get; init; }
+
     /// <summary>The things that were copied, to find them again while their stage is open.</summary>
     public required IReadOnlyList<object> Originals { get; init; }
+
+    /// <summary>Takes collision meshes out of the GEOM. Those that cannot be used in another one are left out.</summary>
+    /// <param name="endianness">The byte order of the GEOM that gets them.</param>
+    public IReadOnlyDictionary<uint, GeoReferenceMesh> ReadMeshes(IReadOnlyCollection<uint> hashes, Endianness endianness)
+    {
+        var meshes = new Dictionary<uint, GeoReferenceMesh>();
+        if (hashes.Count == 0 || Geometry is not { } geometry || geometry.Reader.Endianness != endianness)
+        {
+            return meshes;
+        }
+        using var stream = new MemoryStream();
+        geometry.Save(stream, endianness);
+        foreach (var hash in hashes)
+        {
+            stream.Position = 0;
+            try
+            {
+                if (GeomFile.ReadReferenceMesh(stream, endianness, hash) is { } mesh)
+                {
+                    meshes[hash] = mesh;
+                }
+            }
+            catch (InvalidDataException exception)
+            {
+                Log.Warning(exception, "[Map] Collision mesh 0x{Hash:X6} cannot be copied.", hash);
+            }
+        }
+        return meshes;
+    }
 }
 
 /// <param name="Command">The bytes of its command. Null when it cannot stand alone, for example in a loop.</param>

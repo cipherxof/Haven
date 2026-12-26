@@ -37,6 +37,7 @@ public sealed partial class MapEditorViewModel
         {
             StageFolder = _gcxEditor.StageFolder,
             Document = _gcxEditor.Document,
+            Geometry = _collisionEditor.GeomFile,
             Originals = selected.Select(KeyOf).ToArray(),
             Anchor = GetAnchor(selected),
             Objects = selected.OfType<PlacementEntity>().Select(CopyObject).OfType<CopiedObject>().ToArray(),
@@ -126,12 +127,10 @@ public sealed partial class MapEditorViewModel
     /// <summary>Adds what was copied and selects it. One undo takes all of it back.</summary>
     /// <param name="place">Where it goes. Null keeps the places from which it was copied.</param>
     /// <param name="script">The script that gets objects from another stage.</param>
-    /// <param name="meshes">Collision meshes that this stage does not have yet.</param>
     public async Task PasteAsync(
         MapClip clip,
         Vector3? place,
         string? script,
-        IReadOnlyDictionary<uint, GeoReferenceMesh>? meshes = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(clip);
@@ -153,7 +152,7 @@ public sealed partial class MapEditorViewModel
             else
             {
                 await PasteTogetherAsync(
-                    clip, GetPasteDistance(clip.Anchor, place, clip.Count), script, meshes, cancellationToken);
+                    clip, GetPasteDistance(clip.Anchor, place, clip.Count), script, cancellationToken);
             }
         }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or OverflowException)
@@ -186,9 +185,12 @@ public sealed partial class MapEditorViewModel
         MapClip clip,
         Vector3 distance,
         string? script,
-        IReadOnlyDictionary<uint, GeoReferenceMesh>? meshes,
         CancellationToken cancellationToken)
     {
+        var missing = FindMissingMeshes(clip);
+        var meshes = missing.Length > 0 && _collisionEditor.GeomFile is { } geometry
+            ? await Task.Run(() => clip.ReadMeshes(missing, geometry.Reader.Endianness), cancellationToken)
+            : new Dictionary<uint, GeoReferenceMesh>();
         var selected = SelectedTogether().Select(KeyOf).ToArray();
         var description = $"paste {(clip.Objects is [var only] && clip.Count == 1 ? only.Title : Count(clip.Count, "item"))}";
         var problems = new List<string>();
@@ -197,7 +199,7 @@ public sealed partial class MapEditorViewModel
         using var group = _history.BeginGroup(description);
         // Undo runs from the last step to the first, so everything is as before when this selects it again.
         _history.RecordApplied(description, () => RebindMultiSelection(selected), () => { });
-        await PasteObjectsAsync(clip, distance, script, meshes ?? new Dictionary<uint, GeoReferenceMesh>(), added, problems, cancellationToken);
+        await PasteObjectsAsync(clip, distance, script, meshes, added, problems, cancellationToken);
         PasteEffects(clip, distance, added, problems);
         PasteLights(clip, distance, added, problems);
 
@@ -290,10 +292,17 @@ public sealed partial class MapEditorViewModel
                 AddCollisionMesh(mesh, item.Title);
                 return hash;
             }
-            problems.Add($"{item.Title} comes without its collision, because this stage does not have the mesh.");
+            problems.Add($"{item.Title} comes without its collision, because this stage does not have the mesh and it could not be copied.");
             return null;
         }
     }
+
+    private uint[] FindMissingMeshes(MapClip clip) => clip.Objects
+        .Select(item => item.CollisionHash)
+        .OfType<uint>()
+        .Distinct()
+        .Where(hash => HasCollisionMesh(hash) == false)
+        .ToArray();
 
     private void PasteEffects(MapClip clip, Vector3 distance, List<object> added, List<string> problems)
     {

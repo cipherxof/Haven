@@ -101,6 +101,33 @@ public sealed class PastingTests
     }
 
     [Fact]
+    public void Objects_bring_their_collision_to_another_stage()
+    {
+        MapClip? clip = null;
+        Run(Script.Replace("-refcol [222222]", "-refcol [111111]"), NoMarkers(), (map, _, _) =>
+        {
+            map.SelectItems([Object(map, 500)]);
+            clip = map.CopySelected();
+            return Task.CompletedTask;
+        });
+
+        Run(EmptyScript, GeomFixtures.Build(EndianBinaryReader.DefaultEndianness, 0x333333), async (map, _, collision) =>
+        {
+            var before = collision.CopyDocument();
+
+            await Pump(map.PasteAsync(clip!, new Vector3(0, 0, 0), "proc1"));
+
+            Assert.True(map.HasCollisionMesh(0x111111));
+            Assert.Equal(0x111111u, Assert.IsType<PlacementEntity>(map.SelectedEntity).Placement.CollisionReferenceHash);
+            Assert.False(map.HasNotice, map.Notice);
+            map.Undo();
+            Assert.False(map.HasCollisionMesh(0x111111));
+            Assert.Equal(before, collision.CopyDocument());
+            Assert.False(map.CanUndo);
+        });
+    }
+
+    [Fact]
     public void Without_a_place_everything_goes_where_it_was_and_snapping_uses_the_grid()
     {
         MapClip? clip = null;

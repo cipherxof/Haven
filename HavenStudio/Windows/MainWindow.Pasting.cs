@@ -28,7 +28,7 @@ public partial class MainWindow
 
     private Task PasteAsync(OpenTK.Mathematics.Vector3? place) => _clip is { } clip && CanPaste
         ? RunGcxOperationAsync(token => _viewModel.MapEditor.PasteAsync(
-            clip, place, _viewModel.Prefabs.TargetProcedure, cancellationToken: token))
+            clip, place, _viewModel.Prefabs.TargetProcedure, token))
         : Task.CompletedTask;
 
     private void OnCopySelection(object? sender, RoutedEventArgs e) => CopySelection();
