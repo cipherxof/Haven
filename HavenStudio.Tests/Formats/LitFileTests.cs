@@ -71,9 +71,71 @@ public sealed class LitFileTests
         var blackPoint = Assert.IsType<LitBlackPoint>(Assert.Single(file.Groups, group => group.Type == 16).Lights[0]);
         Assert.Equal(3500f, blackPoint.Range);
         Assert.Equal(0x200u, blackPoint.Flag);
-        Assert.Equal(160, Assert.IsType<LitRawLight>(file.Groups.First(group => group.Type == 64).Lights[0]).Data.Length);
-        Assert.Equal(160, Assert.IsType<LitRawLight>(file.Groups.First(group => group.Type == 320).Lights[0]).Data.Length);
+        Assert.All(file.Groups.Where(group => group.Kind == 64).SelectMany(group => group.Lights), light => Assert.IsType<LitCharacterLight>(light));
         Assert.Equal(expected, file.ToArray());
+    }
+
+    [Fact]
+    public void Bounds_of_character_lights_are_those_of_the_game()
+    {
+        using var stream = File.OpenRead(FixturePath("n012a.lt3"));
+        var file = LitFile.Read(stream);
+        var groups = file.Groups.Where(group => group.Kind == 64).ToArray();
+        var lights = groups.SelectMany(group => group.Lights).Cast<LitCharacterLight>().ToArray();
+
+        Assert.Equal(239, lights.Length);
+        Assert.Contains(lights, light => light.Area.Rotation.W < 0.99f);
+        Assert.Contains(lights, light => float.IsInfinity(light.Area.FadeMin.Y));
+        Assert.All(groups, group =>
+        {
+            var before = (group.BoundsMin, group.BoundsMax);
+            group.FitCharacterLights();
+            Assert.Equal(before, (group.BoundsMin, group.BoundsMax));
+            Assert.InRange(group.Pad, 0u, LitCharacterLight.LayerCount - 1u);
+        });
+        Assert.All(lights, light =>
+        {
+            var fitted = light.Area.WithBounds();
+            Assert.Equal(1, light.Direction.Xyz.Length, 0.001f);
+            Assert.InRange((light.Area.BoundsMin - fitted.BoundsMin).Length, 0, 0.1f);
+            Assert.InRange((light.Area.BoundsMax - fitted.BoundsMax).Length, 0, 0.1f);
+        });
+    }
+
+    [Fact]
+    public void Turn_of_a_character_light_is_written_as_it_is_read()
+    {
+        var turn = Matrix3.CreateRotationX(0.3f) * Matrix3.CreateRotationY(0.7f) * Matrix3.CreateRotationZ(-0.2f);
+        // Half a turn has a quaternion without a real part.
+        foreach (var axes in new[] { turn, Matrix3.CreateRotationY(MathF.PI), Matrix3.Identity })
+        {
+            var read = (new LitCharacterArea { Axes = axes }).Axes;
+
+            Assert.InRange((read.Row0 - axes.Row0).Length + (read.Row1 - axes.Row1).Length + (read.Row2 - axes.Row2).Length, 0, 0.001f);
+        }
+    }
+
+    [Fact]
+    public void Character_light_is_full_in_its_turned_box_and_fades_outside()
+    {
+        var light = new LitCharacterArea
+        {
+            Center = new Vector4(1000, 0, 0, 1),
+            HalfSize = new Vector4(200, 100, 100, 1),
+            FadeMax = new Vector4(1 / 100f, 1 / 100f, 1 / 100f, 1),
+            FadeMin = new Vector4(1 / 100f, float.PositiveInfinity, 1 / 100f, 1),
+            // The long side of the box goes along Z.
+            Axes = Matrix3.CreateRotationY(MathF.PI / 2)
+        }.WithBounds();
+
+        Assert.Equal(1, light.GetStrength(new(1000, 0, 190)), 0.001f);
+        Assert.Equal(0.5f, light.GetStrength(new(1000, 0, 250)), 0.001f);
+        Assert.Equal(0.5f, light.GetStrength(new(1150, 0, 0)), 0.001f);
+        Assert.Equal(0.25f, light.GetStrength(new(1000, 175, 0)), 0.001f);
+        Assert.Equal(0, light.GetStrength(new(1000, -101, 0)));
+        Assert.Equal(0, light.GetStrength(new(1000, 0, 310)));
+        Assert.True((light.BoundsMax.Xyz - new Vector3(1200.5f, 200.5f, 300.5f)).Length < 0.01f, light.BoundsMax.ToString());
+        Assert.True((light.BoundsMin.Xyz - new Vector3(799.5f, -100.5f, -300.5f)).Length < 0.01f, light.BoundsMin.ToString());
     }
 
     [Fact]

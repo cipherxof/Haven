@@ -167,6 +167,7 @@ public sealed class LitFile
     /// <summary>How many bytes of <see cref="LitLight.VariantExtra"/> a record needs.</summary>
     public static int GetVariantExtraSize(LitLight light, LitVariant variant) =>
         variant != LitVariant.Prefixed || light is LitRawLight ? 0
+        : light is LitCharacterLight ? VariantExtraSize + 4
         : light is LitSpotLight or LitLineLight ? VariantExtraSize - 4
         : VariantExtraSize;
 
@@ -175,8 +176,8 @@ public sealed class LitFile
         1 => 32 + (variant == LitVariant.Prefixed ? VariantExtraSize : 0),
         2 or 4 => 80 + (variant == LitVariant.Prefixed ? VariantExtraSize : 0),
         8 or 16 or 32 => 64 + (variant == LitVariant.Prefixed ? VariantExtraSize : 0),
-        // Real MGS4 files use 160-byte type-64 records, while the early importer
-        // fixture used 352. Infer this raw record's stride from adjacent offsets.
+        // Character lights have 160 bytes in the files of the game, but the early importer
+        // fixture used 352. Infer this record's stride from adjacent offsets.
         64 when variant == LitVariant.Prefixed => 0,
         _ => 0
     };
@@ -335,6 +336,10 @@ public sealed class LitFile
         int stride)
     {
         type = LitGroup.GetKind(type);
+        if (type == 64 && variant == LitVariant.Prefixed && stride == LitCharacterLight.RecordSize)
+        {
+            return ReadCharacterLight(reader);
+        }
         if (GetRecordStride(type, variant) == 0)
         {
             return new LitRawLight(ReadExactBytes(reader, stride));
@@ -479,6 +484,31 @@ public sealed class LitFile
         return light;
     }
 
+    private static LitCharacterLight ReadCharacterLight(EndianBinaryReader reader)
+    {
+        var light = new LitCharacterLight
+        {
+            Area = new LitCharacterArea
+            {
+                BoundsMax = reader.ReadVector4(),
+                BoundsMin = reader.ReadVector4(),
+                Center = reader.ReadVector4(),
+                HalfSize = reader.ReadVector4(),
+                FadeMax = reader.ReadVector4(),
+                FadeMin = reader.ReadVector4(),
+                Rotation = reader.ReadVector4()
+            },
+            Direction = reader.ReadVector4(),
+            Color = ReadColor(reader),
+            BackColor = ReadColor(reader)
+        };
+        // Two numbers from 0 to 1 that the game does not read. Behind the flags are the names of the light and its group.
+        var numbers = ReadExactBytes(reader, 8);
+        light.Flag = reader.ReadUInt32();
+        light.VariantExtra = CombineExtra(numbers, ReadExactBytes(reader, 12));
+        return light;
+    }
+
     private void WriteLight(EndianBinaryWriter writer, uint type, LitLight light)
     {
         if (light is LitRawLight raw)
@@ -561,6 +591,21 @@ public sealed class LitFile
                 writer.Write(parallel.Flag);
                 WriteVariantExtraSuffix(writer, parallel, 4);
                 break;
+            case (64, LitCharacterLight character) when prefixed:
+                writer.Write(character.Area.BoundsMax);
+                writer.Write(character.Area.BoundsMin);
+                writer.Write(character.Area.Center);
+                writer.Write(character.Area.HalfSize);
+                writer.Write(character.Area.FadeMax);
+                writer.Write(character.Area.FadeMin);
+                writer.Write(character.Area.Rotation);
+                writer.Write(character.Direction);
+                WriteColor(writer, character.Color);
+                WriteColor(writer, character.BackColor);
+                WriteVariantExtraPrefix(writer, character, 8);
+                writer.Write(character.Flag);
+                WriteVariantExtraSuffix(writer, character, 8);
+                break;
             default:
                 throw new InvalidDataException(
                     $"LIT group type {type} cannot contain {light.GetType().Name} records.");
@@ -596,6 +641,7 @@ public sealed class LitFile
                     4 => typeof(LitLineLight),
                     8 or 16 => typeof(LitBlackPoint),
                     32 => typeof(LitParallelLight),
+                    64 when Variant == LitVariant.Prefixed => typeof(LitCharacterLight),
                     _ => null
                 };
                 if (expected == null || light.GetType() != expected)
@@ -621,6 +667,7 @@ public sealed class LitFile
             LitLineLight => GetRecordStride(4, Variant),
             LitBlackPoint => GetRecordStride(8, Variant),
             LitParallelLight => GetRecordStride(32, Variant),
+            LitCharacterLight => LitCharacterLight.RecordSize,
             _ => throw new InvalidDataException($"Unsupported LIT record {light.GetType().Name}.")
         };
     }

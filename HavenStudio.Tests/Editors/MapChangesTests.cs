@@ -362,7 +362,7 @@ public sealed class MapChangesTests
             [
                 "Light Changed: Light group 0 of stage.lt3 was given other bounds",
                 "Light Changed: Light group 208 of stage.lt3 was given other bounds",
-                "Light Deleted: A projection (raw) light of stage.lt3 was deleted"
+                "Light Deleted: A character light of stage.lt3 was deleted"
             ],
             (await Compare(changes)).Skip(6));
     }, files: [("stage.lt3", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Lit", "n012a.lt3")))]);

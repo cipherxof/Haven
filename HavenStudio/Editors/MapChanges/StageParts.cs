@@ -162,13 +162,14 @@ public sealed record LightState(
     float Penumbra,
     float Force,
     (Vector3 Min, Vector3 Max)? Box,
+    LitCharacterArea? Area,
     string Rest)
 {
     public static LightState Of(LitFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
         return new LightState(
-            0, null, file.Direction.Xyz, file.Color, file.Ambient, 0, 0, 0, 0, 0, 0, null,
+            0, null, file.Direction.Xyz, file.Color, file.Ambient, 0, 0, 0, 0, 0, 0, null, null,
             $"{file.Direction.W} {file.HeaderPad} {Convert.ToHexString(file.Prefix)}");
     }
 
@@ -177,7 +178,7 @@ public sealed record LightState(
     {
         ArgumentNullException.ThrowIfNull(light);
         var empty = new LightState(
-            type, null, null, null, null, 0, 0, 0, 0, 0, 0, null, $"{light.Flag} {Convert.ToHexString(light.VariantExtra)}");
+            type, null, null, null, null, 0, 0, 0, 0, 0, 0, null, null, $"{light.Flag} {Convert.ToHexString(light.VariantExtra)}");
         return light switch
         {
             LitPointLight point => empty with
@@ -208,6 +209,11 @@ public sealed record LightState(
                 Force = parallel.Force, Box = (parallel.BoundsMin.Xyz, parallel.BoundsMax.Xyz),
                 Rest = $"{empty.Rest} {parallel.Direction.W} {parallel.BoundsMin.W} {parallel.BoundsMax.W}"
             },
+            LitCharacterLight character => empty with
+            {
+                Position = character.Area.Center.Xyz, Direction = character.Direction.Xyz, Color = character.Color,
+                Ambient = character.BackColor, Area = character.Area, Rest = $"{empty.Rest} {character.Direction.W}"
+            },
             LitRawLight raw => empty with { Rest = $"{empty.Rest} {Convert.ToHexString(raw.Data)}" },
             _ => throw new NotSupportedException($"{light.GetType().Name} is not known.")
         };
@@ -218,7 +224,10 @@ public sealed record LightState(
 internal sealed record LightItem(MapTarget Target, LightState State, int Group);
 
 /// <param name="Bounds">The lights of the group only shine in here.</param>
-internal sealed record LightGroupItem(MapTarget? Target, uint Type, (Vector4 Min, Vector4 Max) Bounds, int Index);
+/// <param name="Pad">For character lights, their layer.</param>
+/// <param name="FollowsLights">The bounds are those of the character lights in the group, and change with them.</param>
+internal sealed record LightGroupItem(
+    MapTarget? Target, uint Type, (Vector4 Min, Vector4 Max) Bounds, uint Pad, bool FollowsLights, int Index);
 
 /// <summary>The lights of one file as they are now. Edits that come later do not change them.</summary>
 internal sealed record LightFile(
@@ -235,6 +244,8 @@ internal sealed record LightFile(
                 group.Lights.Count > 0 ? new LightTarget(group.Lights[0]) : null,
                 group.Type,
                 (group.BoundsMin, group.BoundsMax),
+                group.Pad,
+                group.CharacterBounds == (group.BoundsMin.Xyz, group.BoundsMax.Xyz),
                 index))
             .ToArray());
 }

@@ -2717,7 +2717,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         4 => "line",
         8 or 16 => "black point",
         32 => "parallel",
-        64 => "projection/raw",
+        64 => "character",
         _ => $"unknown {type}"
     };
 

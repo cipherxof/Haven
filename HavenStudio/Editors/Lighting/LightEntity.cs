@@ -57,7 +57,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         4 => "Line",
         8 or 16 => "Black point",
         32 => "Parallel",
-        64 => "Projection (raw)",
+        64 => "Character",
         _ => $"Unknown ({type})"
     };
     public string PositionText => GetPosition() is { } position
@@ -260,6 +260,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         LitSpotLight spot => spot.Point.Xyz,
         LitLineLight line => line.Point.Xyz,
         LitBlackPoint blackPoint => blackPoint.Point.Xyz,
+        LitCharacterLight character => character.Area.Center.Xyz,
         LitParallelLight when Group is { } group => (group.BoundsMin.Xyz + group.BoundsMax.Xyz) * 0.5f,
         LitRawLight when Group is { } group => (group.BoundsMin.Xyz + group.BoundsMax.Xyz) * 0.5f,
         _ when IsGlobal => Vector3.Zero,

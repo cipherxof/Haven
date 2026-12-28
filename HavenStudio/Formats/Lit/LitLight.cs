@@ -22,6 +22,9 @@ public readonly record struct LitColor(byte R, byte G, byte B, byte A)
 
 public abstract class LitLight
 {
+    /// <summary>The light shines on characters and objects.</summary>
+    public const uint FlagCharacters = 0x100;
+
     /// <summary>The light shines on the stage. A light without it is for something else, mostly for characters.</summary>
     public const uint FlagStage = 0x200;
 
@@ -35,6 +38,9 @@ public abstract class LitLight
 
     /// <summary>The game uses this light when it computes the vertex colors of the stage.</summary>
     public bool ShinesOnStage => (Flag & (FlagStage | FlagOff)) == FlagStage;
+
+    /// <summary>The game uses this light for characters and objects.</summary>
+    public bool ShinesOnCharacters => (Flag & (FlagCharacters | FlagOff)) == FlagCharacters;
 
     public LitLight Clone()
     {

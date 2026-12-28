@@ -32,12 +32,14 @@ internal sealed partial class StageComparer
         }
         // The groups of lights that were added or deleted are clear from their lights.
         foreach (var (old, group) in ListMatcher.FindChanges(
-                     before.Groups, now.Groups, item => item.Type, item => item.Bounds, item => (item.Bounds.Min.Xyz + item.Bounds.Max.Xyz) / 2))
+                     before.Groups, now.Groups, item => item.Type, item => (item.FollowsLights ? default : item.Bounds, item.Pad), item => (item.Bounds.Min.Xyz + item.Bounds.Max.Xyz) / 2))
         {
             if (old != null && group != null)
             {
                 yield return new MapChange(
-                    ChangedThing.Light, ChangeKind.Changed, $"Light group {group.Index} of {file}", "was given other bounds", group.Target);
+                    ChangedThing.Light, ChangeKind.Changed, $"Light group {group.Index} of {file}",
+                    old.Pad == group.Pad ? "was given other bounds" : $"was put into layer {group.Pad} instead of {old.Pad}",
+                    group.Target);
             }
         }
     }
@@ -58,6 +60,11 @@ internal sealed partial class StageComparer
             ? [(change.Before, null), (null, change.Now)]
             : [change];
 
+    /// <summary>The bounds of a box and its place are clear from where the light is.</summary>
+    private static bool HasSameShape(LitCharacterArea? before, LitCharacterArea? now) =>
+        (before?.HalfSize, before?.FadeMin, before?.FadeMax, before?.Rotation) ==
+        (now?.HalfSize, now?.FadeMin, now?.FadeMax, now?.Rotation);
+
     private static MapChange Describe(string name, LightItem before, LightItem now)
     {
         var (old, state) = (before.State, now.State);
@@ -68,7 +75,7 @@ internal sealed partial class StageComparer
             (old.Range, old.Length, old.Umbra, old.Penumbra, old.Force) != (state.Range, state.Length, state.Umbra, state.Penumbra, state.Force)
                 ? "given another reach or strength"
                 : null,
-            old.BoxRange != state.BoxRange || old.Box != state.Box ? "given another box" : null,
+            old.BoxRange != state.BoxRange || old.Box != state.Box || !HasSameShape(old.Area, state.Area) ? "given another box" : null,
             old.Rest != state.Rest ? "given other flags" : null
         };
         var (kind, text) = Describe(
