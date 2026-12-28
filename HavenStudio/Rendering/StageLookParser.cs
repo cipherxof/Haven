@@ -34,6 +34,10 @@ public static class StageLookParser
     private static readonly uint Color = Name("color");
     private static readonly uint Limit = Name("limit");
     private static readonly uint Scale = Name("scale");
+    private static readonly uint HemisphereTurn = Name("hemispherelight_rot");
+    private static readonly uint HemisphereFront = Name("hemispherelight_frontcolor");
+    private static readonly uint HemisphereBack = Name("hemispherelight_backcolor");
+    private static readonly uint[] HemisphereOptions = [HemisphereTurn, HemisphereFront, HemisphereBack];
 
     /// <param name="lights">The file with the lights of the stage. It has a sun too, which only some scripts use.</param>
     public static StageLook Parse(IReadOnlyList<ScriptCommand> commands, LitFile? lights)
@@ -87,25 +91,24 @@ public static class StageLookParser
 
     private static StageHemisphere ReadHemisphere(ScriptCommand? command)
     {
-        var light = new StageHemisphere();
-        if (command == null)
+        if (command == null || !HemisphereOptions.Any(command.Has))
         {
-            return light;
+            return new StageHemisphere();
         }
-        if (command.ReadNumbers(Name("hemispherelight_rot"), 2) is { } turn)
+        // The game sets all of it at once, so what the command leaves out is black.
+        return new StageHemisphere
+        {
+            Direction = command.ReadNumbers(HemisphereTurn, 2) is { } turn ? ReadDirection(turn) : -Vector3.UnitY,
+            FrontColor = ReadColor(command, HemisphereFront, Vector3.Zero),
+            BackColor = ReadColor(command, HemisphereBack, Vector3.Zero)
+        };
+
+        static Vector3 ReadDirection(float[] turn)
         {
             var (x, y) = (MathHelper.DegreesToRadians(turn[0]), MathHelper.DegreesToRadians(turn[1]));
             // Down by the first angle, then around by the second. With 90 0 it goes straight down.
-            light = light with
-            {
-                Direction = new Vector3(MathF.Cos(x) * MathF.Sin(y), -MathF.Sin(x), MathF.Cos(x) * MathF.Cos(y))
-            };
+            return new Vector3(MathF.Cos(x) * MathF.Sin(y), -MathF.Sin(x), MathF.Cos(x) * MathF.Cos(y));
         }
-        return light with
-        {
-            FrontColor = ReadColor(command, Name("hemispherelight_frontcolor"), light.FrontColor),
-            BackColor = ReadColor(command, Name("hemispherelight_backcolor"), light.BackColor)
-        };
     }
 
     private static StageFog ReadFog(ScriptCommand command)

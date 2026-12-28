@@ -80,6 +80,34 @@ public sealed class StageLookParserTests
     }
 
     [Fact]
+    public void Objects_have_one_color_towards_the_light_of_the_surroundings_and_another_behind()
+    {
+        var light = StageLookParser.Parse(
+            ScriptText.Commands("""
+                command [71e7d6] \
+                    -hemispherelight_rot 90 0 \
+                    -hemispherelight_frontcolor 374 400 300 600 \
+                    -hemispherelight_backcolor 100 200 300 600
+                """),
+            null).Hemisphere;
+
+        Assert.True((light.GetLight(Vector3.UnitY) - new Vector3(0.374f, 0.4f, 0.3f)).Length < 0.001f);
+        Assert.True((light.GetLight(-Vector3.UnitY) - new Vector3(0.1f, 0.2f, 0.3f)).Length < 0.001f);
+        Assert.True((light.GetLight(Vector3.UnitX) - new Vector3(0.237f, 0.3f, 0.3f)).Length < 0.001f);
+    }
+
+    [Theory]
+    [InlineData("-dir 0 -1 0", 0.5f, 0.5f)]
+    [InlineData("-hemispherelight_frontcolor 400 400 400 0", 0.4f, 0)]
+    [InlineData("-hemispherelight_backcolor 400 400 400 0", 0, 0.4f)]
+    public void A_color_that_the_script_leaves_out_is_only_black_when_it_has_others(string options, float front, float back)
+    {
+        var light = StageLookParser.Parse(ScriptText.Commands($"command [71e7d6] {options}"), null).Hemisphere;
+
+        Assert.Equal((new Vector3(front), new Vector3(back)), (light.FrontColor, light.BackColor));
+    }
+
+    [Fact]
     public void Fog_can_also_be_set_by_the_command_that_most_stages_use()
     {
         var look = StageLookParser.Parse(

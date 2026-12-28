@@ -67,8 +67,15 @@ namespace Avalonia3DControl.Rendering
         /// <summary>Where the light of <see cref="FrontColor"/> goes.</summary>
         public Vector3 Direction { get; init; } = -Vector3.UnitY;
 
-        public Vector3 FrontColor { get; init; }
+        /// <summary>The light on a side that faces it. The sides between front and back get a mix of both colors.</summary>
+        public Vector3 FrontColor { get; init; } = new(0.5f);
+
+        /// <summary>The light on the opposite side.</summary>
         public Vector3 BackColor { get; init; } = new(0.5f);
+
+        /// <summary>The light on a surface, as the shader of the game mixes it.</summary>
+        public Vector3 GetLight(Vector3 normal) =>
+            Vector3.Lerp(BackColor, FrontColor, 0.5f - 0.5f * Vector3.Dot(normal, Direction));
     }
 
     /// <param name="Near">The distance at which the fog would start without its limits.</param>

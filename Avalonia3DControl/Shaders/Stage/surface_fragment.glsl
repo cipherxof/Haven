@@ -217,7 +217,7 @@ void main()
     }
     else
     {
-        vec3 around = max(uHemisphereFront * dot(-bumped, uHemisphereDirection) + uHemisphereBack, 0.0);
+        vec3 around = mix(uHemisphereBack, uHemisphereFront, 0.5 - 0.5 * dot(bumped, uHemisphereDirection));
         color = base.rgb;
         if (uShown != SHOW_TEXTURES) color *= uObjectSunColor * sun * uColor.rgb + around * uAmbientColor.rgb;
         if (uHasReflection && uShown == 0)
