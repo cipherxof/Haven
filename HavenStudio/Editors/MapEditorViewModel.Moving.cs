@@ -166,10 +166,8 @@ public sealed partial class MapEditorViewModel
         EditLights(
             description,
             ends.Keys.Cast<LightEntity>(),
-            light => (Position: light.GetPosition()!.Value, Direction: light.CanEditDirection ? light.GetDirection()?.Xyz : null),
-            (light, start) => (ends[light].Position, ends[light].Turn is { } turn
-                ? start.Direction * Matrix3.CreateFromAxisAngle(turn.Axis, turn.Angle)
-                : start.Direction),
-            (light, place) => light.SetPlaceDirect(place.Position, place.Direction));
+            light => light.GetPlace(),
+            (light, start) => start.MoveTo(ends[light].Position, ends[light].Turn),
+            (light, place) => light.SetPlaceDirect(place));
     }
 }

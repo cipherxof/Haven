@@ -52,6 +52,7 @@ public sealed partial class MapEditorViewModel
                 .GroupBy(light => light.Group!)
                 .Select(group => new CopiedLightGroup(
                     group.Key.Type,
+                    group.Key.Pad,
                     group.Key.BoundsMin,
                     group.Key.BoundsMax,
                     group.First().Session.Document.Variant,
@@ -364,6 +365,7 @@ public sealed partial class MapEditorViewModel
             var group = new LitGroup
             {
                 Type = copy.Type,
+                Pad = copy.Pad,
                 BoundsMin = new Vector4(copy.BoundsMin.Xyz + distance, copy.BoundsMin.W),
                 BoundsMax = new Vector4(copy.BoundsMax.Xyz + distance, copy.BoundsMax.W)
             };

@@ -329,6 +329,7 @@ public sealed class MapChangesTests
             (light.RangeValue, light.BoxRangeValue, light.LengthValue) = (11, 12, 13);
             (light.UmbraValue, light.PenumbraValue, light.ForceValue) = (0.5f, 0.4f, 0.3f);
             light.Box = (-Vector3.One, Vector3.One);
+            (light.SizeX, light.TurnY, light.FadeMaxZ) = (700, 33, 44);
         }
         const string rest = "given another color, given another reach or strength and given another box (take back)";
         Assert.Equal(
@@ -337,6 +338,7 @@ public sealed class MapChangesTests
                 "Light Moved: A spot light of stage.lt3 was moved by 0.5 m, turned, " + rest,
                 "Light Moved: A line light of stage.lt3 was moved by 0.5 m, turned, " + rest,
                 "Light Moved: A black point light of stage.lt3 was moved by 0.5 m, given another reach or strength and given another box (take back)",
+                "Light Moved: A character light of stage.lt3 was moved by 0.5 m, turned, given another color and given another box (take back)",
                 "Light Turned: The global light of stage.lt3 was turned and given another color (take back)",
                 "Light Turned: A parallel light of stage.lt3 was turned, " + rest
             ],
@@ -347,11 +349,11 @@ public sealed class MapChangesTests
         }
         Assert.Equal(original, file.ToArray());
         Assert.Empty(changes.Changes);
-        for (var step = 0; step < 6; step++)
+        for (var step = 0; step < 7; step++)
         {
             map.Undo();
         }
-        Assert.Equal(6, (await Compare(changes)).Length);
+        Assert.Equal(7, (await Compare(changes)).Length);
 
         var group = file.Groups[^1];
         group.BoundsMax += Vector4.UnitX;
@@ -364,7 +366,7 @@ public sealed class MapChangesTests
                 "Light Changed: Light group 208 of stage.lt3 was given other bounds",
                 "Light Deleted: A character light of stage.lt3 was deleted"
             ],
-            (await Compare(changes)).Skip(6));
+            (await Compare(changes)).Skip(7));
     }, files: [("stage.lt3", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Lit", "n012a.lt3")))]);
 
     [Fact]

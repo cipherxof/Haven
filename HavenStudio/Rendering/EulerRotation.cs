@@ -28,6 +28,8 @@ public static class EulerRotation
     public static Matrix3 ToMatrix(Vector3 rotation) =>
         Matrix3.CreateRotationX(rotation.X) * Matrix3.CreateRotationY(rotation.Y) * Matrix3.CreateRotationZ(rotation.Z);
 
+    public static Vector3 FromMatrix(Matrix3 matrix) => ToAngles(matrix, 0).First;
+
     /// <summary>Every rotation has two sets of angles.</summary>
     /// <param name="fixedX">Used when Y is a quarter turn, because X and Z then turn around the same axis.</param>
     private static (Vector3 First, Vector3 Second) ToAngles(Matrix3 matrix, float fixedX)

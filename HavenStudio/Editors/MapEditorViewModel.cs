@@ -1517,6 +1517,14 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             SetManipulationStatus(problem ?? string.Empty);
             return;
         }
+        if (entity is LightEntity { IsCharacterLight: true } characterLight)
+        {
+            // Undo has to bring back the bounds of the light and of its group too.
+            _history.CancelCoalesced();
+            WritePlaces("move light", [new(characterLight, completion.EndPosition)], []);
+            SetManipulationStatus(string.Empty);
+            return;
+        }
         if (!TryApplyEntityPosition(entity, completion.EndPosition, out var error))
         {
             _manipulationController.PreviewPosition(completion.Target, completion.StartPosition);
@@ -1926,7 +1934,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                         new Vector3(effect.Effect.RotationX, effect.Effect.RotationY, effect.Effect.RotationZ));
             }
             case LightEntity light when light.CanEditPosition && light.GetPosition() is { } position:
-                return new MapManipulationTarget(light, position, light.Models);
+                return new MapManipulationTarget(light, position, light.Models, light.Angles);
             case CameraEntity camera:
                 return new MapManipulationTarget(
                     camera, camera.Camera.Position, [camera.Marker], camera.Camera.Rotation);

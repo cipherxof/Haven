@@ -78,7 +78,11 @@ public sealed partial class MapEditorViewModel
             return ChangedAgain;
         }
         var before = original.Before;
-        if (before.Position is { } position)
+        if (before.Area is { } area)
+        {
+            light.Area = area;
+        }
+        else if (before.Position is { } position)
         {
             (light.PositionX, light.PositionY, light.PositionZ) = position;
         }

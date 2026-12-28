@@ -95,6 +95,7 @@ public sealed record CopiedEffectRecord(
 /// <summary>The copied lights of one group.</summary>
 public sealed record CopiedLightGroup(
     uint Type,
+    uint Pad,
     Vector4 BoundsMin,
     Vector4 BoundsMax,
     LitVariant Variant,

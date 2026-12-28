@@ -257,11 +257,51 @@
                             </Grid>
                         </StackPanel>
                     </Border>
+                    <Border Classes="section" IsVisible="{Binding IsCharacterLight}">
+                        <StackPanel Spacing="9">
+                            <TextBlock Classes="heading" Text="Box"/>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Characters and objects in the box get this light. The stage itself does not."/>
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Size"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
+                                    <TextBox Classes="x" Text="{Binding SizeX, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="y" Text="{Binding SizeY, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="z" Text="{Binding SizeZ, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Rotation"
+                                           ToolTip.Tip="In degrees. This turns only the box. The rings on the map also turn the direction of the light"/>
+                                <StackPanel Grid.Column="1" Spacing="7">
+                                    <TextBox Classes="x" Text="{Binding TurnX, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="y" Text="{Binding TurnY, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="z" Text="{Binding TurnZ, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Fade"
+                                           ToolTip.Tip="How far the light goes on outside the box until it is gone. 0 is a hard edge"/>
+                                <Grid Grid.Column="1" ColumnDefinitions="*,*" ColumnSpacing="6" RowDefinitions="Auto,Auto,Auto" RowSpacing="7">
+                                    <TextBox Classes="x" ToolTip.Tip="At the end with the smaller X" Text="{Binding FadeMinX, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="x" Grid.Column="1" ToolTip.Tip="At the end with the larger X" Text="{Binding FadeMaxX, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="y" Grid.Row="1" ToolTip.Tip="Below the box" Text="{Binding FadeMinY, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="y" Grid.Row="1" Grid.Column="1" ToolTip.Tip="Above the box" Text="{Binding FadeMaxY, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="z" Grid.Row="2" ToolTip.Tip="At the end with the smaller Z" Text="{Binding FadeMinZ, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBox Classes="z" Grid.Row="2" Grid.Column="1" ToolTip.Tip="At the end with the larger Z" Text="{Binding FadeMaxZ, UpdateSourceTrigger=LostFocus}"/>
+                                </Grid>
+                            </Grid>
+                            <Grid ColumnDefinitions="88,*">
+                                <TextBlock Classes="label" VerticalAlignment="Center" Text="Layer"
+                                           ToolTip.Tip="From 0 to 7. Where boxes overlap, the one in the higher layer counts. All lights of the group are in the same layer"/>
+                                <TextBox Grid.Column="1" Text="{Binding Layer, UpdateSourceTrigger=LostFocus}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                     <Border Classes="section">
                         <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Light"/>
                             <StackPanel Spacing="7" IsVisible="{Binding CanEditColor}">
-                                <TextBlock Classes="label" Text="Color"/>
+                                <TextBlock Classes="label" Text="{Binding ColorLabel}"/>
                                 <Grid ColumnDefinitions="32,*,*,*,*" ColumnSpacing="6">
                                     <Border CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource InputBorderBrush}">
                                         <Border.Background><SolidColorBrush Color="{Binding SwatchColor}"/></Border.Background>
@@ -273,7 +313,7 @@
                                 </Grid>
                             </StackPanel>
                             <StackPanel Spacing="7" IsVisible="{Binding CanEditAmbient}">
-                                <TextBlock Classes="label" Text="Ambient"/>
+                                <TextBlock Classes="label" Text="{Binding AmbientLabel}"/>
                                 <Grid ColumnDefinitions="32,*,*,*,*" ColumnSpacing="6">
                                     <Border CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource InputBorderBrush}">
                                         <Border.Background><SolidColorBrush Color="{Binding AmbientSwatchColor}"/></Border.Background>
@@ -333,7 +373,7 @@
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding ColorText}"/>
                             </Grid>
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                                <TextBlock Classes="label" VerticalAlignment="Top" Text="Ambient"/>
+                                <TextBlock Classes="label" VerticalAlignment="Top" Text="{Binding AmbientLabel}"/>
                                 <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding AmbientText}"/>
                             </Grid>
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">

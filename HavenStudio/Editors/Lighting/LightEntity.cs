@@ -9,7 +9,7 @@ using OpenTK.Mathematics;
 
 namespace HavenStudio.Editors;
 
-public sealed record LightEntity : MapEntity, INotifyPropertyChanged
+public sealed partial record LightEntity : MapEntity, INotifyPropertyChanged
 {
     private readonly Action<LightEntity, string, Action, Action>? _applyEdit;
 
@@ -69,9 +69,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
     public string ColorText => GetColor() is { } color
         ? $"{color.R}, {color.G}, {color.B}, {color.A}"
         : "—";
-    public string AmbientText => IsGlobal
-        ? FormatColor(Session.Document.Ambient)
-        : Light is LitParallelLight parallel ? FormatColor(parallel.Ambient) : "—";
+    public string AmbientText => GetAmbient() is { } ambient ? FormatColor(ambient) : "—";
     public string BoundsText => Group is { } group
         ? $"min {FormatVector(group.BoundsMin)} / max {FormatVector(group.BoundsMax)}"
         : "—";
@@ -82,6 +80,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         LitLineLight line => $"range={line.Range:0.###}, length={line.Length:0.###}, pad=0x{line.Pad:X8}",
         LitBlackPoint blackPoint => $"range={blackPoint.Range:0.###}, pads=0x{blackPoint.Pad0:X8}, 0x{blackPoint.Pad1:X8}",
         LitParallelLight parallel => $"force={parallel.Force:0.######}",
+        LitCharacterLight => $"layer={Layer}",
         LitRawLight raw => $"{raw.Data.Length} raw bytes",
         _ when IsGlobal => $"direction.w={Session.Document.Direction.W:0.######}",
         _ => "—"
@@ -89,6 +88,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
     public string FlagsText => Light switch
     {
         LitRawLight => "—",
+        LitCharacterLight light => light.ShinesOnCharacters ? $"0x{light.Flag:X8}" : $"0x{light.Flag:X8}, off",
         { } light when IsPrefixed && !light.ShinesOnStage => $"0x{light.Flag:X8}, not used for the stage",
         { } light => $"0x{light.Flag:X8}",
         _ when IsGlobal => $"header pad 0x{Session.Document.HeaderPad:X8}",
@@ -100,10 +100,12 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         { VariantExtra.Length: > 0 } light => Convert.ToHexString(light.VariantExtra),
         _ => "None"
     };
-    public bool CanEditPosition => Light is LitPointLight or LitSpotLight or LitLineLight or LitBlackPoint;
-    public bool CanEditDirection => IsGlobal || Light is LitSpotLight or LitLineLight or LitParallelLight;
-    public bool CanEditColor => IsGlobal || Light is LitPointLight or LitSpotLight or LitLineLight or LitParallelLight;
-    public bool CanEditAmbient => IsGlobal || Light is LitParallelLight;
+    public bool CanEditPosition => GetPointVector() != null;
+    public bool CanEditDirection => GetDirection() != null;
+    public bool CanEditColor => GetColor() != null;
+
+    /// <summary>For character lights, this is the color of the side that looks away from the light.</summary>
+    public bool CanEditAmbient => GetAmbient() != null;
     public bool HasTransform => CanEditPosition || CanEditDirection;
     public float RangeMaximum => Math.Max(20000, RangeValue);
     public bool HasRange => Light is LitPointLight or LitLineLight or LitBlackPoint || (IsPrefixed && Light is LitSpotLight);
@@ -272,6 +274,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         LitSpotLight spot => spot.Direction,
         LitLineLight line => line.Direction,
         LitParallelLight parallel => parallel.Direction,
+        LitCharacterLight character => character.Direction,
         _ when IsGlobal => Session.Document.Direction,
         _ => null
     };
@@ -282,13 +285,18 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         LitSpotLight spot => spot.Color,
         LitLineLight line => line.Color,
         LitParallelLight parallel => parallel.Color,
+        LitCharacterLight character => character.Color,
         _ when IsGlobal => Session.Document.Color,
         _ => null
     };
 
-    public LitColor? GetAmbient() => IsGlobal
-        ? Session.Document.Ambient
-        : Light is LitParallelLight parallel ? parallel.Ambient : null;
+    public LitColor? GetAmbient() => Light switch
+    {
+        LitParallelLight parallel => parallel.Ambient,
+        LitCharacterLight character => character.BackColor,
+        _ when IsGlobal => Session.Document.Ambient,
+        _ => null
+    };
 
     internal void NotifyAllChanged()
     {
@@ -306,14 +314,22 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         return true;
     }
 
-    /// <param name="direction">Null leaves it as it is.</param>
-    internal void SetPlaceDirect(Vector3 position, Vector3? direction)
+    internal LightPlace GetPlace() => new(GetPosition() ?? Vector3.Zero, GetDirection()?.Xyz, Area);
+
+    internal void SetPlaceDirect(LightPlace place)
     {
-        if (direction is { } vector && GetDirection() is { } before)
+        if (place.Direction is { } vector && GetDirection() is { } before)
         {
             SetDirectionVector(new Vector4(vector, before.W));
         }
-        SetPositionDirect(position);
+        if (place.Area is { } area)
+        {
+            SetArea(area);
+        }
+        else
+        {
+            SetPositionDirect(place.Position);
+        }
     }
 
     private void SetPositionComponent(int component, float value)
@@ -359,6 +375,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
         LitSpotLight spot => spot.Point,
         LitLineLight line => line.Point,
         LitBlackPoint blackPoint => blackPoint.Point,
+        LitCharacterLight character => character.Area.Center,
         _ => null
     };
 
@@ -370,6 +387,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
             case LitSpotLight spot: spot.Point = value; break;
             case LitLineLight line: line.Point = value; break;
             case LitBlackPoint blackPoint: blackPoint.Point = value; break;
+            case LitCharacterLight character: SetArea((character.Area with { Center = value }).WithBounds()); break;
         }
     }
 
@@ -385,6 +403,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
             case LitSpotLight spot: spot.Direction = value; break;
             case LitLineLight line: line.Direction = value; break;
             case LitParallelLight parallel: parallel.Direction = value; break;
+            case LitCharacterLight character: character.Direction = value; break;
         }
     }
 
@@ -401,12 +420,18 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
             ambientParallel.Ambient = color;
             return;
         }
+        if (ambient && Light is LitCharacterLight ambientCharacter)
+        {
+            ambientCharacter.BackColor = color;
+            return;
+        }
         switch (Light)
         {
             case LitPointLight point: point.Color = color; break;
             case LitSpotLight spot: spot.Color = color; break;
             case LitLineLight line: line.Color = color; break;
             case LitParallelLight parallel: parallel.Color = color; break;
+            case LitCharacterLight character: character.Color = color; break;
         }
     }
 
@@ -417,9 +442,17 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
             return;
         }
 
-        void Apply(T value)
+        // The bounds of a group follow its character lights.
+        var group = Group;
+        var bounds = (group?.BoundsMin ?? default, group?.BoundsMax ?? default);
+
+        void Apply(T value, bool isBack = false)
         {
             setter(value);
+            if (isBack && group != null)
+            {
+                (group.BoundsMin, group.BoundsMax) = bounds;
+            }
             Session.MarkDirty();
             NotifyAllChanged();
         }
@@ -429,7 +462,7 @@ public sealed record LightEntity : MapEntity, INotifyPropertyChanged
             Apply(after);
             return;
         }
-        _applyEdit(this, description, () => Apply(after), () => Apply(before));
+        _applyEdit(this, description, () => Apply(after), () => Apply(before, isBack: true));
     }
 
     private static string FormatColor(LitColor color) => $"{color.R}, {color.G}, {color.B}, {color.A}";

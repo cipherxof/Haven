@@ -52,6 +52,7 @@ public sealed partial class MapEditorViewModel
         PlacementEntity placement => placement.CanEditRotation,
         EffectEntity effect => GeoEffectLayout.CanRotate(effect.Effect.Effect),
         CameraEntity => true,
+        LightEntity { IsCharacterLight: true } => true,
         _ => false
     };
 
@@ -60,6 +61,15 @@ public sealed partial class MapEditorViewModel
         if (entity is MultiSelectionEntity multi)
         {
             TurnTogether(multi, target, turn);
+            return;
+        }
+        if (entity is LightEntity light)
+        {
+            if (turn.Angle != 0)
+            {
+                WritePlaces("turn light", [new(light, target.Position, turn)], []);
+            }
+            SetManipulationStatus(string.Empty);
             return;
         }
         var rotation = EulerRotation.Turn(target.Rotation, turn.Axis, turn.Angle);

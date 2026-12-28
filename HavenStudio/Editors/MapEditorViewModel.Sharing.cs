@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HavenStudio.Formats.Lit;
 
 namespace HavenStudio.Editors;
 
@@ -62,6 +63,13 @@ public sealed partial class MapEditorViewModel
             {
                 continue;
             }
+            // The bounds of a group follow its character lights.
+            var groups = values
+                .Select(item => item.Light.Group)
+                .OfType<LitGroup>()
+                .Distinct()
+                .Select(group => (Group: group, group.BoundsMin, group.BoundsMax))
+                .ToArray();
             _history.Execute(description, () => Apply(isBack: false), () => Apply(isBack: true));
 
             void Apply(bool isBack)
@@ -70,6 +78,10 @@ public sealed partial class MapEditorViewModel
                 {
                     set(light, isBack ? before : after);
                     light.NotifyAllChanged();
+                }
+                foreach (var (group, min, max) in isBack ? groups : [])
+                {
+                    (group.BoundsMin, group.BoundsMax) = (min, max);
                 }
                 // The lights are drawn again once for all of them.
                 file.Key.MarkDirty();
