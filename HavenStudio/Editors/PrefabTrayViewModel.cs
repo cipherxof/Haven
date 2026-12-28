@@ -63,7 +63,7 @@ public sealed record PrefabCard(
 
     /// <summary>The open stage can use the model without copying it.</summary>
     public bool IsAvailable => IsInStage || Prefab.IsShared;
-    public bool HasCollision => Prefab.Mesh != null;
+    public bool HasCollision => Prefab.Mesh != null || Prefab.Shape != null;
 
     public string Title => Prefab.Title;
     public string Detail => (IsInStage, Prefab.Sources.Count) switch
@@ -79,7 +79,15 @@ public sealed record PrefabCard(
         $"{Category}\n" +
         $"In {string.Join(", ", Prefab.Sources.Select(source => source.Stage.Name).Distinct().Take(ListedStages))}" +
         (Prefab.Sources.Count > ListedStages ? "…" : string.Empty) +
-        (Prefab.Mesh is { } mesh ? $"\nCollision mesh 0x{mesh.Hash:X6}" : string.Empty);
+        (Prefab.Mesh is { } mesh ? $"\nCollision mesh 0x{mesh.Hash:X6}" : string.Empty) +
+        (Prefab.Shape is { } shape
+            ? $"\nShape in the static collision for {(shape.Shape.StopsPlayers, shape.Shape.StopsBullets) switch
+            {
+                (true, true) => "players and bullets",
+                (true, false) => "players",
+                _ => "bullets"
+            }}"
+            : string.Empty);
 }
 
 /// <summary>A script that placements can be added to. Without a procedure, the editor chooses.</summary>

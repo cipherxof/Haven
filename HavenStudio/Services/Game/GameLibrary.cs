@@ -129,6 +129,7 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
             Index = complete;
             Prefabs = prefabs;
             Publish(isLoading: false, Describe(complete.Stages.Count, "stage") + ", " + Describe(prefabs.Count, "model"));
+            await FindShapesAsync(complete, endianness, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -138,6 +139,31 @@ public sealed class GameLibrary : INotifyPropertyChanged, IDisposable
         {
             Log.Error(exception, "Failed to read the game folder");
             Publish(isLoading: false, $"The game folder could not be read: {exception.Message}");
+        }
+    }
+
+    /// <summary>Adds the shapes to the models. Everything else can be used in the meantime.</summary>
+    private async Task FindShapesAsync(GameIndex index, Endianness endianness, CancellationToken token)
+    {
+        if (SettingsStore.Current.IsMgs3)
+        {
+            // Its scripts and collision are different.
+            return;
+        }
+        var cacheFile = Path.ChangeExtension(GetCacheFile(index.Root, endianness), null) + ".shapes.gz";
+        var shapes = await Task.Run(async () =>
+        {
+            var read = await GameShapes.ReadAsync(index, GameShapes.Load(cacheFile), endianness, token);
+            read.Save(cacheFile);
+            return read.Choose();
+        }, token);
+        token.ThrowIfCancellationRequested();
+        if (shapes.Count > 0)
+        {
+            Prefabs = Prefabs
+                .Select(prefab => shapes.TryGetValue(prefab.Hash, out var shape) ? prefab with { Shape = shape } : prefab)
+                .ToArray();
+            Publish(isLoading: false, StatusText);
         }
     }
 

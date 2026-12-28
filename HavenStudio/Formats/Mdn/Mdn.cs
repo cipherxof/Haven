@@ -43,7 +43,16 @@ public sealed class Mdn
         ReadFromSeekable(s);
     }
 
-    private void ReadFromSeekable(Stream stream)
+    /// <summary>The box around a model, which is at the start of its file.</summary>
+    /// <param name="stream">Has to be seekable.</param>
+    public static MdnBounds ReadBounds(Stream stream)
+    {
+        var model = new Mdn();
+        model.ReadStart(stream);
+        return model.Bounds!;
+    }
+
+    private EndianBinaryReader ReadStart(Stream stream)
     {
         // Endian detection: if int32 at 0x5c (big-endian) != fileSize, then file is little-endian.
         long start = stream.Position;
@@ -71,6 +80,12 @@ public sealed class Mdn
 
         // Bounds
         Bounds = MdnBounds.ReadFrom(r);
+        return r;
+    }
+
+    private void ReadFromSeekable(Stream stream)
+    {
+        var r = ReadStart(stream);
 
         // Bones
         Bones.Clear();

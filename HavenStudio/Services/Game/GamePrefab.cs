@@ -15,12 +15,14 @@ public sealed record GamePrefabSource(GameStage Stage, WorkspacePath Path, long 
 /// <param name="Sources">The stages that have it. The shared stage comes first.</param>
 /// <param name="IsShared">Every stage can use the model without having a copy.</param>
 /// <param name="Mesh">The model's collision. Most models have none.</param>
+/// <param name="Shape">What the stages of the game have around it. Null for most models, and until it is found.</param>
 public sealed record GamePrefab(
     string Title,
     uint Hash,
     IReadOnlyList<GamePrefabSource> Sources,
     bool IsShared = false,
-    GameMesh? Mesh = null)
+    GameMesh? Mesh = null,
+    GameShape? Shape = null)
 {
     private const string ModelExtension = ".mdn";
 
