@@ -183,6 +183,27 @@ public sealed class ObjectShapeEditingTests
     });
 
     [Fact]
+    public void A_new_object_comes_with_the_shape_of_the_game() => Run(Script, Ground(), async (map, _, collision) =>
+    {
+        var before = Save(collision);
+        var shape = ShapeMaker.MakeBox(new ObjectSpace(new Vector3(-400, 0, -200), new Vector3(400, 900, 200), StopsBullets: true));
+        map.SetGameShapes(new Dictionary<uint, GameShape> { [GameFixtures.Hash("crate")] = new(shape, 7) });
+
+        Assert.True(await Pump(map.PlaceModelAsync(
+            GameFixtures.Hash("crate"), "crate", new Vector3(-2000, 0, 0), "main",
+            shape: map.FindGameShape(GameFixtures.Hash("crate")))));
+
+        var crate = Assert.IsType<PlacementEntity>(map.SelectedEntity);
+        Assert.Equal("As in the game (7 objects)", crate.Shape!.Selected?.DisplayName);
+        Assert.Equal((-2000, 0), Middle(collision));
+        var after = Save(collision);
+        map.Undo();
+        Assert.Equal(before, Save(collision));
+        map.Redo();
+        Assert.Equal(after, Save(collision));
+    });
+
+    [Fact]
     public void Collision_that_was_there_before_is_reported_and_not_attached() => Run(Script, WithWalls(), (map, _, _) =>
     {
         var crate = Object(map, 100);

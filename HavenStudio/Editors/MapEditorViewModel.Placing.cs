@@ -68,15 +68,18 @@ public sealed partial class MapEditorViewModel
     }
 
     /// <summary>Adds a model to a script. Returns false when it could not be placed, which the notice explains.</summary>
+    /// <param name="shape">What the static collision gets for the object, in the space of the object.</param>
     public async Task<bool> PlaceModelAsync(
         uint modelHash,
         string title,
         Vector3 position,
         string procedure,
         PlacedCollision? collision = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        GeoShape? shape = null)
     {
         PlacementEntity? added = null;
+        ShapeChange? baked = null;
         var mesh = collision?.Missing;
         try
         {
@@ -99,11 +102,20 @@ public sealed partial class MapEditorViewModel
                     ? $"{title} was added to {procedure}, but the script does not show it as a placed object."
                     : $"{title} was added to {procedure}, but its model could not be loaded.";
             }
+            if (added != null && shape != null)
+            {
+                baked = ChangeShapes([(added.Placement, shape)], out var problem);
+                _addObjectStatus = problem ?? string.Empty;
+            }
             RecordAdded(
                 $"place {title}",
                 result,
                 undo: () =>
                 {
+                    if (baked != null)
+                    {
+                        Apply(baked.Reverse());
+                    }
                     if (mesh != null)
                     {
                         _collisionEditor.RemoveReferenceMesh(mesh);
@@ -114,6 +126,10 @@ public sealed partial class MapEditorViewModel
                     if (mesh != null)
                     {
                         _collisionEditor.AddReferenceMesh(mesh);
+                    }
+                    if (baked != null)
+                    {
+                        Apply(baked);
                     }
                 });
         }

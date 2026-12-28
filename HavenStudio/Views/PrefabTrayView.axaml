@@ -57,7 +57,7 @@
                     </Button>
                 </Panel>
                 <ToggleButton Grid.Column="5" Theme="{StaticResource ChipTheme}" IsChecked="{Binding WithCollision}"
-                              ToolTip.Tip="Give new objects the collision mesh of their model, if it has one. A mesh that this stage lacks is copied to it.">
+                              ToolTip.Tip="Give new objects the collision mesh of their model, if it has one, and add what the game has in the static collision around such objects. Cars need that to stop players. A mesh that this stage lacks is copied to it.">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <LucideIcon Kind="Pyramid" Size="16"/>
                         <TextBlock Classes="wide" VerticalAlignment="Center" Text="Collision"/>

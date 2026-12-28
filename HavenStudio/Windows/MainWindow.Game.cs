@@ -267,10 +267,11 @@ public partial class MainWindow
             }
             var isPlaced = false;
             await map.AddWithFilesAsync($"place {card.Title}", files, async () => isPlaced = await map.PlaceModelAsync(
-                card.Prefab.Hash, card.Title, position, procedure, collision.Mesh, token), token);
+                card.Prefab.Hash, card.Title, position, procedure, collision.Mesh, token,
+                _viewModel.Prefabs.WithCollision ? card.Prefab.Shape?.Shape : null), token);
             if (isPlaced)
             {
-                _viewModel.Prefabs.Status = collision.Mesh == null
+                _viewModel.Prefabs.Status = collision.Mesh == null && card.Prefab.Shape == null || !_viewModel.Prefabs.WithCollision
                     ? $"{card.Title} is in {procedure}."
                     : $"{card.Title} is in {procedure}, with collision.";
                 if (collision.Warning != null)

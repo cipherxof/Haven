@@ -217,7 +217,10 @@ public sealed class PrefabTrayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>New objects get the collision mesh of their model, which is copied to the stage if it has none.</summary>
+    /// <summary>
+    /// New objects get the collision mesh of their model, which is copied to the stage if it has none, and the shape that
+    /// the stages of the game have around the model.
+    /// </summary>
     public bool WithCollision
     {
         get => _withCollision;
