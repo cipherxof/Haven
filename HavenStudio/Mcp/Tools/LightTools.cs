@@ -18,7 +18,7 @@ public sealed class LightTools(MapSession session)
     private const float DefaultReach = 500;
 
     [McpServerTool(Name = "list_lights", Title = "List lights", ReadOnly = true, OpenWorld = false)]
-    [Description("Lists the lights in the .lt2 and .lt3 files of the stage. The global light of a file is the sun and the ambient light. Other lights are in groups, and only shine inside the box of their group. Spot, line, parallel and black point lights also have a box of their own, and shine only in there.")]
+    [Description("Lists the lights in the .lt2 and .lt3 files of the stage. The global light of a file is the sun and the ambient light. Other lights are in groups, and only shine inside the box of their group. Spot, line, parallel and black point lights also have a box of their own, and shine only in there. Character lights do not shine on the stage: they say how characters and objects in their box look.")]
     public LightList ListLights(
         [Description("Only lights whose kind or file contains this, for example \"spot\" or \"global\".")] string? text = null,
         [Description("Sorts by the distance to this place, nearest first: [x, y, z].")] float[]? near = null,
@@ -37,7 +37,7 @@ public sealed class LightTools(MapSession session)
     [Description("Adds a light with the default values of its kind, and with those that you pass. It gets its own group, unless you pass the group of another light.")]
     public async Task<LightResult> AddLight(
         [Description("[x, y, z].")] float[] position,
-        [Description("\"point\", \"spot\", \"line\", \"parallel\" or \"black point\", which takes light away. Not used with a group, because all lights of a group are of one kind.")] string kind = "point",
+        [Description("\"point\", \"spot\", \"line\", \"parallel\", \"black point\", which takes light away, or \"character\", which is a box that says how characters and objects in it look. A new character light looks like the light that was at its place, in a layer over the others. Not used with a group, because all lights of a group are of one kind.")] string kind = "point",
         [Description("The number of the group to add the light to, from list_lights.")] int? group = null,
         [Description("[x, y, z] that the light shines to. A line light goes along it.")] float[]? direction = null,
         [Description(ColorDescription)] int[]? color = null,
@@ -58,7 +58,8 @@ public sealed class LightTools(MapSession session)
             "line" => 4u,
             "black point" => 8u,
             "parallel" => 32u,
-            _ => throw new ToolException($"\"{kind}\" is not a kind of light. Use point, spot, line, parallel or black point.")
+            "character" => 64u,
+            _ => throw new ToolException($"\"{kind}\" is not a kind of light. Use point, spot, line, parallel, black point or character.")
         };
         var neighbour = group is { } number ? FindGroup(stage, number) : null;
 
@@ -92,7 +93,7 @@ public sealed class LightTools(MapSession session)
         [Description("[x, y, z].")] float[]? position = null,
         [Description("[x, y, z] that the light shines to.")] float[]? direction = null,
         [Description(ColorDescription)] int[]? color = null,
-        [Description("The colour in the shadow, of global and parallel lights. " + ColorDescription)] int[]? ambient = null,
+        [Description("The colour in the shadow, of global and parallel lights. For character lights, the colour of the side that looks away from the light. " + ColorDescription)] int[]? ambient = null,
         float? range = null,
         [Description("The size of the box that a point light is cut off at.")] float? box_range = null,
         [Description("The length of a line light.")] float? length = null,
@@ -100,7 +101,11 @@ public sealed class LightTools(MapSession session)
         [Description("The outer cone of a spot light: the cosine of its angle.")] float? penumbra = null,
         [Description("The strength of a parallel light.")] float? force = null,
         [Description(BoxDescription + " It moves with the light unless you pass it.")] float[]? box_min = null,
-        [Description("The opposite corner of the box.")] float[]? box_max = null)
+        [Description("The opposite corner of the box.")] float[]? box_max = null,
+        [Description("The size of a character light's box: [x, y, z].")] float[]? size = null,
+        [Description("How the box of a character light is turned, in degrees: [x, y, z].")] float[]? rotation = null,
+        [Description("How far a character light goes on outside its box until it is gone: one distance for all sides, or [low x, below, low z, high x, above, high z]. 0 is a hard edge.")] float[]? fade = null,
+        [Description("The layer of a character light and its group, from 0 to 7. Where boxes overlap, the higher layer counts.")] int? layer = null)
     {
         var stage = await session.BeginEditAsync();
         var light = FindLight(stage, id);
@@ -108,6 +113,7 @@ public sealed class LightTools(MapSession session)
         await stage.EditAsync($"edit {light.Kind.ToLowerInvariant()} light", () =>
         {
             Change(stage, light, place, direction, color, ambient, new LightValues(range, box_range, length, umbra, penumbra, force), ReadBox(light, box_min, box_max));
+            ChangeArea(light, size, rotation, fade, layer);
             return Task.CompletedTask;
         });
         return new LightResult(Describe(stage, light));
@@ -220,6 +226,42 @@ public sealed class LightTools(MapSession session)
         }
     }
 
+    private static void ChangeArea(LightEntity light, float[]? size, float[]? rotation, float[]? fade, int? layer)
+    {
+        if (size == null && rotation == null && fade == null && layer == null)
+        {
+            return;
+        }
+        if (!light.IsCharacterLight)
+        {
+            throw new ToolException("Only character lights have a size, a rotation, a fade and a layer. Nothing was changed.");
+        }
+        if (size != null)
+        {
+            (light.SizeX, light.SizeY, light.SizeZ) = Arguments.ReadVector(size, "size");
+        }
+        if (rotation != null)
+        {
+            (light.TurnX, light.TurnY, light.TurnZ) = Arguments.ReadVector(rotation, "rotation");
+        }
+        if (fade != null)
+        {
+            if (fade.Length is not (1 or 6) || fade.Any(distance => !float.IsFinite(distance) || distance < 0))
+            {
+                throw new ToolException("fade needs one distance or six, and none below 0.");
+            }
+            var sides = fade.Length == 6 ? fade : Enumerable.Repeat(fade[0], 6).ToArray();
+            (light.FadeMinX, light.FadeMinY, light.FadeMinZ) = (sides[0], sides[1], sides[2]);
+            (light.FadeMaxX, light.FadeMaxY, light.FadeMaxZ) = (sides[3], sides[4], sides[5]);
+        }
+        if (layer is { } number)
+        {
+            light.Layer = number is >= 0 and < LitCharacterLight.LayerCount
+                ? number
+                : throw new ToolException($"layer has to be from 0 to {LitCharacterLight.LayerCount - 1}.");
+        }
+    }
+
     private static (Vector3 Min, Vector3 Max)? ReadBox(LightEntity light, float[]? min, float[]? max)
     {
         if (min == null && max == null)
@@ -282,6 +324,13 @@ public sealed class LightTools(MapSession session)
             light.HasPenumbra ? light.PenumbraValue : null,
             light.HasForce ? light.ForceValue : null,
             light.Box is { } box ? new Bounds(Round(box.Min), Round(box.Max)) : null,
+            light.IsCharacterLight
+                ? new CharacterBox(
+                    [light.SizeX, light.SizeY, light.SizeZ],
+                    [light.TurnX, light.TurnY, light.TurnZ],
+                    [light.FadeMinX, light.FadeMinY, light.FadeMinZ, light.FadeMaxX, light.FadeMaxY, light.FadeMaxZ],
+                    light.Layer)
+                : null,
             light.Group is { } group
                 ? new LightBox(stage.Ids.LightGroups.GetId(group), group.Lights.Count, new Bounds(Round(group.BoundsMin.Xyz), Round(group.BoundsMax.Xyz)))
                 : null);
@@ -299,6 +348,11 @@ public sealed class LightTools(MapSession session)
 /// <param name="Box">The lights of the group shine only here.</param>
 public sealed record LightBox(int Id, int Lights, Bounds Box);
 
+/// <summary>The box of a character light. Its middle is the position of the light.</summary>
+/// <param name="Rotation">In degrees.</param>
+/// <param name="Fade">How far the light goes on outside the box: low x, below, low z, high x, above, high z.</param>
+public sealed record CharacterBox(float[] Size, float[] Rotation, float[] Fade, int Layer);
+
 public sealed record LightInfo(
     int Id,
     string Kind,
@@ -314,6 +368,7 @@ public sealed record LightInfo(
     float? Penumbra,
     float? Force,
     Bounds? Box,
+    CharacterBox? CharacterBox,
     LightBox? Group);
 
 public sealed record LightList(int Total, IReadOnlyList<LightInfo> Lights);

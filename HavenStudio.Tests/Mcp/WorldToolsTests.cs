@@ -142,6 +142,37 @@ public sealed class WorldToolsTests
             Assert.Equal(["0x000222", "0x000333"], tools.Markers.ListMarkers().Markers.Select(marker => marker.Hash).Order());
         });
 
+    [Fact]
+    public void Lights_for_characters_are_boxes() =>
+        Run("mgs4", GeomFixtures.Build(Endianness.Big, Mesh), async (tools, _) =>
+        {
+            var path = Path.Combine(tools.Folder, "stage.lt3");
+            var before = File.ReadAllBytes(path);
+            Assert.Equal(239, tools.Lights.ListLights("character").Total);
+
+            var added = (await tools.Lights.AddLight([100, 200, 300], "character")).Light;
+            Assert.Equal([4000, 2800, 4000], added.CharacterBox!.Size);
+            Assert.Equal([1000, 0, 1000, 1000, 1000, 1000], added.CharacterBox.Fade);
+            var light = (await tools.Lights.EditLight(
+                added.Id, color: [1, 2, 3], ambient: [4, 5, 6, 2], size: [4000, 3000, 5000], rotation: [0, 45, 0],
+                fade: [100, 0, 200, 300, 400, 500], layer: 3)).Light;
+            Assert.Equal([1, 2, 3, 1], light.Color!);
+            Assert.Equal([4, 5, 6, 2], light.Ambient!);
+            Assert.Equal([4000, 3000, 5000], light.CharacterBox!.Size);
+            Assert.Equal([0, 45, 0], light.CharacterBox.Rotation);
+            Assert.Equal([100, 0, 200, 300, 400, 500], light.CharacterBox.Fade);
+            Assert.Equal(3, light.CharacterBox.Layer);
+
+            await Fails(() => tools.Lights.EditLight(light.Id, range: 5), "has no range");
+            await Fails(() => tools.Lights.EditLight(light.Id, layer: 8), "from 0 to 7");
+            await Fails(() => tools.Lights.EditLight(light.Id, fade: [1, 2]), "one distance or six");
+            await Fails(() => tools.Lights.EditLight(tools.Lights.ListLights("global").Lights[0].Id, size: [1, 1, 1]), "Only character lights");
+
+            await tools.Stage.Undo(2);
+            await tools.Stage.SaveStage();
+            Assert.Equal(before, File.ReadAllBytes(path));
+        }, "n012a.lt3");
+
     [Theory]
     [InlineData("n012a.lt3", true)]
     [InlineData("mo_st01_d.lt2", false)]
