@@ -18,6 +18,7 @@ using HavenStudio.Formats.Geo;
 using HavenStudio.Formats.Nv2;
 using HavenStudio.Formats.Zon;
 using HavenStudio.Editors.Lighting;
+using HavenStudio.Formats.Lit;
 using HavenStudio.Editors.Navigation;
 using Avalonia.Threading;
 using HavenStudio.Services.Workspace;
@@ -2616,9 +2617,20 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     private void ApplyLightStructureChange(LitDocumentSession session, Action mutation)
     {
+        // A selected entity finds its light by number, and the numbers change here.
+        var selected = SelectedTogether().Select(KeyOf).ToArray();
+        var hasLights = selected.OfType<LitLight>().Any();
+        if (hasLights)
+        {
+            SetSelectedEntity(null, null);
+        }
         mutation();
         RefreshLightOutline();
         session.MarkDirty();
+        if (hasLights)
+        {
+            RebindMultiSelection(selected);
+        }
     }
 
     private void ApplyLightBounds(LightEntity entity, Vector4 min, Vector4 max)
