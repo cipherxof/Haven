@@ -106,6 +106,7 @@ public partial class MapEditorView : UserControl
     private void OnFrame(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.FocusSelected();
     private void OnAddLight(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightToSelectedGroup();
     private void OnAddLightGroup(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddLightGroup();
+    private void OnAddCharacterLight(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddCharacterLight();
 
     private void OnAddCamera(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.AddCamera();
     private void OnPreviousCamera(object? sender, RoutedEventArgs e) => ViewModel?.MapEditor.StepCamera(-1);

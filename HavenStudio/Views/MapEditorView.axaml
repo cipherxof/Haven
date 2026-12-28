@@ -455,6 +455,11 @@
                                     IsEnabled="{Binding MapEditor.CanAddLightGroup}">
                                 <StackPanel Classes="tool"><LucideIcon Kind="Plus"/><TextBlock Text="Add light group"/></StackPanel>
                             </Button>
+                            <Button Theme="{StaticResource QuietButtonTheme}" Padding="12,7" Click="OnAddCharacterLight"
+                                    IsEnabled="{Binding MapEditor.CanAddCharacterLight}"
+                                    ToolTip.Tip="Add a box that says how characters and objects in it are lit. Only for .lt3 files" ToolTip.ShowOnDisabled="True">
+                                <StackPanel Classes="tool"><LucideIcon Kind="Contrast"/><TextBlock Text="Add character light"/></StackPanel>
+                            </Button>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding MapEditor.IsNavigationMode}">

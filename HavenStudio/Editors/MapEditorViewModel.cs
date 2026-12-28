@@ -1224,7 +1224,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     public void AddLightGroup(uint type, Vector3 center)
     {
         var session = PrimaryLightDocument;
-        if (session == null)
+        if (session == null || type == CharacterLightKind && !CanAddCharacterLight)
         {
             return;
         }
@@ -1232,9 +1232,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             Type = type,
             BoundsMin = new Vector4(center - new Vector3(500), 0),
-            BoundsMax = new Vector4(center + new Vector3(500), 0)
+            BoundsMax = new Vector4(center + new Vector3(500), 0),
+            Pad = type == CharacterLightKind ? GetNewLayer(session.Document, center) : 0
         };
-        group.Lights.Add(CreateDefaultLight(group.Type, session, center));
+        group.Lights.Add(CreateLight(group, session, center));
+        group.FitCharacterLights();
         var index = session.Document.Groups.Count;
         SetSelectedEntity(null, null);
         _history.Execute(
@@ -1245,17 +1247,26 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public void AddLightToSelectedGroup()
     {
-        if (_selectedEntity is not LightEntity { Group: { } group } entity || group.Kind == 64)
+        if (_selectedEntity is not LightEntity { Group: { } group, Light: not LitRawLight } entity)
         {
             return;
         }
-        var light = CreateDefaultLight(group.Type, entity.Session, entity.GetPosition() ?? SpawnPosition);
+        var light = CreateLight(group, entity.Session, entity.GetPosition() ?? SpawnPosition);
         var index = group.Lights.Count;
+        var bounds = (group.BoundsMin, group.BoundsMax);
         SetSelectedEntity(null, null);
         _history.Execute(
             "add light",
-            () => ApplyLightStructureChange(entity.Session, () => group.Lights.Insert(index, light)),
-            () => ApplyLightStructureChange(entity.Session, () => group.Lights.Remove(light)));
+            () => ApplyLightStructureChange(entity.Session, () =>
+            {
+                group.Lights.Insert(index, light);
+                group.FitCharacterLights();
+            }),
+            () => ApplyLightStructureChange(entity.Session, () =>
+            {
+                group.Lights.Remove(light);
+                (group.BoundsMin, group.BoundsMax) = bounds;
+            }));
     }
 
     public void DeleteSelectedLight()
@@ -2535,6 +2546,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(InspectionViews));
         OnPropertyChanged(nameof(LightSummary));
         OnPropertyChanged(nameof(CanAddLightGroup));
+        OnPropertyChanged(nameof(CanAddCharacterLight));
         ApplyGameLighting();
     }
 
@@ -2653,6 +2665,11 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         entity.Session.MarkDirty();
         entity.NotifyAllChanged();
     }
+
+    private LitLight CreateLight(LitGroup group, LitDocumentSession session, Vector3 position) =>
+        group.Kind == CharacterLightKind
+            ? CreateCharacterLight(position)
+            : CreateDefaultLight(group.Type, session, position);
 
     private static HavenStudio.Formats.Lit.LitLight CreateDefaultLight(
         uint type,

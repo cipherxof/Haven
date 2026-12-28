@@ -104,6 +104,45 @@ public sealed class CharacterLightTests
     });
 
     [Fact]
+    public void A_new_box_changes_nothing_until_it_is_edited() => Run((map, file) =>
+    {
+        var original = file.ToArray();
+        var below = Characters(map).First(light => light.Layer == 2 && light.Area!.Value.GetStrength(light.GetPosition()!.Value) == 1);
+        var place = below.GetPosition()!.Value;
+        var before = CharacterLightSampler.Sample([file], place, new())!;
+
+        map.AddLightGroup(64, place);
+
+        var added = Assert.IsType<LitCharacterLight>(file.Groups[^1].Lights.Single());
+        Assert.True(file.Groups[^1].Pad > 2);
+        var after = CharacterLightSampler.Sample([file], place, new())!;
+        Assert.InRange((after.FrontColor - before.FrontColor).Length, 0, 0.005f);
+        Assert.InRange((after.BackColor - before.BackColor).Length, 0, 0.005f);
+        Assert.InRange((after.Direction - before.Direction).Length, 0, 0.001f);
+        using var stream = new MemoryStream(file.ToArray());
+        Assert.Equal(added.Area, Assert.IsType<LitCharacterLight>(LitFile.Read(stream).Groups[^1].Lights.Single()).Area);
+
+        map.Undo();
+        Assert.Equal(original, file.ToArray());
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Boxes_are_added_on_the_ground_and_selected() => Run((map, file) =>
+    {
+        map.AddCharacterLight();
+
+        var light = Assert.IsType<LightEntity>(map.SelectedOutlineItem);
+        Assert.Same(file.Groups[^1].Lights.Single(), light.Light);
+        Assert.Equal((4000f, 2800f, 0f), (light.SizeX, light.SizeY, light.FadeMinY));
+
+        map.AddLightToSelectedGroup();
+        Assert.Equal(2, file.Groups[^1].Lights.Count);
+        Assert.False(map.HasLightBoundsWarning);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Copies_stay_in_their_layer() => Run(async (map, file) =>
     {
         var original = file.ToArray();
@@ -126,6 +165,17 @@ public sealed class CharacterLightTests
         Assert.Equal((2u, 64u), (file.Groups[^1].Pad, file.Groups[^1].Kind));
         AssertBounds(Characters(map).Last());
     });
+
+    [Fact]
+    public void Light_files_without_boxes_get_none() => Run((map, file) =>
+    {
+        var count = file.Groups.Count;
+        Assert.False(map.CanAddCharacterLight);
+        map.AddCharacterLight();
+        map.AddLightGroup(64, Vector3.Zero);
+        Assert.Equal(count, file.Groups.Count);
+        return Task.CompletedTask;
+    }, "mo_st01_d.lt2");
 
     [Fact]
     public void The_ball_has_the_light_and_a_selected_box_shows_its_size() => Run((map, _) =>
