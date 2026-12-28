@@ -43,7 +43,7 @@ public sealed class ObjectTools(MapSession session)
         [Description("[x, y, z]. Most models have their origin at the bottom.")] float[] position,
         [Description("[x, y, z] in degrees.")] float[]? rotation = null,
         [Description("The script to add the object to, one of the procedures of get_stage. The default is the first one that already places models.")] string? procedure = null,
-        [Description("\"auto\" gives the object the collision mesh of its model, if there is one. \"none\" lets players walk through it. Or the name or hash of a mesh in the stage.")] string collision = "auto")
+        [Description("\"auto\" gives the object the collision mesh of its model, if there is one, and the shape that the game has around such objects. \"none\" lets players walk through it. Or the name or hash of a mesh in the stage.")] string collision = "auto")
     {
         var stage = await session.BeginEditAsync();
         var place = Arguments.ReadVector(position, "position");
@@ -62,7 +62,8 @@ public sealed class ObjectTools(MapSession session)
 
         await stage.EditAsync($"place {found.Name}", async () =>
         {
-            if (!await stage.Map.PlaceModelAsync(found.Hash, found.Name, place, procedure, mesh))
+            var shape = IsAuto(collision) ? stage.Map.FindGameShape(found.Hash) : null;
+            if (!await stage.Map.PlaceModelAsync(found.Hash, found.Name, place, procedure, mesh, shape: shape))
             {
                 throw new ToolException($"{stage.Notice ?? $"{found.Name} could not be placed."} That was taken back, so nothing is changed.");
             }
@@ -83,7 +84,8 @@ public sealed class ObjectTools(MapSession session)
         [Description("[x, y, z].")] float[]? position = null,
         [Description("[x, y, z] in degrees.")] float[]? rotation = null,
         [Description("The name or hash of another model of the stage.")] string? model = null,
-        [Description("The name or hash of a collision mesh in the stage, or \"none\".")] string? collision = null)
+        [Description("The name or hash of a collision mesh in the stage, or \"none\".")] string? collision = null,
+        [Description("What the static collision gets for the object, for example because its mesh only stops bullets: \"game\" as other stages have it around this model, \"mesh\" like its collision mesh, \"box\", or \"none\". It follows the object.")] string? shape = null)
     {
         var stage = await session.BeginEditAsync();
         var placement = FindObject(stage, id);
@@ -92,6 +94,7 @@ public sealed class ObjectTools(MapSession session)
         var angles = rotation == null ? (Vector3?)null : Arguments.ReadRotation(rotation);
         var found = model == null ? null : ModelTools.Find(session, model);
         var mesh = collision == null || IsNone(collision) ? 0 : FindMesh(stage, collision);
+        var kind = shape == null ? (ObjectShapeKind?)null : ReadShapeKind(shape);
 
         await stage.EditAsync($"edit {entity.ModelName}", async () =>
         {
@@ -106,6 +109,14 @@ public sealed class ObjectTools(MapSession session)
                 entity.SelectedProjectModel = entity.ProjectModels.FirstOrDefault(option => option.Hash == found.Hash);
                 Expect(placement.ModelHash == found.Hash, entity.ModelEditMessage);
                 await stage.WaitUntilLoadedAsync();
+            }
+            if (kind is { } wanted)
+            {
+                // Another model or mesh has brought a new entity.
+                var current = FindEntity(stage, placement);
+                Expect(
+                    stage.Map.SetShape(current, wanted),
+                    $"{stage.Notice} It can have: {string.Join(", ", current.Shape!.Options.Select(option => WriteShapeKind(option.Kind)))}.");
             }
         });
         return new ObjectResult(Describe(stage, placement), stage.Notice);
@@ -176,6 +187,16 @@ public sealed class ObjectTools(MapSession session)
         return new SurfaceList(surfaces);
     }
 
+    private static bool IsAuto(string collision) => collision.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase);
+
+    private static ObjectShapeKind ReadShapeKind(string shape) =>
+        Enum.TryParse<ObjectShapeKind>(shape.Trim(), ignoreCase: true, out var kind) &&
+        kind != ObjectShapeKind.Other && Enum.IsDefined(kind) && !int.TryParse(shape, out _)
+            ? kind
+            : throw new ToolException($"{shape} is not a shape. Use game, mesh, box or none.");
+
+    private static string WriteShapeKind(ObjectShapeKind kind) => kind.ToString().ToLowerInvariant();
+
     internal static ObjectInfo Describe(OpenStage stage, PlacedModelReference placement)
     {
         var entity = stage.FindEntity(placement);
@@ -196,6 +217,7 @@ public sealed class ObjectTools(MapSession session)
             placement.Rotation is { } rotation ? Arguments.WriteRotation(rotation) : null,
             entity == null ? null : GetBounds(entity.Models),
             placement.CollisionReferenceHash is { } mesh and not 0 ? Arguments.Write(mesh) : null,
+            entity != null && stage.Map.GetShapeKind(entity) is var kind and not ObjectShapeKind.None ? WriteShapeKind(kind) : null,
             placement.Binding?.ScriptName,
             placement.SourceEffect is { } marker ? stage.Markers.GetId(marker) : null,
             fixedParts.Count == 0 ? null : fixedParts,
@@ -316,7 +338,7 @@ public sealed class ObjectTools(MapSession session)
         {
             return (null, null);
         }
-        if (!collision.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase))
+        if (!IsAuto(collision))
         {
             return (new PlacedCollision(FindMesh(stage, collision)), null);
         }
@@ -345,6 +367,7 @@ public sealed class ObjectTools(MapSession session)
 }
 
 /// <param name="Bounds">The box around the object in the stage, with its rotation, in whole units.</param>
+/// <param name="Shape">Where its part of the static collision comes from. Null when it has none, or none that was added in Haven.</param>
 /// <param name="Script">The procedure that places the object.</param>
 /// <param name="Marker">The marker that the object takes its position from, or is attached to.</param>
 /// <param name="Fixed">What cannot be changed on the map, because the script calculates it.</param>
@@ -356,6 +379,7 @@ public sealed record ObjectInfo(
     float[]? Rotation,
     Bounds? Bounds,
     string? Collision,
+    string? Shape,
     string? Script,
     int? Marker,
     IReadOnlyList<string>? Fixed,

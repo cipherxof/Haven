@@ -70,6 +70,27 @@ public sealed class MapToolsTests
     });
 
     [Fact]
+    public void An_object_gets_a_shape_in_the_static_collision_that_follows_it() => Run(async tools =>
+    {
+        var placed = (await tools.Objects.PlaceObject("crate", [100, 0, 300])).Object;
+        Assert.Null(placed.Shape);
+
+        var boxed = (await tools.Objects.EditObject(placed.Id, position: [900, 0, 300], shape: "Box")).Object;
+        Assert.Equal("box", boxed.Shape);
+        Assert.Equal(["scenerio.gcx", "stage.geom"], tools.Stage.GetStage().Unsaved.Order());
+        var copy = (await tools.Objects.DuplicateObject(placed.Id, [-2000, 0, 300])).Object;
+        Assert.Equal("box", copy.Shape);
+
+        await tools.Stage.SaveStage();
+        await tools.Stage.OpenStage(tools.Folder);
+        Assert.Equal(["box", "box"], tools.Objects.ListObjects().Objects.Select(item => item.Shape));
+        var first = tools.Objects.ListObjects().Objects[0];
+        Assert.Null((await tools.Objects.EditObject(first.Id, shape: "none")).Object.Shape);
+        await Fails(() => tools.Objects.EditObject(first.Id, shape: "game"), "It can have: none, box");
+        await Fails(() => tools.Objects.EditObject(first.Id, shape: "ball"), "ball is not a shape");
+    }, GeomFixtures.BuildWithGround(EndianBinaryReader.DefaultEndianness, 0x111111, Mesh));
+
+    [Fact]
     public void An_edit_that_fails_changes_nothing() => Run(async tools =>
     {
         var id = (await tools.Objects.PlaceObject("crate", [1, 2, 3])).Object.Id;
