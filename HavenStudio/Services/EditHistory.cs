@@ -46,6 +46,12 @@ public sealed class EditHistory
 
     public event Action? Changed;
 
+    /// <summary>
+    /// Runs after a new edit, before it becomes a step. It can change what depends on the edit, and returns how to undo
+    /// and redo that, which then belongs to the same step.
+    /// </summary>
+    internal Func<string, Entry?>? Follow { get; set; }
+
     public void Execute(string description, Action execute, Action undo, object? owner = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
@@ -69,7 +75,7 @@ public sealed class EditHistory
             _group.Entries.Add(entry);
             return;
         }
-        AddUndo(entry);
+        AddUndo(WithFollowing(entry));
         _redo.Clear();
         Changed?.Invoke();
     }
@@ -124,28 +130,37 @@ public sealed class EditHistory
             }
         }
 
-        private void Undo() => Run(Entries.AsEnumerable().Reverse().ToArray(), entry => entry.Undo, entry => entry.Redo);
-        private void Redo() => Run(Entries, entry => entry.Redo, entry => entry.Undo);
+        private void Undo() => UndoAll(Entries);
+        private void Redo() => RedoAll(Entries);
+    }
 
-        /// <summary>Runs all steps. When one fails, those before it are taken back, so that the group stays whole.</summary>
-        private static void Run(IReadOnlyList<Entry> steps, Func<Entry, Action> run, Func<Entry, Action> takeBack)
+    private Entry WithFollowing(Entry entry) => Follow?.Invoke(entry.Description) is { } following
+        ? entry with { Undo = () => UndoAll([entry, following]), Redo = () => RedoAll([entry, following]) }
+        : entry;
+
+    private static void UndoAll(IReadOnlyList<Entry> steps) =>
+        Run(steps.Reverse().ToArray(), entry => entry.Undo, entry => entry.Redo);
+
+    private static void RedoAll(IReadOnlyList<Entry> steps) => Run(steps, entry => entry.Redo, entry => entry.Undo);
+
+    /// <summary>Runs all steps. When one fails, those before it are taken back, so that they stay whole.</summary>
+    private static void Run(IReadOnlyList<Entry> steps, Func<Entry, Action> run, Func<Entry, Action> takeBack)
+    {
+        var done = 0;
+        try
         {
-            var done = 0;
-            try
+            for (; done < steps.Count; done++)
             {
-                for (; done < steps.Count; done++)
-                {
-                    run(steps[done])();
-                }
+                run(steps[done])();
             }
-            catch
+        }
+        catch
+        {
+            while (done > 0)
             {
-                while (done > 0)
-                {
-                    takeBack(steps[--done])();
-                }
-                throw;
+                takeBack(steps[--done])();
             }
+            throw;
         }
     }
 
@@ -178,7 +193,7 @@ public sealed class EditHistory
             return false;
         }
 
-        AddUndo(new Entry(pending.Description, pending.Undo, pending.Redo));
+        AddUndo(WithFollowing(new Entry(pending.Description, pending.Undo, pending.Redo)));
         _redo.Clear();
         Changed?.Invoke();
         return true;
