@@ -74,7 +74,9 @@ public sealed record PrefabCard(
         _ => $"{Source.Stage.Name} +{Prefab.Sources.Count - 1}"
     };
     public string ToolTip =>
-        $"{Prefab.Title} (0x{Prefab.Hash:X6}), {FileSize.Format(Source.Length)}\n{Category}\n" +
+        $"{Prefab.Title} (0x{Prefab.Hash:X6}), {FileSize.Format(Source.Length)}\n" +
+        (Thumbnails.GetFacts(Source) is { } facts ? $"{facts.Description}\n" : string.Empty) +
+        $"{Category}\n" +
         $"In {string.Join(", ", Prefab.Sources.Select(source => source.Stage.Name).Distinct().Take(ListedStages))}" +
         (Prefab.Sources.Count > ListedStages ? "…" : string.Empty) +
         (Prefab.Mesh is { } mesh ? $"\nCollision mesh 0x{mesh.Hash:X6}" : string.Empty);

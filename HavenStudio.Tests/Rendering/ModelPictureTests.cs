@@ -51,7 +51,30 @@ public sealed class ModelPictureTests
 
         Assert.Equal(2, picture.TriangleCount);
         Assert.True(Coverage(picture.Draw(0, Size, Size)) > 1000);
+        // The size and polygons are those of everything that the model puts on the map.
+        Assert.Equal(3, picture.Facts.Polygons);
+        Assert.InRange(picture.Facts.Size.X, 90_000, 90_200);
     }
+
+    [Theory]
+    [InlineData(1000, 1500, 1000, 60, "1 × 1.5 × 1 m", "60")]
+    [InlineData(500, 375, 0, 12, "50 × 38 × 0 cm", "12")]
+    [InlineData(120_400, 9_960, 21_000, 56_961, "120 × 10 × 21 m", "57k")]
+    public void The_size_and_polygons_of_a_model_are_short_and_survive_being_stored(
+        float width, float height, float depth, int polygons, string size, string count)
+    {
+        var facts = new ModelFacts(new OpenTK.Mathematics.Vector3(width, height, depth), polygons);
+
+        Assert.Equal((size, count), (facts.SizeText, facts.PolygonsText));
+        Assert.Equal(facts, ModelFacts.Parse(facts.Serialize()));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1 2 3")]
+    [InlineData("1 2 x 4")]
+    [InlineData("1 2 3 -4")]
+    public void A_damaged_size_is_not_used(string text) => Assert.Null(ModelFacts.Parse(text));
 
     [Fact]
     public void A_document_without_a_mesh_has_no_picture() =>

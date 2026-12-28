@@ -43,14 +43,19 @@ public sealed class ModelPicture
     private readonly float _halfHeight;
     private float _exposure;
 
-    private ModelPicture(IReadOnlyList<VertexSet> vertexSets, IReadOnlyList<Part> parts, Vector3 min, Vector3 max)
+    private ModelPicture(
+        IReadOnlyList<VertexSet> vertexSets, IReadOnlyList<Part> parts, Vector3 min, Vector3 max, ModelFacts facts)
     {
+        Facts = facts;
         _vertexSets = vertexSets;
         _parts = parts;
         _center = (min + max) / 2;
         _halfHeight = MathF.Max((max.Y - min.Y) / 2, 0.0001f);
         _radius = MathF.Max(new Vector2(max.X - min.X, max.Z - min.Z).Length / 2, 0.0001f);
     }
+
+    /// <summary>Of the whole model, also when only a part of it is in the picture.</summary>
+    public ModelFacts Facts { get; }
 
     public int TriangleCount => _parts.Sum(part => part.Indices.Length / 3);
 
@@ -102,7 +107,7 @@ public sealed class ModelPicture
         var (shown, min, max) = KeepLargestObject(parts);
         // Blended layers are drawn over the solid ones, as in the scene.
         return new ModelPicture(
-            sets.Values.ToArray(), shown.OrderBy(part => part.Model.BlendEnabled).ToArray(), min, max);
+            sets.Values.ToArray(), shown.OrderBy(part => part.Model.BlendEnabled).ToArray(), min, max, Measure(parts));
 
         Pattern? FindPattern(MdnMaterial? material)
         {
@@ -147,6 +152,21 @@ public sealed class ModelPicture
     private static int GetPatternCoordinates(MdnMaterial? material) => (material?.Flag & 0xFFF) == 0x14 ? 2 : 3;
 
     private static float ToFloat(short value) => (float)BitConverter.Int16BitsToHalf(value);
+
+    private static ModelFacts Measure(IReadOnlyList<Part> parts)
+    {
+        var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+        foreach (var part in parts)
+        {
+            foreach (var index in part.Indices)
+            {
+                var position = part.Vertices.Position((int)index);
+                min = Vector3.ComponentMin(min, position);
+                max = Vector3.ComponentMax(max, position);
+            }
+        }
+        return new ModelFacts(max - min, parts.Sum(part => part.Indices.Length / 3));
+    }
 
     /// <summary>
     /// Some models hold several copies of an object all over a stage. Together they would be too small to see.

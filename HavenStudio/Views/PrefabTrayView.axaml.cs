@@ -25,7 +25,7 @@ public partial class PrefabTrayView : UserControl
     private static readonly Size GhostSize = new(132, 99);
 
     /// <summary>With margin. The picture is 148 by 111.</summary>
-    public static Size CardSize { get; } = new(161, 167);
+    public static Size CardSize { get; } = new(161, 184);
 
     /// <summary>From here on, a second row shows more than larger pictures would.</summary>
     private const double SeveralRowsHeight = 240;
@@ -85,6 +85,15 @@ public partial class PrefabTrayView : UserControl
     private Task PlaceAsync() => OwnerWindow is { } window && Selected is { } card
         ? window.AddPrefabAsync(card, place: true)
         : Task.CompletedTask;
+
+    /// <summary>The size and polygons are only known when the picture is there, which can be after the card.</summary>
+    private void OnCardToolTipOpening(object? sender, CancelRoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: PrefabCard card } control)
+        {
+            control.SetCurrentValue(ToolTip.TipProperty, card.ToolTip);
+        }
+    }
 
     private async void OnPlace(object? sender, RoutedEventArgs e) => await PlaceAsync();
 

@@ -20,6 +20,10 @@ public sealed class PrefabThumbnail : Control
     public static readonly StyledProperty<PrefabCard?> CardProperty =
         AvaloniaProperty.Register<PrefabThumbnail, PrefabCard?>(nameof(Card));
 
+    /// <summary>The size and polygons of the model. Null until its picture is loaded.</summary>
+    public static readonly DirectProperty<PrefabThumbnail, ModelFacts?> FactsProperty =
+        AvaloniaProperty.RegisterDirect<PrefabThumbnail, ModelFacts?>(nameof(Facts), thumbnail => thumbnail.Facts);
+
     private const float TurnsPerSecond = 0.16f;
     private const int Samples = 2;
     private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(160);
@@ -30,6 +34,7 @@ public sealed class PrefabThumbnail : Control
     private Bitmap? _image;
     private Bitmap? _frame;
     private bool _isLoaded;
+    private ModelFacts? _facts;
 
     static PrefabThumbnail()
     {
@@ -40,6 +45,12 @@ public sealed class PrefabThumbnail : Control
     {
         get => GetValue(CardProperty);
         set => SetValue(CardProperty, value);
+    }
+
+    public ModelFacts? Facts
+    {
+        get => _facts;
+        private set => SetAndRaise(FactsProperty, ref _facts, value);
     }
 
     /// <summary>The picture that is shown now.</summary>
@@ -73,6 +84,7 @@ public sealed class PrefabThumbnail : Control
         _loading?.Cancel();
         StopTurning();
         _image = null;
+        Facts = null;
         _isLoaded = false;
         InvalidateVisual();
         if (Card is not { } card)
@@ -100,6 +112,7 @@ public sealed class PrefabThumbnail : Control
         void Show(Bitmap? image)
         {
             _image = image;
+            Facts = card.Thumbnails.GetFacts(card.Source);
             _isLoaded = true;
             InvalidateVisual();
         }

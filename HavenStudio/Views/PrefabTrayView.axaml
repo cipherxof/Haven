@@ -126,9 +126,10 @@
                     </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="editors:PrefabCard">
-                            <Grid RowDefinitions="*,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding ToolTip}" ToolTip.ShowDelay="900" ToolTip.Placement="Top">
+                            <Grid RowDefinitions="*,Auto,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding ToolTip}" ToolTip.ShowDelay="900" ToolTip.Placement="Top"
+                                  ToolTip.ToolTipOpening="OnCardToolTipOpening">
                                 <Border Background="{DynamicResource InputBackgroundBrush}" CornerRadius="6"/>
-                                <views:PrefabThumbnail Card="{Binding}" Margin="3"/>
+                                <views:PrefabThumbnail x:Name="Picture" Card="{Binding}" Margin="3"/>
                                 <Border Width="20" Height="20" CornerRadius="10" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Top"
                                         Background="{DynamicResource FloatingBackgroundBrush}" IsVisible="{Binding IsAvailable}" IsHitTestVisible="False">
                                     <LucideIcon Kind="Check" Size="13" Foreground="{DynamicResource PlacementsBrush}"/>
@@ -139,6 +140,12 @@
                                 </Border>
                                 <TextBlock Grid.Row="1" Margin="2,5,2,0" TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
                                 <TextBlock Grid.Row="2" Margin="2,1,2,0" Classes="muted" FontSize="12.5" TextTrimming="CharacterEllipsis" Text="{Binding Detail}"/>
+                                <Grid Grid.Row="3" Margin="2,1,2,0" Height="16" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3">
+                                    <TextBlock Classes="muted" FontSize="12.5" TextTrimming="CharacterEllipsis" Text="{Binding #Picture.Facts.SizeText}"/>
+                                    <LucideIcon Grid.Column="1" Kind="Triangle" Size="10" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
+                                                IsVisible="{Binding #Picture.Facts, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                    <TextBlock Grid.Column="2" Classes="muted" FontSize="12.5" Text="{Binding #Picture.Facts.PolygonsText}"/>
+                                </Grid>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

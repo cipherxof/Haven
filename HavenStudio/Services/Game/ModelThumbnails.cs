@@ -51,6 +51,7 @@ public sealed class ModelThumbnails : IDisposable
     private readonly List<(string Key, ModelPicture? Picture)> _pictures = [];
     private MdnTextureResolver _unsavedTextures = new();
     private readonly ConcurrentDictionary<string, Bitmap?> _bitmaps = new();
+    private readonly ConcurrentDictionary<string, ModelFacts> _facts = new();
     private readonly ConcurrentQueue<string> _bitmapOrder = new();
     private readonly CancellationTokenSource _lifetime = new();
     private bool _isWorking;
@@ -74,6 +75,9 @@ public sealed class ModelThumbnails : IDisposable
     /// <summary>Gives a picture that was shown before, without waiting.</summary>
     public bool TryGet(GamePrefabSource source, out Bitmap? bitmap) => _bitmaps.TryGetValue(GetKey(source), out bitmap);
 
+    /// <summary>The size and polygons of a model. They are known once its picture is.</summary>
+    public ModelFacts? GetFacts(GamePrefabSource source) => _facts.GetValueOrDefault(GetKey(source));
+
     /// <summary>The picture of a model, or null when it cannot be drawn.</summary>
     public Task<Bitmap?> GetAsync(GamePrefabSource source, CancellationToken cancellationToken = default) =>
         Task.Run(async () =>
@@ -85,18 +89,20 @@ public sealed class ModelThumbnails : IDisposable
             }
             // The next edit of an unsaved model gives it another picture, so there is no use in storing it.
             var file = FindUnsaved(source) == null ? Path.Combine(_folder, key + ".png") : null;
-            if (file != null && TryLoad(file) is { } stored)
+            if (file != null && TryLoad(file) is var (stored, facts))
             {
+                _facts[key] = facts;
                 return Remember(key, stored);
             }
             if (await RequestAsync(source, key, cancellationToken) is not { } picture)
             {
                 return Remember(key, null);
             }
+            _facts[key] = picture.Facts;
             var bitmap = CreateBitmap(picture.Draw(ModelPicture.DefaultYaw, Width, Height, Samples), Width, Height);
             if (file != null)
             {
-                Store(bitmap, file);
+                Store(bitmap, picture.Facts, file);
             }
             return Remember(key, bitmap);
         }, cancellationToken);
@@ -300,11 +306,18 @@ public sealed class ModelThumbnails : IDisposable
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32];
     }
 
-    private static Bitmap? TryLoad(string file)
+    /// <summary>The size and polygons are in a text file beside the picture.</summary>
+    private static string GetFactsFile(string file) => Path.ChangeExtension(file, ".txt");
+
+    /// <returns>Null also for a picture from before the size was stored. It is drawn again.</returns>
+    private static (Bitmap Bitmap, ModelFacts Facts)? TryLoad(string file)
     {
         try
         {
-            return File.Exists(file) ? new Bitmap(file) : null;
+            return File.Exists(file) && File.Exists(GetFactsFile(file)) &&
+                   ModelFacts.Parse(File.ReadAllText(GetFactsFile(file))) is { } facts
+                ? (new Bitmap(file), facts)
+                : null;
         }
         catch (Exception exception)
         {
@@ -313,13 +326,14 @@ public sealed class ModelThumbnails : IDisposable
         }
     }
 
-    private void Store(Bitmap bitmap, string file)
+    private void Store(Bitmap bitmap, ModelFacts facts, string file)
     {
         try
         {
             Directory.CreateDirectory(_folder);
             var temporary = $"{file}.{Guid.NewGuid():N}.tmp";
             bitmap.Save(temporary);
+            File.WriteAllText(GetFactsFile(file), facts.Serialize());
             File.Move(temporary, file, overwrite: true);
             Prune();
         }
@@ -346,6 +360,7 @@ public sealed class ModelThumbnails : IDisposable
                      .Skip(StoredLimit))
         {
             file.Delete();
+            File.Delete(GetFactsFile(file.FullName));
         }
     }
 
