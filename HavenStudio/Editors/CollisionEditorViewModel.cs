@@ -865,15 +865,7 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         var geometry = _documentSession.Document ??
             throw new InvalidOperationException("No GEOM document is loaded.");
         geometry.AddReferenceMesh(mesh);
-        var index = geometry.GeomBlocks.IndexOf(mesh.Blocks[0]);
-        var added = mesh.Blocks
-            .Select((block, offset) => BuildBlockViewModel(geometry, block, index + offset))
-            .ToArray();
-        foreach (var block in added)
-        {
-            Blocks.Insert(block.Index, block);
-        }
-        _sceneController.AddBlocks(geometry, added);
+        AddBlockViewModels(geometry, mesh.Blocks);
         CommitBlockStructure();
     }
 
@@ -882,12 +874,46 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(mesh);
         var geometry = _documentSession.Document ??
             throw new InvalidOperationException("No GEOM document is loaded.");
-        var removed = Blocks.Where(block => mesh.Blocks.Contains(block.Block)).ToArray();
+        geometry.RemoveReferenceMesh(mesh);
+        RemoveBlockViewModels(mesh.Blocks);
+        CommitBlockStructure();
+    }
+
+    /// <summary>Changes which shapes of objects are in the static collision.</summary>
+    /// <exception cref="InvalidDataException">There is no room for them. The collision is then as before.</exception>
+    public void ChangeShapes(IReadOnlyCollection<GeoShapeBlocks> removed, IReadOnlyCollection<GeoShapeBlocks> added)
+    {
+        ArgumentNullException.ThrowIfNull(removed);
+        ArgumentNullException.ThrowIfNull(added);
+        var geometry = _documentSession.Document ??
+            throw new InvalidOperationException("No GEOM document is loaded.");
+        GeomMeshExchange.ChangeShapes(geometry, removed, added);
+        RemoveBlockViewModels(removed.SelectMany(shape => shape.Blocks));
+        AddBlockViewModels(geometry, added.SelectMany(shape => shape.Blocks));
+        CommitBlockStructure();
+    }
+
+    private void AddBlockViewModels(GeomFile geometry, IEnumerable<GeoBlock> blocks)
+    {
+        var added = blocks
+            .Select(block => BuildBlockViewModel(geometry, block, geometry.GeomBlocks.IndexOf(block)))
+            .OrderBy(block => block.Index)
+            .ToArray();
+        foreach (var block in added)
+        {
+            Blocks.Insert(block.Index, block);
+        }
+        _sceneController.AddBlocks(geometry, added);
+    }
+
+    private void RemoveBlockViewModels(IEnumerable<GeoBlock> blocks)
+    {
+        var gone = blocks.ToHashSet();
+        var removed = Blocks.Where(block => gone.Contains(block.Block)).ToArray();
         if (_selectedBlock != null && removed.Contains(_selectedBlock))
         {
             ClearSelection();
         }
-        geometry.RemoveReferenceMesh(mesh);
         foreach (var block in removed)
         {
             Blocks.Remove(block);
@@ -897,7 +923,6 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
             }
         }
         _sceneController.RemoveBlocks(removed);
-        CommitBlockStructure();
     }
 
     private void CommitBlockStructure()

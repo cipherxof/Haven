@@ -69,6 +69,7 @@ public sealed class MapClip
 /// <param name="Command">The bytes of its command. Null when it cannot stand alone, for example in a loop.</param>
 /// <param name="Script">The script that has the command.</param>
 /// <param name="HasOnlyPlace">Whether the command says nothing more than what the other values here say.</param>
+/// <param name="Shape">What the static collision has for the object, in the space of the object.</param>
 public sealed record CopiedObject(
     uint ModelHash,
     string Title,
@@ -77,7 +78,8 @@ public sealed record CopiedObject(
     uint? CollisionHash,
     byte[]? Command,
     string? Script,
-    bool HasOnlyPlace);
+    bool HasOnlyPlace,
+    GeoShape? Shape = null);
 
 /// <param name="ParentName">The group of effects that it was in.</param>
 /// <param name="Endianness">The byte order of the data.</param>

@@ -42,7 +42,9 @@ public sealed partial class MapEditorViewModel
             Files = Files,
             Originals = selected.Select(KeyOf).ToArray(),
             Anchor = GetAnchor(selected),
-            Objects = selected.OfType<PlacementEntity>().Select(CopyObject).OfType<CopiedObject>().ToArray(),
+            Objects = selected.OfType<PlacementEntity>()
+                .Select(entity => CopyObject(entity) is { } copy ? copy with { Shape = GetShape(entity.Placement) } : null)
+                .OfType<CopiedObject>().ToArray(),
             Effects = selected.OfType<EffectEntity>()
                 .Where(effect => !HasParentIn(effect.Effect, selected))
                 .Select(effect => _collisionEditor.CopyEffect(effect.Effect))
@@ -295,6 +297,10 @@ public sealed partial class MapEditorViewModel
                     ],
                     problems);
             }
+            PasteShapes(
+                script.Where(item => item.Shape != null).Select(item => (item.ModelHash, item.Position + distance, item.Shape!)),
+                placements,
+                problems);
             added.AddRange(placements);
         }
 

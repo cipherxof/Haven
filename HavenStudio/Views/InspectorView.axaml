@@ -89,6 +89,16 @@
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
                             <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasCollisionReferenceEditMessage}" Text="{Binding CollisionReferenceEditMessage}"/>
+                            <TextBlock Classes="label" Margin="0,5,0,0" Text="Shape in the static collision"
+                                       ToolTip.Tip="The game keeps the collision that stops players at cars and boxes with the ground, not with the object"/>
+                            <ComboBox IsEnabled="{Binding Shape.IsAvailable}" ItemsSource="{Binding Shape.Options}" SelectedItem="{Binding Shape.Selected, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Shape.Message}"/>
                         </StackPanel>
                     </Border>
                     <Border Classes="section">

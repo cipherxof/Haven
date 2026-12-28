@@ -104,6 +104,9 @@ public sealed record PlacementEntity : MapEntity, INotifyPropertyChanged
 
     internal Action<PlacementEntity>? ViewChanged { get; init; }
 
+    /// <summary>The part of the static collision that belongs to the object. Null outside a map.</summary>
+    public ObjectShapeEntity? Shape { get; internal set; }
+
     private void SetView(ref bool field, bool value, string propertyName)
     {
         if (field != value)
@@ -485,6 +488,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             _navigationGroup
         ];
         _history.Changed += OnHistoryChanged;
+        _history.Follow = FollowObjects;
         _sceneHost.LayerChanged += OnLayerChanged;
         _collisionEditor.SelectionChanged += OnCollisionSelectionChanged;
         _collisionEditor.PropertyChanged += OnCollisionEditorPropertyChanged;
@@ -1715,7 +1719,12 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 if (effectDuplicate != null && placement.Placement.StandsOnPropertyChild)
                 {
                     await ShowCopyAtMarkerAsync(placement, effectDuplicate.Change, cancellationToken);
-                    return _selectedEntity as PlacementEntity;
+                    if (_selectedEntity is not PlacementEntity standing)
+                    {
+                        return null;
+                    }
+                    CopyShapes(placement.Placement, standing.Placement);
+                    return standing;
                 }
 
                 var duplicate = await _gcxEditor.DuplicatePlacementAsync(
@@ -1755,6 +1764,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                             _collisionEditor.RestoreEffect(marker, null);
                         }
                     });
+                if (result != null)
+                {
+                    CopyShapes(placement.Placement, result.Placement);
+                }
             }
         }
         catch (Exception exception) when (
@@ -2275,6 +2288,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     private void RefreshPlacements()
     {
+        if (!_areShapesKnown)
+        {
+            FindShapes();
+        }
         var together = MultiSelectionKeys();
         var previousSelection = _selectedEntity as PlacementEntity;
         var previousBinding = previousSelection?.Placement.Binding;
@@ -2326,6 +2343,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 IsLocked = _lockedObjects.Contains(placement),
                 ViewChanged = OnObjectViewChanged
             };
+            entity.Shape = new ObjectShapeEntity(this, entity);
             _placements[placement] = entity;
             DrawIfVisible(entity);
             index++;
@@ -2799,6 +2817,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     {
         CancelManipulation();
         _history.Clear();
+        _areShapesKnown = false;
         _hiddenObjects.Clear();
         _lockedObjects.Clear();
     }
@@ -2808,13 +2827,17 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         if (eventArgs.PropertyName == nameof(CollisionEditorViewModel.BlockSummary))
         {
             RefreshCollisionOutline();
-            RefreshPlacements();
+            if (!_isChangingShapes)
+            {
+                RefreshPlacements();
+            }
         }
         else if (eventArgs.PropertyName == nameof(CollisionEditorViewModel.GeomFile))
         {
             LeaveCamoView();
             CancelManipulation();
             _history.Clear();
+            _areShapesKnown = false;
             NavigationEditor.NotifySourceChanged();
         }
     }

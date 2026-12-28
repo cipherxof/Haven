@@ -361,6 +361,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 .Where(prefab => prefab.IsShared)
                 .ToDictionary(prefab => prefab.Hash, prefab => prefab.Title));
             MapEditor.SetCollisionMeshNames(GameMesh.GetNames(Library.Prefabs));
+            MapEditor.SetGameShapes(Library.Prefabs
+                .Where(prefab => prefab.Shape != null)
+                .ToDictionary(prefab => prefab.Hash, prefab => prefab.Shape!));
         }
     }
 
