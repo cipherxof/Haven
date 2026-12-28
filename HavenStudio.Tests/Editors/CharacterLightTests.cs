@@ -1,3 +1,5 @@
+using Avalonia3DControl.Core.Models;
+using Avalonia3DControl.Materials;
 using HavenStudio.Editors;
 using HavenStudio.Formats.Lit;
 using HavenStudio.Rendering;
@@ -123,6 +125,33 @@ public sealed class CharacterLightTests
         Assert.False(map.HasNotice, map.Notice);
         Assert.Equal((2u, 64u), (file.Groups[^1].Pad, file.Groups[^1].Kind));
         AssertBounds(Characters(map).Last());
+    });
+
+    [Fact]
+    public void The_ball_has_the_light_and_a_selected_box_shows_its_size() => Run((map, _) =>
+    {
+        var light = Characters(map).First(light => MathF.Abs(light.TurnY) > 5);
+        var ball = Assert.Single(light.Models);
+        Assert.Equal((light.GetPosition()!.Value, StageShader.Object), (ball.Position, ball.StageMaterial!.Shader));
+        Assert.True(Brightness(ball, -light.GetDirection()!.Value.Xyz) > Brightness(ball, light.GetDirection()!.Value.Xyz));
+
+        map.SelectedOutlineItem = light;
+        light = Assert.IsType<LightEntity>(map.SelectedOutlineItem);
+        var fade = Assert.Single(light.Models, model => model.Name == "character light fade");
+        var (min, max) = fade.GetBoundingBox();
+        var area = light.Area!.Value;
+        Assert.InRange((min - area.BoundsMin.Xyz).Length + (max - area.BoundsMax.Xyz).Length, 0, 3);
+        // What stands in the box can still be clicked.
+        Assert.True(fade.IsDecoration);
+        Assert.False(light.Models[0].IsDecoration);
+        return Task.CompletedTask;
+
+        static float Brightness(Model3D ball, Vector3 side) => Enumerable.Range(0, ball.VertexCount)
+            .Select(index => (
+                Normal: Vector3.TransformNormal(
+                    new(ball.Positions[index * 3], ball.Positions[index * 3 + 1], ball.Positions[index * 3 + 2]), ball.GetModelMatrix()),
+                Color: ball.Colors[index * 4]))
+            .MaxBy(vertex => Vector3.Dot(vertex.Normal, side)).Color;
     });
 
     private static IEnumerable<LightEntity> Characters(MapEditorViewModel map) => Lights(map).Where(light => light.IsCharacterLight);

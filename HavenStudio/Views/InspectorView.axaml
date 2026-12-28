@@ -260,7 +260,7 @@
                     <Border Classes="section" IsVisible="{Binding IsCharacterLight}">
                         <StackPanel Spacing="9">
                             <TextBlock Classes="heading" Text="Box"/>
-                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Characters and objects in the box get this light. The stage itself does not."/>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Characters and objects in the box get this light. The stage itself does not. The ball shows how they look."/>
                             <Grid ColumnDefinitions="88,*">
                                 <TextBlock Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" Text="Size"/>
                                 <StackPanel Grid.Column="1" Spacing="7">

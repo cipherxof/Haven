@@ -1631,7 +1631,8 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             .Where(IsPickedObject)
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Collision).Where(model => model.Visible))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Effects).Where(model => model.Visible))
-            .Concat(_sceneHost.GetLayerModels(SceneLayer.Lights).Where(model => model.Visible))
+            // The box of a character light is large, and what is in it has to stay in reach.
+            .Concat(_sceneHost.GetLayerModels(SceneLayer.Lights).Where(model => model is { Visible: true, IsDecoration: false }))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Cameras).Where(model => model.Visible))
             .Concat(_sceneHost.GetLayerModels(SceneLayer.Navigation).Where(model => model.Visible && _navigationPicking.ContainsKey(model)))
             .ToList();

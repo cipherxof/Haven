@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia3DControl.Core.Models;
 using Avalonia3DControl.Materials;
+using Avalonia3DControl.Rendering;
 using HavenStudio.Editors;
 using HavenStudio.Formats.Lit;
 using OpenTK.Mathematics;
@@ -12,10 +14,33 @@ public static class LightSceneBuilder
 {
     private const float MarkerRadius = 75f;
     private const int Segments = 16;
+    private const float BallRadius = 200f;
 
+    /// <summary>The ball is as high as a character then.</summary>
+    private const float SelectedBallRadius = 900f;
+    private const float ArrowLength = 700f;
+
+    private static readonly (StageMesh Mesh, uint[] Indices) Ball = CreateBall();
+
+    /// <summary>A white surface like most objects without their texture, but with no light from the sun.</summary>
+    private static readonly StageMaterial Clay = new()
+    {
+        Shader = StageShader.Object,
+        IsOpaque = true,
+        Color = Vector4.UnitW,
+        AmbientColor = Vector4.One
+    };
+
+    /// <param name="includeGroupBounds">
+    /// Also shows where the light shines: the bounds of its group, or the box of a light for characters.
+    /// </param>
     public static IReadOnlyList<Model3D> BuildEntity(LightEntity entity, bool includeGroupBounds)
     {
         ArgumentNullException.ThrowIfNull(entity);
+        if (entity.Light is LitCharacterLight character)
+        {
+            return BuildCharacterLight(character, entity.Angles, includeGroupBounds);
+        }
         var models = new List<Model3D>();
         var color = entity.GetColor()?.ToVector3() ?? new Vector3(0.22f, 0.22f, 0.28f);
         var position = entity.GetPosition() ?? Vector3.Zero;
@@ -92,6 +117,73 @@ public static class LightSceneBuilder
         return models;
     }
 
+    /// <summary>A ball with the light that a character gets in the middle of the box, as in the editor of the game.</summary>
+    private static IReadOnlyList<Model3D> BuildCharacterLight(LitCharacterLight light, Vector3 angles, bool isSelected)
+    {
+        var area = light.Area;
+        var half = area.HalfSize.Xyz;
+        var radius = MathF.Min(isSelected ? SelectedBallRadius : BallRadius, MathF.Min(half.X, MathF.Min(half.Y, half.Z)));
+        var surroundings = CharacterLightSampler.GetLight(light);
+        var models = new List<Model3D> { BuildBall(surroundings, area.Axes, radius) };
+        if (isSelected)
+        {
+            // All of it is along the axes of the box and turns with the models.
+            var direction = surroundings.Direction * Matrix3.Transpose(area.Axes);
+            models.Add(BuildArrow(
+                direction * -(radius + ArrowLength), direction, ArrowLength, ToScreen(surroundings.FrontColor), "character light direction"));
+            var (min, max) = area.Reach;
+            models.Add(BuildBounds(-half, half, new Vector3(1f, 0.82f, 0.24f), "character light box"));
+            models.Add(BuildBounds(min, max, new Vector3(0.6f, 0.49f, 0.14f), "character light fade"));
+            foreach (var box in models.Skip(2))
+            {
+                box.IsDecoration = true;
+            }
+        }
+        foreach (var model in models)
+        {
+            model.Position = area.Center.Xyz;
+            model.Rotation = angles;
+        }
+        return models;
+    }
+
+    private static Model3D BuildBall(StageHemisphere light, Matrix3 axes, float radius)
+    {
+        var positions = Ball.Mesh.Positions;
+        var ball = CreateModel("character light ball", positions, Ball.Indices, Vector3.One, null, 1f);
+        for (var index = 0; index < Ball.Mesh.VertexCount; index++)
+        {
+            var normal = new Vector3(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2]) * axes;
+            var color = ToScreen(light.GetLight(normal));
+            (ball.Colors[index * 4], ball.Colors[index * 4 + 1], ball.Colors[index * 4 + 2]) = color;
+        }
+        ball.Scale = new Vector3(radius);
+        // With the look of the game, the ball is lit and exposed like everything else in the picture.
+        ball.StageMesh = Ball.Mesh;
+        ball.StageMaterial = Clay;
+        ball.Hemisphere = light;
+        ball.HasTwoSides = true;
+        return ball;
+    }
+
+    /// <summary>Without the look of the game nothing adapts the brightness, and these lights would be nearly black.</summary>
+    private static Vector3 ToScreen(Vector3 light) => new(
+        1 - MathF.Exp(-4 * light.X), 1 - MathF.Exp(-4 * light.Y), 1 - MathF.Exp(-4 * light.Z));
+
+    private static (StageMesh Mesh, uint[] Indices) CreateBall()
+    {
+        var (positions, indices) = CreateSphere(Vector3.Zero, 1);
+        return (new StageMesh
+        {
+            VertexCount = positions.Length / 3,
+            Positions = positions,
+            Normals = positions,
+            ThrowsShadow = false,
+            BoundsMin = -Vector3.One,
+            BoundsMax = Vector3.One
+        }, indices);
+    }
+
     public static Model3D BuildBounds(Vector3 min, Vector3 max, Vector3 color, string name)
     {
         float[] positions =
@@ -145,6 +237,12 @@ public static class LightSceneBuilder
 
     private static Model3D BuildSphere(Vector3 center, float radius, Vector3 color, string name)
     {
+        var (positions, indices) = CreateSphere(center, radius);
+        return CreateModel(name, positions, indices, color, RenderMode.Line, 0.45f);
+    }
+
+    private static (float[] Positions, uint[] Indices) CreateSphere(Vector3 center, float radius)
+    {
         var positions = new List<float>((Segments + 1) * (Segments + 1) * 3);
         var indices = new List<uint>(Segments * Segments * 6);
         for (var latitude = 0; latitude <= Segments; latitude++)
@@ -176,7 +274,7 @@ public static class LightSceneBuilder
             }
         }
 
-        return CreateModel(name, positions.ToArray(), indices.ToArray(), color, RenderMode.Line, 0.45f);
+        return (positions.ToArray(), indices.ToArray());
     }
 
     private static Model3D BuildCone(
