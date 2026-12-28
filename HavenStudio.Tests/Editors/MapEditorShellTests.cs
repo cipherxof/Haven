@@ -175,6 +175,7 @@ public sealed class MapEditorShellTests
         var map = stage.Map;
         var camera = stage.Host.Scene.Camera.Position;
         Assert.False(map.EffectsVisible);
+        Assert.Equal(ViewportShading.GameLighting, map.Shading);
 
         map.Mode = EditorMode.Navigation;
         Assert.True(map.NavigationVisible);
@@ -189,19 +190,22 @@ public sealed class MapEditorShellTests
         map.Mode = EditorMode.Collision;
         Assert.True(map.CollisionVisible);
         Assert.False(map.LightsVisible);
-        Assert.Equal(ViewportShading.Shaded, map.Shading);
+        Assert.Equal(ViewportShading.GameLighting, map.Shading);
         map.LightsVisible = true;
         map.Shading = ViewportShading.Wireframe;
 
         map.Mode = EditorMode.Scene;
         Assert.False(map.EffectsVisible);
         Assert.False(map.LightsVisible);
-        Assert.False(map.GameLightingEnabled);
-        Assert.Equal(ViewportShading.Shaded, map.Shading);
+        Assert.True(map.GameLightingEnabled);
+        Assert.Equal(ViewportShading.GameLighting, map.Shading);
+        map.Shading = ViewportShading.Shaded;
 
         map.Mode = EditorMode.Collision;
         Assert.True(map.LightsVisible);
         Assert.Equal(ViewportShading.Wireframe, map.Shading);
+        map.Mode = EditorMode.Scene;
+        Assert.Equal(ViewportShading.Shaded, map.Shading);
     });
 
     [Fact]

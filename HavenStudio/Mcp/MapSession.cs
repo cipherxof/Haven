@@ -180,6 +180,8 @@ public sealed class MapSession : IDisposable
             // The originals of a stage are only kept when the game is known before the first change.
             await LoadGameAsync();
             editors = new MainWindowViewModel(Library);
+            // Nobody sees this map, so its light would be calculated for nothing after every edit.
+            editors.MapEditor.Shading = ViewportShading.Shaded;
             await LoadAsync(editors, folder);
             cancellationToken.ThrowIfCancellationRequested();
         }

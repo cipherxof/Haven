@@ -373,7 +373,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         bool Cameras = false,
         bool Lights = false,
         bool Navigation = false,
-        ViewportShading Shading = ViewportShading.Shaded);
+        ViewportShading Shading = ViewportShading.GameLighting);
 
     private readonly SceneHost _sceneHost;
     private readonly CollisionEditorViewModel _collisionEditor;
@@ -408,8 +408,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         [EditorMode.Lighting] = new(
             Models: true,
             Placements: true,
-            Lights: true,
-            Shading: ViewportShading.GameLighting),
+            Lights: true),
         [EditorMode.Navigation] = new(Models: true, Placements: true, Navigation: true)
     };
     private MapTool _activeTool = MapTool.Select;
@@ -496,6 +495,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _gcxEditor.PropertyChanged += OnGcxEditorPropertyChanged;
         _gcxEditor.PlacementsReplaced += OnPlacementsReplaced;
         CamerasVisible = _modeViews[_mode].Cameras;
+        Shading = _modeViews[_mode].Shading;
         RefreshOutline();
     }
 
