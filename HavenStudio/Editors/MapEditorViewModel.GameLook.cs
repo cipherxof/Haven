@@ -20,7 +20,7 @@ public sealed partial class MapEditorViewModel
     private bool _showFog = true;
 
     /// <summary>The picture has a brightness that follows what the camera sees.</summary>
-    public bool HasExposure => _sceneHost.Scene.StageLook != null;
+    public bool HasExposure => _sceneHost.Scene.StageLook is { HasLight: true };
 
     public bool LockExposure
     {
@@ -37,7 +37,7 @@ public sealed partial class MapEditorViewModel
         }
     }
 
-    public bool HasFog => _stageLook?.Fog != null;
+    public bool HasFog => _stageView == StageView.Game && _stageLook?.Fog != null;
 
     /// <summary>The fog of some stages is so thick that it hides them when the camera is far away.</summary>
     public bool ShowFog
@@ -63,7 +63,9 @@ public sealed partial class MapEditorViewModel
         var hadExposure = HasExposure;
         var hadFog = HasFog;
         _stageLook = look;
-        _sceneHost.Scene.StageLook = _showFog || look == null ? look : look with { Fog = null };
+        _sceneHost.Scene.StageLook = look == null
+            ? null
+            : look with { View = _stageView, Fog = _showFog ? look.Fog : null };
         if (hadFog != HasFog)
         {
             OnPropertyChanged(nameof(HasFog));

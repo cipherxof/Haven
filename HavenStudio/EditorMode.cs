@@ -14,7 +14,11 @@ public enum ViewportShading
 {
     Shaded,
     Wireframe,
-    GameLighting
+    GameLighting,
+    Textures,
+    Normals,
+    VertexColors,
+    Light
 }
 
 /// <summary>What a left click in the viewport does.</summary>

@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia3DControl;
 using Avalonia3DControl.Core.Models;
+using Avalonia3DControl.Rendering;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Rendering;
 using HavenStudio.Services;
@@ -588,9 +589,16 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
 
     public ViewportShading Shading
     {
-        get => _gameLightingEnabled ? ViewportShading.GameLighting
-            : _wireframeModels ? ViewportShading.Wireframe
-            : ViewportShading.Shaded;
+        get => _stageView switch
+        {
+            StageView.Textures => ViewportShading.Textures,
+            StageView.Normals => ViewportShading.Normals,
+            StageView.VertexColors => ViewportShading.VertexColors,
+            StageView.Light => ViewportShading.Light,
+            _ when _gameLightingEnabled => ViewportShading.GameLighting,
+            _ when _wireframeModels => ViewportShading.Wireframe,
+            _ => ViewportShading.Shaded
+        };
         set
         {
             if (Shading == value)
@@ -606,7 +614,16 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                     _wireframeModels ? Avalonia3DControl.Materials.RenderMode.Line : null);
                 _collisionEditor.WireframeMode = _wireframeModels;
             }
-            GameLightingEnabled = value == ViewportShading.GameLighting;
+            var isNewView = SetStageView(GetStageView(value));
+            var isLit = value is ViewportShading.GameLighting or ViewportShading.Light;
+            if (_gameLightingEnabled != isLit)
+            {
+                GameLightingEnabled = isLit;
+            }
+            else if (isNewView)
+            {
+                ApplyGameLighting();
+            }
             NotifyShadingChanged();
         }
     }
@@ -661,6 +678,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
                 return;
             }
             _gameLightingEnabled = value;
+            if (value != (_stageView == StageView.Light))
+            {
+                SetStageView(StageView.Game);
+            }
             ApplyGameLighting();
             OnPropertyChanged();
             NotifyShadingChanged();
@@ -1115,6 +1136,9 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(IsShaded));
         OnPropertyChanged(nameof(IsWireframe));
         OnPropertyChanged(nameof(IsGameLit));
+        OnPropertyChanged(nameof(IsInspecting));
+        OnPropertyChanged(nameof(InspectionView));
+        OnPropertyChanged(nameof(HasFog));
     }
 
     private void NotifyNoticeChanged()
@@ -2498,6 +2522,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(LightDocuments));
         OnPropertyChanged(nameof(PrimaryLightDocument));
         OnPropertyChanged(nameof(HasLights));
+        OnPropertyChanged(nameof(InspectionViews));
         OnPropertyChanged(nameof(LightSummary));
         OnPropertyChanged(nameof(CanAddLightGroup));
         ApplyGameLighting();
@@ -2853,10 +2878,15 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         var usesStageLook = UsesStageLook;
         if (!usesStageLook)
         {
-            SetStageLook(null);
+            SetStageLook(ShowsUnlitPart ? new StageLook() : null);
         }
         foreach (var model in _sceneHost.GetLayerModels(SceneLayer.VisualModels))
         {
+            if (ShowsUnlitPart)
+            {
+                // The baked light has the painted colors in it, but darkened by the ambient light.
+                model.StageMesh?.SetLight(null);
+            }
             if (!_gameLightingEnabled || primary == null || (usesStageLook && model.StageMesh != null))
             {
                 LightVertexBaker.Restore(model);

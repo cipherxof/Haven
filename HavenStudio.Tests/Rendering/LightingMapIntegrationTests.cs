@@ -1,4 +1,5 @@
 using Avalonia3DControl.Core.Models;
+using Avalonia3DControl.Rendering;
 using HavenStudio.Editors;
 using HavenStudio.Editors.Lighting;
 using HavenStudio.Extensions;
@@ -141,6 +142,65 @@ public sealed class LightingMapIntegrationTests
         map.GameLightingEnabled = false;
         Assert.Null(host.Scene.StageLook);
         Assert.False(map.HasExposure);
+    }
+
+    [Fact]
+    public async Task Parts_of_the_look_are_shown_alone_and_only_the_light_needs_an_lt3_file()
+    {
+        using var temp = new TempDirectory();
+        var host = new SceneHost();
+        using var gcx = new GcxEditorViewModel(host);
+        using var map = new MapEditorViewModel(host, new CollisionEditorViewModel(host), gcx);
+        var mesh = new StageMesh
+        {
+            VertexCount = 1,
+            Positions = [0, 0, 0],
+            Normals = [0, 1, 0],
+            Tangents = [1, 0, 0],
+            TakesStageLights = true
+        };
+        host.ReplaceLayer(SceneLayer.VisualModels, [new Model3D { Positions = [0, 0, 0], VertexCount = 1, StageMesh = mesh }]);
+        Assert.DoesNotContain(map.InspectionViews, view => view.Shading == ViewportShading.Light);
+
+        map.IsInspecting = true;
+        Assert.Equal((ViewportShading.Textures, StageView.Textures), (map.Shading, host.Scene.StageLook!.View));
+        map.Shading = ViewportShading.Normals;
+        Assert.Equal(StageView.Normals, host.Scene.StageLook!.View);
+        Assert.Equal("Normals", map.InspectionView!.Name);
+        // Nothing here has a brightness that could be locked.
+        Assert.False(map.HasExposure);
+        Assert.False(map.GameLightingEnabled);
+        Assert.Null(mesh.Light);
+
+        File.WriteAllBytes(temp.GetPath("n012a.lt3"), File.ReadAllBytes(FixturePath("n012a.lt3")));
+        var workspace = new WorkspaceCatalog(temp.Path, Endianness.Big);
+        await workspace.ScanAsync();
+        await map.DiscoverLightsAsync(workspace, "n012a");
+        await map.LightingUpdateTask;
+        Assert.Equal(StageView.Normals, host.Scene.StageLook!.View);
+
+        map.InspectionView = map.InspectionViews.Single(view => view.Shading == ViewportShading.Light);
+        await map.LightingUpdateTask;
+        Assert.Equal(StageView.Light, host.Scene.StageLook!.View);
+        Assert.NotNull(mesh.Light);
+        Assert.True(map.HasExposure);
+
+        map.Shading = ViewportShading.GameLighting;
+        await map.LightingUpdateTask;
+        Assert.Equal(StageView.Game, host.Scene.StageLook!.View);
+        Assert.False(map.IsInspecting);
+
+        // The last view comes back.
+        map.IsInspecting = true;
+        Assert.Equal(ViewportShading.Light, map.Shading);
+        map.Shading = ViewportShading.Wireframe;
+        Assert.Null(host.Scene.StageLook);
+        Assert.Equal(ViewportShading.Wireframe, map.Shading);
+        // The baked light would hide the colors that are painted on the model.
+        map.Shading = ViewportShading.VertexColors;
+        Assert.Null(mesh.Light);
+        map.Shading = ViewportShading.Shaded;
+        Assert.Null(host.Scene.StageLook);
     }
 
     [Fact]

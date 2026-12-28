@@ -2,9 +2,32 @@ using OpenTK.Mathematics;
 
 namespace Avalonia3DControl.Rendering
 {
+    /// <summary>What a picture of a stage shows. All but the first are for finding mistakes.</summary>
+    public enum StageView
+    {
+        Game,
+
+        /// <summary>The textures with their layers, without any light.</summary>
+        Textures,
+
+        /// <summary>Where the surfaces point, with their normal maps.</summary>
+        Normals,
+
+        /// <summary>The colors that are painted on the vertices of the models.</summary>
+        VertexColors,
+
+        /// <summary>The light of the game on surfaces without textures.</summary>
+        Light
+    }
+
     /// <summary>The light, the fog and the picture settings with which the game draws a stage.</summary>
     public sealed record StageLook
     {
+        public StageView View { get; init; }
+
+        /// <summary>The picture has light, so its brightness is adapted as in the game.</summary>
+        public bool HasLight => View is StageView.Game or StageView.Light;
+
         public StageSun Sun { get; init; } = new();
         public StageHemisphere Hemisphere { get; init; } = new();
         public StageFog? Fog { get; init; }

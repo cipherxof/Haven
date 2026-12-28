@@ -380,6 +380,8 @@ public partial class MainWindow
             }),
             new("Toggle grid", string.Empty, () => map.GridVisible = !map.GridVisible)
         ]);
+        commands.AddRange(map.InspectionViews.Select(view => new PaletteEntry(
+            $"{view.Name} view", string.Empty, () => map.InspectionView = view)));
         if (_viewModel.Reimport is { HasSource: true } reimport)
         {
             commands.Add(new(reimport.Title, "Ctrl+R", () => _ = ReimportCollisionAsync()));

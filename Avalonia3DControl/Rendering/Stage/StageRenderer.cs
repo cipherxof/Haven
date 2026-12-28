@@ -172,7 +172,7 @@ namespace Avalonia3DControl.Rendering
             var parts = models
                 .Select(model => new Part(model, model.GetModelMatrix()))
                 .ToArray();
-            var fits = _shadowMap == null ? [] : DrawShadows(camera, parts, look.Sun);
+            var fits = _shadowMap == null || !look.HasLight ? [] : DrawShadows(camera, parts, look.Sun);
 
             _scene!.Bind();
             GL.ClearColor(0, 0, 0, 0);
@@ -188,6 +188,7 @@ namespace Avalonia3DControl.Rendering
             var visible = parts
                 .Where(part => IsInPicture(part.Model) && IsInside(planes, part.Min, part.Max))
                 .Where(part => !part.Model.IsSky || OpenGL.SceneRenderer.IsUnderSky(part.Min, part.Max, camera.Position))
+                .Where(part => look.HasLight || !ChangesLight(part.Model))
                 .ToArray();
             StageMaterial? material = null;
             GL.CullFace(TriangleFace.Back);
@@ -207,7 +208,7 @@ namespace Avalonia3DControl.Rendering
 
             _picture!.Finish(_scene, look, _hasFloats, lockExposure, framebuffer, viewport);
             // The brightness that counts is always that of the picture before.
-            IsChanging = _hasFloats && !lockExposure &&
+            IsChanging = _hasFloats && look.HasLight && !lockExposure &&
                 (_picture.IsChanging || view != _lastView || projection != _lastProjection);
             _lastView = view;
             _lastProjection = projection;
@@ -232,6 +233,7 @@ namespace Avalonia3DControl.Rendering
 
             _surface.Set("uView", view);
             _surface.Set("uProjection", projection);
+            _surface.Set("uShown", (int)look.View);
             _surface.Set("uCamera", camera.Position);
             _surface.Set("uSunDirection", Vector3.Normalize(look.Sun.Direction));
             _surface.Set("uSunColor", look.Sun.Color);
@@ -241,7 +243,7 @@ namespace Avalonia3DControl.Rendering
             _surface.Set("uHemisphereBack", look.Hemisphere.BackColor);
 
             // Seen from above the camera is far over the stage, where the fog would hide everything.
-            var fog = isPerspective ? look.Fog : null;
+            var fog = isPerspective && look.View == StageView.Game ? look.Fog : null;
             var range = fog == null ? 1 : fog.Far - fog.Near;
             _surface.Set("uFogColor", fog?.Color ?? Vector3.Zero);
             _surface.Set("uFog", fog == null || range == 0
@@ -432,6 +434,9 @@ namespace Avalonia3DControl.Rendering
             model.StageMaterial!.Shader is StageShader.Surface or StageShader.Plain or StageShader.Object or StageShader.Hidden;
 
         private static bool IsTransparent(Model3D model) => model.BlendEnabled || GetOpacity(model) < 0.99f;
+
+        /// <summary>Beams of light and painted shadows only make what is behind them brighter or darker.</summary>
+        private static bool ChangesLight(Model3D model) => model is { BlendEnabled: true, BlendMode: not ModelBlendMode.Alpha };
 
         private static float GetOpacity(Model3D model) =>
             Math.Clamp(model.Alpha * (model.Material?.Alpha ?? 1), 0, 1);

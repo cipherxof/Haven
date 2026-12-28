@@ -54,7 +54,9 @@ namespace Avalonia3DControl.Rendering
         public bool IsChanging { get; private set; }
 
         /// <summary>Draws the picture into the framebuffer that is given.</summary>
-        /// <param name="hasExposure">Whether the picture has values brighter than white.</param>
+        /// <param name="hasExposure">
+        /// Whether the picture has values brighter than white. A picture without light is shown as it is.
+        /// </param>
         public void Finish(
             StageTarget source,
             StageLook look,
@@ -70,6 +72,7 @@ namespace Avalonia3DControl.Rendering
             var curve = Vector2.UnitX;
             var glow = 0;
             IsChanging = false;
+            hasExposure &= look.HasLight;
             if (hasExposure)
             {
                 var half = ShrinkToHalf(source);
@@ -92,7 +95,7 @@ namespace Avalonia3DControl.Rendering
             _finish.Set("uGlow", 2);
             _finish.Set("uHasExposure", hasExposure);
             _finish.Set("uExposure", curve);
-            var filter = look.ColorFilter;
+            var filter = look.HasLight ? look.ColorFilter : new StageColorFilter();
             _finish.Set("uScaleGray", new Vector4(filter.Scale, filter.Gray));
             _finish.Set("uContrastBrightness", new Vector2(GetContrast(filter.Contrast), filter.Brightness));
             _finish.Set("uDarkest", filter.Darkest);

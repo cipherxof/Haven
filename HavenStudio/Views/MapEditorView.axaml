@@ -100,6 +100,18 @@
                                  ToolTip.ShowOnDisabled="True">
                         <LucideIcon Kind="Lightbulb"/>
                     </RadioButton>
+                    <RadioButton Theme="{StaticResource SegmentTheme}" GroupName="Shading" Padding="8" IsChecked="{Binding MapEditor.IsInspecting}"
+                                 ToolTip.Tip="Show only the textures, normals, vertex colors or light, to find mistakes">
+                        <LucideIcon Kind="Layers"/>
+                    </RadioButton>
+                    <ComboBox Width="128" IsVisible="{Binding MapEditor.IsInspecting}"
+                              ItemsSource="{Binding MapEditor.InspectionViews}" SelectedItem="{Binding MapEditor.InspectionView}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate DataType="editors:InspectionView">
+                                <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding ToolTip}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <Border Classes="divider"/>
                     <ToggleButton Theme="{StaticResource ChipTheme}" Classes="icon" IsChecked="{Binding MapEditor.GridVisible}" ToolTip.Tip="Grid">
                         <LucideIcon Kind="Grid3x3"/>

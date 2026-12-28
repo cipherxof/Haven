@@ -23,6 +23,11 @@ const int LAYER_COVER = 1;
 const int LAYER_ADD = 2;
 const int LAYER_MULTIPLY = 3;
 
+const int SHOW_TEXTURES = 1;
+const int SHOW_NORMALS = 2;
+const int SHOW_VERTEX_COLORS = 3;
+const int SHOW_LIGHT = 4;
+
 const float GLOW_STOPS = 10.676162;
 
 uniform sampler2D uBase;
@@ -34,6 +39,7 @@ uniform sampler2D uDetailMap;
 uniform samplerCube uReflectionMap;
 uniform sampler2D uShadowMap;
 
+uniform int uShown;
 uniform int uShader;
 uniform int uLayer;
 uniform bool uIsOpaque;
@@ -137,6 +143,21 @@ void main()
         if (dot(turned, turned) > 1e-8) bumped = normalize(turned);
     }
 
+    if (uShown == SHOW_NORMALS || uShown == SHOW_VERTEX_COLORS)
+    {
+        // The game also doubles the colors of the vertices.
+        fragColor = vec4(mute(uShown == SHOW_NORMALS ? bumped * 0.5 + 0.5 : vColor.rgb * 2.0), alpha * uAlpha);
+        return;
+    }
+    // Lamps and the sky have no light on them, and a stain is a part of the light.
+    bool hasLight = uShader != SHADER_LAMP && uShader != SHADER_SKY && uShader != SHADER_STAIN;
+    if (uShown == SHOW_LIGHT && hasLight)
+    {
+        // About as bright as the textures of the stages, so the exposure stays close to that of the game.
+        base.rgb = vec3(0.5);
+        layer = vec4(0.0);
+    }
+
     float towardsSun = -dot(uSunDirection, bumped);
     float shadow = towardsSun > 0.0 && uShader != SHADER_LAMP && uShader != SHADER_SKY ? getShadow(normal) : 0.0;
     float sun = shadow * max(towardsSun, 0.0);
@@ -158,15 +179,15 @@ void main()
         else if (uLayer == LAYER_ADD) surface += layer.rgb * cover;
         else if (uLayer == LAYER_MULTIPLY) surface *= mix(vec3(1.0), layer.rgb, cover);
         vec3 second = vec3(1.0);
-        if (uHasSecondLayer)
+        if (uHasSecondLayer && uShown != SHOW_LIGHT)
         {
             vec4 texel = texture(uSecondLayerMap, vUvSecondDetail.xy);
             second = mix(vec3(1.0), texel.rgb, texel.a);
             surface *= second;
         }
-        color = surface * uColor.rgb * light;
+        color = surface * (uShown == SHOW_TEXTURES ? vec3(1.0) : uColor.rgb * light);
 
-        if (uHasReflection)
+        if (uHasReflection && uShown == 0)
         {
             vec3 mirrored = texture(uReflectionMap, reflect(normalize(vPosition - uCamera), bumped)).rgb;
             vec3 strength = texture(uSpecularMap, vUvSpecularLayer.xy).rgb * uSpecularColor.rgb;
@@ -178,7 +199,7 @@ void main()
     else if (uShader == SHADER_PLAIN)
     {
         vec3 surface = uLayer == LAYER_NONE ? base.rgb : mix(base.rgb, layer.rgb, layer.a);
-        color = surface * uColor.rgb * (vColor.rgb * 2.0 + uSunColor * sun);
+        color = surface * (uShown == SHOW_TEXTURES ? vec3(1.0) : uColor.rgb * (vColor.rgb * 2.0 + uSunColor * sun));
     }
     else if (uShader == SHADER_STAIN)
     {
@@ -187,17 +208,19 @@ void main()
     else if (uShader == SHADER_SKY)
     {
         vec3 clouds = uLayer == LAYER_NONE ? base.rgb : mix(base.rgb, layer.rgb, vColor.a);
-        color = mix(clouds * uColor.rgb * vColor.rgb, uFogColor, uFog.w > 0.0 ? uGlow : 0.0);
+        color = uShown == SHOW_TEXTURES ? clouds : mix(clouds * uColor.rgb * vColor.rgb, uFogColor, uFog.w > 0.0 ? uGlow : 0.0);
     }
     else if (uShader == SHADER_LAMP)
     {
-        color = base.rgb * uColor.rgb * (0.25 * exp2(GLOW_STOPS * uGlow) / max(alpha, 1.0 / 255.0));
+        color = base.rgb;
+        if (uShown != SHOW_TEXTURES) color *= uColor.rgb * (0.25 * exp2(GLOW_STOPS * uGlow) / max(alpha, 1.0 / 255.0));
     }
     else
     {
         vec3 around = max(uHemisphereFront * dot(-bumped, uHemisphereDirection) + uHemisphereBack, 0.0);
-        color = base.rgb * (uObjectSunColor * sun * uColor.rgb + around * uAmbientColor.rgb);
-        if (uHasReflection)
+        color = base.rgb;
+        if (uShown != SHOW_TEXTURES) color *= uObjectSunColor * sun * uColor.rgb + around * uAmbientColor.rgb;
+        if (uHasReflection && uShown == 0)
         {
             vec3 mirrored = texture(uReflectionMap, reflect(normalize(vPosition - uCamera), bumped)).rgb;
             color += mirrored * uSunColor * uSpecularColor.rgb * 0.5;
