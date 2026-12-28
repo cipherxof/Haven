@@ -87,6 +87,8 @@ public sealed partial class MapEditorViewModel
             SetStageLook(_lookPreview ?? look);
         }
 
+        LightObjects(models, look.Hemisphere);
+
         var files = new Dictionary<LitDocumentSession, LitFile>();
         var work = new List<(StageLightBaker.Input Input, LitFile File)>();
         foreach (var (input, session) in FindStageMeshes(models))
@@ -156,7 +158,7 @@ public sealed partial class MapEditorViewModel
         }
     }
 
-    private void LightMovedModels(IEnumerable<Model3D> models)
+    private void LightMovedModels(IReadOnlyCollection<Model3D> models)
     {
         if (_lightingBakeCancellation != null || !HasExposure)
         {
@@ -164,6 +166,7 @@ public sealed partial class MapEditorViewModel
             ApplyGameLighting();
             return;
         }
+        LightObjects(models, _stageLook!.Hemisphere);
         foreach (var (input, session) in FindStageMeshes(models))
         {
             input.Mesh.SetLight(StageLightBaker.Bake(session.Document, input));

@@ -2,6 +2,7 @@ using System;
 using OpenTK.Mathematics;
 using Avalonia3DControl.Materials;
 using Avalonia3DControl.Geometry.Factories;
+using Avalonia3DControl.Rendering;
 
 namespace Avalonia3DControl.Core.Models
 {
@@ -72,6 +73,9 @@ namespace Avalonia3DControl.Core.Models
 
         /// <summary>The material with which the game draws the model.</summary>
         public StageMaterial? StageMaterial { get; set; }
+
+        /// <summary>The light from all around at the place of the model. Null is that of the whole stage.</summary>
+        public StageHemisphere? Hemisphere { get; set; }
 
         /// <summary>The game draws the back of these faces too. Of all others it draws only the front.</summary>
         public bool HasTwoSides { get; set; }

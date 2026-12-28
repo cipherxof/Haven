@@ -66,6 +66,7 @@ namespace Avalonia3DControl.Rendering
         private bool _hasFailed;
         private Matrix4 _lastView;
         private Matrix4 _lastProjection;
+        private StageHemisphere? _hemisphere;
 
         /// <summary>The next picture will look different although nothing moves.</summary>
         public bool IsChanging { get; private set; }
@@ -196,12 +197,12 @@ namespace Avalonia3DControl.Rendering
             GL.Disable(EnableCap.Blend);
             foreach (var part in visible.Where(part => !IsTransparent(part.Model)))
             {
-                DrawPart(part, look.Sky, ref material);
+                DrawPart(part, look, ref material);
             }
             GL.Enable(EnableCap.Blend);
             foreach (var part in visible.Where(part => IsTransparent(part.Model)))
             {
-                DrawPart(part, look.Sky, ref material);
+                DrawPart(part, look, ref material);
             }
             GL.Disable(EnableCap.PolygonOffsetFill);
             GL.Disable(EnableCap.CullFace);
@@ -238,9 +239,6 @@ namespace Avalonia3DControl.Rendering
             _surface.Set("uSunDirection", Vector3.Normalize(look.Sun.Direction));
             _surface.Set("uSunColor", look.Sun.Color);
             _surface.Set("uObjectSunColor", look.Sun.ObjectColor);
-            _surface.Set("uHemisphereDirection", look.Hemisphere.Direction);
-            _surface.Set("uHemisphereFront", look.Hemisphere.FrontColor);
-            _surface.Set("uHemisphereBack", look.Hemisphere.BackColor);
 
             // Seen from above the camera is far over the stage, where the fog would hide everything.
             var fog = isPerspective && look.View == StageView.Game ? look.Fog : null;
@@ -267,15 +265,16 @@ namespace Avalonia3DControl.Rendering
             }
         }
 
-        private void DrawPart(Part part, StageSky sky, ref StageMaterial? lastMaterial)
+        private void DrawPart(Part part, StageLook look, ref StageMaterial? lastMaterial)
         {
             var model = part.Model;
             var material = model.StageMaterial!;
             if (!ReferenceEquals(material, lastMaterial))
             {
-                SetMaterial(material, sky);
+                SetMaterial(material, look.Sky);
                 lastMaterial = material;
             }
+            SetHemisphere(model.Hemisphere ?? look.Hemisphere);
             var program = _surface!;
             program.Set("uModel", part.Matrix);
             program.Set("uAlphaTest", model.AlphaTestRef);
@@ -316,6 +315,18 @@ namespace Avalonia3DControl.Rendering
             }
             _resources!.Bind(model);
             GL.DrawElements(PrimitiveType.Triangles, model.Indices.Length, DrawElementsType.UnsignedInt, 0);
+        }
+
+        private void SetHemisphere(StageHemisphere light)
+        {
+            if (ReferenceEquals(light, _hemisphere))
+            {
+                return;
+            }
+            _surface!.Set("uHemisphereDirection", light.Direction);
+            _surface.Set("uHemisphereFront", light.FrontColor);
+            _surface.Set("uHemisphereBack", light.BackColor);
+            _hemisphere = light;
         }
 
         private void SetMaterial(StageMaterial material, StageSky sky)
