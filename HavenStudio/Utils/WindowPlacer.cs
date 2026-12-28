@@ -19,6 +19,9 @@ public static class WindowPlacer
     private const int ReachableWidth = 160;
     private const int ReachableHeight = 40;
 
+    /// <summary>Room for the title bar and the frame that the system adds to a window.</summary>
+    private const double FrameHeight = 48;
+
     /// <summary>Puts the main window where it was, or on the primary monitor when it cannot go there.</summary>
     public static void Restore(Window window, WindowPlacement? saved)
     {
@@ -76,6 +79,22 @@ public static class WindowPlacer
             owner.Position.X + (int)((owner.ClientSize.Width - window.Width) * scaling / 2),
             owner.Position.Y + Math.Max(0, (int)((owner.ClientSize.Height - window.Height) * scaling / 2)));
     }
+
+    /// <summary>
+    /// Keeps a window that is as high as its content on the monitor of its owner. Avalonia only moves a window back onto
+    /// the monitor when all of it fits. The title bar of a higher one is above the monitor, where nobody can reach it.
+    /// </summary>
+    public static void LimitHeight(Window window, Window owner)
+    {
+        if (owner.Screens.ScreenFromWindow(owner) is { } screen)
+        {
+            window.MaxHeight = GetLargestHeight(screen.WorkingArea, owner.DesktopScaling);
+        }
+    }
+
+    /// <summary>The largest height of a window without its frame that fits on a monitor.</summary>
+    /// <param name="area">The part of the monitor without docks and bars, in screen pixels.</param>
+    public static double GetLargestHeight(PixelRect area, double scaling) => area.Height / scaling - FrameHeight;
 
     private static WindowPlacement Center(MonitorArea monitor, Size size, bool isMaximized)
     {

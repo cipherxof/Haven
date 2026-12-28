@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using HavenStudio.Services.Game;
 using HavenStudio.Services.Scripting;
+using HavenStudio.Utils;
 
 namespace HavenStudio.Windows;
 
@@ -27,6 +28,7 @@ public partial class PreferencesWindow : Window
                 _instance = null;
                 viewModel.Dispose();
             };
+            WindowPlacer.LimitHeight(_instance, owner);
             _instance.Show(owner);
         }
         _instance.Activate();

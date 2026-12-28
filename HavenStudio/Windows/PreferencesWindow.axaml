@@ -8,53 +8,55 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource PanelBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
-    <StackPanel Margin="24" Spacing="12">
-        <TextBlock Classes="heading" Text="Game"/>
-        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}">
-            <ComboBox.ItemTemplate>
-                <DataTemplate DataType="windows:GameFolderViewModel">
-                    <TextBlock Text="{Binding Name}"/>
-                </DataTemplate>
-            </ComboBox.ItemTemplate>
-        </ComboBox>
-        <TextBlock Classes="muted" TextWrapping="Wrap"
-                   Text="Models and prefabs come from the folder of the selected game."/>
-        <ItemsControl ItemsSource="{Binding Games}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="windows:GameFolderViewModel">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" Margin="0,4">
-                        <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Name, StringFormat='{}{0} folder'}"/>
-                            <TextBlock Classes="muted" TextTrimming="PathSegmentEllipsis" Text="{Binding Folder}" ToolTip.Tip="{Binding Folder}"/>
-                        </StackPanel>
-                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Remove" IsVisible="{Binding HasFolder}" Click="OnRemoveGameFolder"/>
-                        <Button Grid.Column="2" VerticalAlignment="Center" Content="Choose…" Click="OnChooseGameFolder"/>
-                    </Grid>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Library.StatusText}"
-                   IsVisible="{Binding Library.StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    <ScrollViewer>
+        <StackPanel Margin="24" Spacing="12">
+            <TextBlock Classes="heading" Text="Game"/>
+            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate DataType="windows:GameFolderViewModel">
+                        <TextBlock Text="{Binding Name}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Models and prefabs come from the folder of the selected game."/>
+            <ItemsControl ItemsSource="{Binding Games}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="windows:GameFolderViewModel">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" Margin="0,4">
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name, StringFormat='{}{0} folder'}"/>
+                                <TextBlock Classes="muted" TextTrimming="PathSegmentEllipsis" Text="{Binding Folder}" ToolTip.Tip="{Binding Folder}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" VerticalAlignment="Center" Content="Remove" IsVisible="{Binding HasFolder}" Click="OnRemoveGameFolder"/>
+                            <Button Grid.Column="2" VerticalAlignment="Center" Content="Choose…" Click="OnChooseGameFolder"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Library.StatusText}"
+                       IsVisible="{Binding Library.StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-        <TextBlock Classes="heading" Text="Opening a stage" Margin="0,16,0,0"/>
-        <CheckBox Content="Load scene from GCX" IsChecked="{Binding Settings.LoadSceneFromGcx}"/>
-        <CheckBox Content="Auto-load geom when opening stage" IsChecked="{Binding Settings.AutoLoadGeomWhenOpeningStage}"/>
+            <TextBlock Classes="heading" Text="Opening a stage" Margin="0,16,0,0"/>
+            <CheckBox Content="Load scene from GCX" IsChecked="{Binding Settings.LoadSceneFromGcx}"/>
+            <CheckBox Content="Auto-load geom when opening stage" IsChecked="{Binding Settings.AutoLoadGeomWhenOpeningStage}"/>
 
-        <TextBlock Classes="heading" Text="AI agents" Margin="0,16,0,0"/>
-        <CheckBox Content="Let agents work in this window" IsChecked="{Binding Settings.LetAgentsUseWindow}"/>
-        <TextBlock Classes="muted" TextWrapping="Wrap"
-                   Text="Agents that you set up with the Haven MCP server see and edit the open stage here. Only programs on this computer that run as you can connect."/>
+            <TextBlock Classes="heading" Text="AI agents" Margin="0,16,0,0"/>
+            <CheckBox Content="Let agents work in this window" IsChecked="{Binding Settings.LetAgentsUseWindow}"/>
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Agents that you set up with the Haven MCP server see and edit the open stage here. Only programs on this computer that run as you can connect."/>
 
-        <TextBlock Classes="heading" Text="Script language" Margin="0,16,0,0"/>
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
-            <StackPanel Spacing="3" VerticalAlignment="Center">
-                <TextBlock Text="Metal Gear GCL"/>
-                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LanguageVersion}"
-                           ToolTip.Tip="Names, colours and snippets from the VS Code extension zoft123.metal-gear-gcl"/>
-            </StackPanel>
-            <Button Grid.Column="1" VerticalAlignment="Center" Content="Use built-in" IsVisible="{Binding CanRevert}" Click="OnRevertLanguage"/>
-            <Button Grid.Column="2" VerticalAlignment="Center" Content="{Binding UpdateText}" IsEnabled="{Binding CanCheck}" Click="OnUpdateLanguage"/>
-        </Grid>
-        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LanguageStatus}" IsVisible="{Binding HasLanguageStatus}"/>
-    </StackPanel>
+            <TextBlock Classes="heading" Text="Script language" Margin="0,16,0,0"/>
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
+                <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="Metal Gear GCL"/>
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LanguageVersion}"
+                               ToolTip.Tip="Names, colours and snippets from the VS Code extension zoft123.metal-gear-gcl"/>
+                </StackPanel>
+                <Button Grid.Column="1" VerticalAlignment="Center" Content="Use built-in" IsVisible="{Binding CanRevert}" Click="OnRevertLanguage"/>
+                <Button Grid.Column="2" VerticalAlignment="Center" Content="{Binding UpdateText}" IsEnabled="{Binding CanCheck}" Click="OnUpdateLanguage"/>
+            </Grid>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LanguageStatus}" IsVisible="{Binding HasLanguageStatus}"/>
+        </StackPanel>
+    </ScrollViewer>
 </Window>

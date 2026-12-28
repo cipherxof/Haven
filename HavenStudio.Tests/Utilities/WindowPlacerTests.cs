@@ -30,6 +30,18 @@ public sealed class WindowPlacerTests
         new WindowPlacement(480, 240, 1600, 960, true),
         WindowPlacer.Fit(new WindowPlacement(0, 0, 1600, 960, true), Monitors, Size));
 
+    [Theory]
+    // Laptops with Windows and a task bar.
+    [InlineData(1920, 1008, 1.5, 624)]
+    [InlineData(1366, 728, 1, 680)]
+    [InlineData(3840, 2064, 2, 984)]
+    public void A_window_with_its_frame_is_never_higher_than_the_monitor(int width, int height, double scaling, double largest)
+    {
+        // Monitors can start anywhere.
+        var area = new PixelRect(-width, 32, width, height);
+        Assert.Equal(largest, WindowPlacer.GetLargestHeight(area, scaling));
+    }
+
     [Fact]
     public void A_window_on_a_missing_monitor_goes_to_the_primary_one()
     {
