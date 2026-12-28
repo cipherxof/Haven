@@ -153,6 +153,168 @@ public static class GeoRadixBuilder
         geometry.GroupRadixData[group] = radices;
     }
 
+    /// <summary>
+    /// Adds a block to a cell and leaves all others as they are. Unlike <see cref="Rebuild"/>, this also works with
+    /// blocks that have no vertices, whose cell only the grid knows.
+    /// </summary>
+    /// <param name="comesBefore">Whether a block of the same kind in the cell stays in front of the new one.</param>
+    /// <param name="indexInEmptyCell">Where the block goes when the cell has none yet.</param>
+    /// <returns>The place of the block in the list of the group.</returns>
+    internal static int InsertBlock(
+        GeomFile geometry,
+        GeoGroup group,
+        int cell,
+        GeoBlock block,
+        Func<GeoBlock, bool> comesBefore,
+        int indexInEmptyCell)
+    {
+        var blocks = geometry.GeomGroupBlocks[group];
+        var radices = geometry.GroupRadixData[group];
+        if (blocks.Count >= short.MaxValue)
+        {
+            throw new InvalidDataException("GEOM group has too many blocks for a signed 16-bit radix offset.");
+        }
+        var type = block.Flag >> 4;
+        var target = radices[cell];
+        var isChainNew = target.Offset == EmptyCell || target.Types[type] == MissingType;
+        var isLast = true;
+        GeoBlock? formerLast = null;
+        int index;
+        if (!isChainNew)
+        {
+            index = target.Offset + target.Types[type];
+            while (comesBefore(blocks[index]) && (blocks[index].Flag & 1) == 0)
+            {
+                index++;
+            }
+            if (comesBefore(blocks[index]))
+            {
+                formerLast = blocks[index];
+                index++;
+            }
+            else
+            {
+                isLast = false;
+            }
+        }
+        else if (target.Offset != EmptyCell)
+        {
+            index = target.Types
+                .Where(value => value != MissingType)
+                .Max(value => FindChainEnd(blocks, target.Offset + value)) + 1;
+        }
+        else
+        {
+            index = indexInEmptyCell;
+        }
+
+        // Everything is calculated first, because a cell can be full.
+        var changed = radices.ToArray();
+        for (var other = 0; other < radices.Count; other++)
+        {
+            var radix = radices[other];
+            var isTarget = other == cell;
+            if (radix.Offset == EmptyCell)
+            {
+                if (isTarget)
+                {
+                    var types = Enumerable.Repeat(MissingType, group.TypesCount).ToArray();
+                    types[type] = 0;
+                    changed[other] = new GeoRadix((short)index, types, radix.Padding);
+                }
+                continue;
+            }
+            var offset = radix.Offset >= index ? radix.Offset + 1 : radix.Offset;
+            if (isTarget)
+            {
+                offset = Math.Min(offset, index);
+            }
+            changed[other] = Move(radix, other, offset, (kind, start) =>
+                isTarget && kind == type ? isChainNew || start == index ? index : start
+                : start >= index ? start + 1
+                : start,
+                isTarget && isChainNew ? type : -1);
+        }
+        for (var other = 0; other < radices.Count; other++)
+        {
+            radices[other] = changed[other];
+        }
+        if (formerLast != null)
+        {
+            formerLast.Flag &= 0xFE;
+        }
+        block.Flag = (byte)(block.Flag & 0xFE | (isLast ? 1 : 0));
+        blocks.Insert(index, block);
+        return index;
+    }
+
+    /// <summary>Takes out a block that <see cref="InsertBlock"/> added. The others are then as before.</summary>
+    internal static void RemoveBlock(GeomFile geometry, GeoGroup group, int cell, GeoBlock block)
+    {
+        var blocks = geometry.GeomGroupBlocks[group];
+        var radices = geometry.GroupRadixData[group];
+        var index = blocks.IndexOf(block);
+        var type = block.Flag >> 4;
+        var start = radices[cell].Offset + radices[cell].Types[type];
+        var isLast = (block.Flag & 1) != 0;
+        var isOnly = isLast && start == index;
+        if (isLast && !isOnly)
+        {
+            blocks[index - 1].Flag |= 1;
+        }
+        blocks.RemoveAt(index);
+
+        for (var other = 0; other < radices.Count; other++)
+        {
+            var radix = radices[other];
+            if (radix.Offset == EmptyCell)
+            {
+                continue;
+            }
+            var isTarget = other == cell;
+            if (isTarget && isOnly && radix.Types.Count(value => value != MissingType) == 1)
+            {
+                radices[other] = new GeoRadix(
+                    EmptyCell, Enumerable.Repeat(MissingType, group.TypesCount).ToArray(), radix.Padding);
+                continue;
+            }
+            radices[other] = Move(
+                radix,
+                other,
+                radix.Offset > index ? radix.Offset - 1 : radix.Offset,
+                (kind, first) => isTarget && isOnly && kind == type ? null : first > index ? first - 1 : first,
+                added: -1);
+        }
+    }
+
+    /// <summary>The number of a cell in the grid of a group.</summary>
+    internal static int GetCellNumber(GeoGroup group, (int X, int Y, int Z) cell) =>
+        checked(cell.X + cell.Z * group.MaxX + cell.Y * group.MaxX * group.MaxZ);
+
+    private static int FindChainEnd(IReadOnlyList<GeoBlock> blocks, int start)
+    {
+        while ((blocks[start].Flag & 1) == 0)
+        {
+            start++;
+        }
+        return start;
+    }
+
+    /// <param name="move">Gets a kind of block and where its blocks start, and returns where they start now.</param>
+    /// <param name="added">A kind that the cell did not have before.</param>
+    private static GeoRadix Move(GeoRadix radix, int cell, int offset, Func<int, int, int?> move, int added)
+    {
+        var types = radix.Types
+            .Select((value, kind) => value == MissingType && kind != added || move(kind, radix.Offset + value) is not { } start
+                ? MissingType
+                : start - offset < MissingType
+                    ? (byte)(start - offset)
+                    : throw new InvalidDataException(
+                        $"GEOM radix cell {cell} needs block delta {start - offset}; the format limit is 254."))
+            .ToArray();
+        return new GeoRadix(checked((short)offset), types, radix.Padding);
+    }
+
     public static (int X, int Y, int Z) GetUnboundedCell(
         GeomFile geometry,
         GeoGroup group,
@@ -208,7 +370,7 @@ public static class GeoRadixBuilder
             throw new InvalidDataException(
                 $"GEOM block base maps outside its group at ({cell.X},{cell.Y},{cell.Z}).");
         }
-        return checked(cell.X + cell.Z * group.MaxX + cell.Y * group.MaxX * group.MaxZ);
+        return GetCellNumber(group, cell);
     }
 
     private static int RemapFallbackCell(

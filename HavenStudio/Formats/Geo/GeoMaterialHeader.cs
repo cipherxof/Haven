@@ -21,9 +21,7 @@ public class GeoMaterialHeader
         Materials.Add(0);
         Colors.AddRange(colors);
         Colors.Add(0);
-        MaterialSize = checked((byte)Materials.Count);
-        ColorOffset = MaterialSize;
-        ColorSize = checked((byte)Colors.Count);
+        Measure();
     }
 
     public GeoMaterialHeader(EndianBinaryReader reader)
@@ -74,6 +72,14 @@ public class GeoMaterialHeader
     /// <summary>False when the lists are not where a header has them, so this is probably something else.</summary>
     public bool IsValid => MaterialOffset == 0 && ColorOffset == MaterialSize &&
                            MaterialSize == Materials.Count && ColorSize == Colors.Count;
+
+    /// <summary>Has to run after a list got longer or shorter.</summary>
+    internal void Measure()
+    {
+        MaterialSize = checked((byte)Materials.Count);
+        ColorOffset = MaterialSize;
+        ColorSize = checked((byte)Colors.Count);
+    }
 
     public void WriteTo(EndianBinaryWriter writer)
     {

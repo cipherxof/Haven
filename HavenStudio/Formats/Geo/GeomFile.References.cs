@@ -261,6 +261,8 @@ public partial class GeomFile
         GeomGroupBlocks.Clear();
         GroupMaterialData.Clear();
         GroupRadixData.Clear();
+        ShapeBlocks.Clear();
+        _ownSurfaces.Clear();
         RemoveGroupLinks();
     }
 

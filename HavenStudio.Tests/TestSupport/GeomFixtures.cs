@@ -1,5 +1,6 @@
 using HavenStudio.Extensions;
 using HavenStudio.Formats.Geo;
+using HavenStudio.Tests.Formats;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Tests.TestSupport;
@@ -90,6 +91,19 @@ internal static class GeomFixtures
         var geometry = Load(Build(endianness, 0x111111), endianness);
         geometry.GeoEffects.AddRange(markers);
         geometry.GeomChunk6 = GeoEffectChunkBuilder.Capture([], [], endianness).Rebuild(markers);
+        return Save(geometry, endianness);
+    }
+
+    /// <summary>The same with ground of 20 metres for players, at the height 0, which reaches into nine cells of the grid.</summary>
+    public static byte[] BuildWithGround(Endianness endianness, params uint[] meshes)
+    {
+        var geometry = Load(Build(endianness, meshes), endianness);
+        using var gltf = CollisionCompilerTests.BuildGltf(new CollisionCompilerTests.Mesh(
+            "ground",
+            "attr_0x20A000034 SAND_A CLBR",
+            [(-10_000, 0, -10_000), (-10_000, 0, 10_000), (10_000, 0, 10_000), (10_000, 0, -10_000)],
+            [0, 1, 2, 0, 2, 3]));
+        GeomMeshExchange.ReplaceCollision(geometry, gltf);
         return Save(geometry, endianness);
     }
 
