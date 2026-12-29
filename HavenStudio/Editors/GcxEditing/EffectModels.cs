@@ -102,6 +102,9 @@ public sealed class EffectModels
         (folder == null ? null : _byFolder.GetValueOrDefault(unchecked((uint)folder.Name))) ??
         [];
 
+    /// <summary>What the game shows at a marker that the script names itself, and not only its folder.</summary>
+    public IReadOnlyList<EffectModel> this[uint marker] => _byName.GetValueOrDefault(marker) ?? [];
+
     public bool IsSame(EffectModels other)
     {
         ArgumentNullException.ThrowIfNull(other);

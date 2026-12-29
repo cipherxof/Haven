@@ -192,6 +192,48 @@ public sealed class StageModes
 
     public RaceCourse GetRaceCourse(bool isSmallRoom) => _raceCourses[isSmallRoom];
 
+    /// <summary>What the full map of the game shows at the start of a mode.</summary>
+    /// <param name="placed">The markers of the stage. The others get no sign and no number.</param>
+    public IReadOnlyList<MapObjective> FindMapObjectives(IReadOnlySet<uint> placed, GameMode mode, bool isSmallRoom)
+    {
+        ArgumentNullException.ThrowIfNull(placed);
+        var models = GetModels(mode, isSmallRoom);
+        var signs = MarkersOf(isSmallRoom)
+            .Where(placed.Contains)
+            .Select(marker => (Marker: marker, Sign: MapSigns.Find(models[marker])))
+            .ToArray();
+        var others = signs
+            .Where(sign => sign.Sign is not (null or MapSign.Base))
+            .Select(sign => new MapObjective(sign.Marker, sign.Sign!.Value));
+        if (mode == GameMode.RaceMission)
+        {
+            // The teams start at the first two checkpoints, so their terminals are there.
+            return
+            [
+                .. GetRaceCourse(isSmallRoom).Checkpoints.Where(placed.Contains).Select((marker, number) => number switch
+                {
+                    0 => new MapObjective(marker, MapSign.RedTerminal),
+                    1 => new MapObjective(marker, MapSign.BlueTerminal),
+                    _ => new MapObjective(marker, MapSign.Base, number)
+                }),
+                .. others
+            ];
+        }
+
+        var bases = signs.Where(sign => sign.Sign == MapSign.Base).Select(sign => sign.Marker).ToArray();
+        if (isSmallRoom)
+        {
+            // The script has other bases for ten players and more. A small room never has that many.
+            var large = MarkersOf(false).ToHashSet();
+            bases = bases.All(large.Contains) ? bases : [.. bases.Where(marker => !large.Contains(marker))];
+        }
+        return [.. others, .. bases.Select((marker, index) => new MapObjective(marker, MapSign.Base, index + 1))];
+
+        IEnumerable<uint> MarkersOf(bool ofSmallRoom) => Objectives
+            .Where(objective => objective.Mode == mode && objective.IsSmallRoom == ofSmallRoom)
+            .Select(objective => objective.Marker);
+    }
+
     /// <summary>The markers to leave out to see those of one mode, with the folders that hold nothing else.</summary>
     /// <param name="withShared">Keeps the markers that are the same in every mode, such as those of sounds and smoke.</param>
     public IReadOnlySet<GeoEffect> FindOthers(

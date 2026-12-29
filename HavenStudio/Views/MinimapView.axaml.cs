@@ -9,7 +9,7 @@ public partial class MinimapView : UserControl
     public MinimapView()
     {
         InitializeComponent();
-        MapImage.DoubleTapped += (_, _) => OpenRequested?.Invoke();
+        MapImage.Tapped += (_, _) => OpenRequested?.Invoke();
     }
 
     /// <summary>Raised when the user asks for the large map window.</summary>
@@ -17,6 +17,8 @@ public partial class MinimapView : UserControl
 
     /// <summary>Raised when the user wants to draw a new minimap.</summary>
     public event Action? GenerateRequested;
+
+    private void OnOpen(object? sender, RoutedEventArgs e) => OpenRequested?.Invoke();
 
     private void OnGenerate(object? sender, RoutedEventArgs e) => GenerateRequested?.Invoke();
 

@@ -38,6 +38,9 @@ public sealed record RemovedPlacementModel(
 
 public sealed class SceneHost
 {
+    /// <summary>From here on, the camera is well above what it looks at, and still sees what is around it.</summary>
+    private static readonly float PitchFromAbove = MathHelper.DegreesToRadians(-25);
+
     private readonly Dictionary<SceneLayer, List<Model3D>> _layers =
         Enum.GetValues<SceneLayer>().ToDictionary(layer => layer, _ => new List<Model3D>());
     private readonly Dictionary<SceneLayer, bool> _layerVisibility =
@@ -128,6 +131,18 @@ public sealed class SceneHost
         }
         camera.SetView(new Vector3(view.X, view.Y, view.Z), view.Yaw, view.Pitch);
         ViewportControl.RequestNextFrameRendering();
+    }
+
+    /// <summary>
+    /// Turns the view down when it is level or goes up. A camera that looks up at something on the ground would be below
+    /// the ground.
+    /// </summary>
+    public void LookFromAbove()
+    {
+        if (ViewportControl.EditorCamera is { } camera && camera.Pitch > PitchFromAbove)
+        {
+            camera.SetView(camera.Position, camera.Yaw, PitchFromAbove);
+        }
     }
 
     /// <summary>Shows what a camera of the map sees, until <see cref="CloseCamera"/>.</summary>

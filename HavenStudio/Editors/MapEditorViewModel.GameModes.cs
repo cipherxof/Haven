@@ -113,6 +113,9 @@ public sealed partial class MapEditorViewModel
 
     public Task GameModeUpdateTask { get; private set; } = Task.CompletedTask;
 
+    /// <summary>Raised when the map got other effects, or shows those of another mode.</summary>
+    public event Action? MarkersChanged;
+
     public void ShowAllGameModes() => SelectedGameMode = GameModes[0];
 
     private void RefreshGameModes()
@@ -223,5 +226,6 @@ public sealed partial class MapEditorViewModel
         }
         RefreshRaceCourse();
         RefreshGameModels();
+        MarkersChanged?.Invoke();
     }
 }

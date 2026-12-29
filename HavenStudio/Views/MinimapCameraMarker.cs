@@ -46,14 +46,23 @@ public sealed class MinimapCameraMarker : Control
 
     public override void Render(DrawingContext context)
     {
-        if (Camera is not { } camera || Bounds.Width < 1 || Bounds.Height < 1 || AspectRatio <= 0 ||
-            !double.IsFinite(camera.U) || !double.IsFinite(camera.V))
+        if (Camera is not { } camera || Bounds.Width < 1 || Bounds.Height < 1 || AspectRatio <= 0)
         {
             return;
         }
 
         var width = Math.Min(Bounds.Width, Bounds.Height * AspectRatio);
         var image = new Rect(Bounds.Size).CenterRect(new Rect(0, 0, width, width / AspectRatio));
+        Draw(context, camera, image, DotRadius);
+    }
+
+    /// <param name="image">Where the picture of the map is.</param>
+    public static void Draw(DrawingContext context, MinimapCamera camera, Rect image, double dotRadius)
+    {
+        if (!double.IsFinite(camera.U) || !double.IsFinite(camera.V))
+        {
+            return;
+        }
         // Outside of the map, the marker waits at the edge.
         var isInside = camera is { U: >= 0 and <= 1, V: >= 0 and <= 1 };
         var center = new Point(
@@ -63,10 +72,10 @@ public sealed class MinimapCameraMarker : Control
         using var opacity = context.PushOpacity(isInside ? 1 : 0.55);
         if (camera.Angle is { } angle)
         {
-            using var clip = context.PushClip(new Rect(Bounds.Size));
-            DrawView(context, center, angle, Math.Min(camera.ViewAngle, Math.PI * 0.9), DotRadius * 9);
+            using var clip = context.PushClip(image);
+            DrawView(context, center, angle, Math.Min(camera.ViewAngle, Math.PI * 0.9), dotRadius * 9);
         }
-        context.DrawEllipse(MarkerBrush, new Pen(Brushes.White, DotRadius * 0.4), center, DotRadius, DotRadius);
+        context.DrawEllipse(MarkerBrush, new Pen(Brushes.White, dotRadius * 0.4), center, dotRadius, dotRadius);
     }
 
     private static void DrawView(DrawingContext context, Point center, double angle, double width, double length)

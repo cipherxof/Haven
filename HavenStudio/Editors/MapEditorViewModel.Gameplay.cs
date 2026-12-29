@@ -81,7 +81,7 @@ public sealed partial class MapEditorViewModel
     }
 
     /// <summary>The spawns of a mode by team. In the modes without teams, everybody has the same ones.</summary>
-    private static IEnumerable<(string Title, uint[] Names)> DescribeSpawns(ModeSpawns[] room)
+    private static IEnumerable<TeamSpawns> DescribeSpawns(ModeSpawns[] room)
     {
         var isWithoutTeams = NamesOf(room.Where(list => list.Side == SpawnSide.A))
             .ToHashSet()
@@ -92,23 +92,45 @@ public sealed partial class MapEditorViewModel
             {
                 continue;
             }
-            var title = side.Key == SpawnSide.Snake ? "Spawns of Snake"
-                : isWithoutTeams ? "Spawns of the players"
-                : $"Spawns of team {side.Key}";
+            SpawnSide? team = isWithoutTeams && side.Key == SpawnSide.A ? null : side.Key;
             var start = NamesOf(side.Where(list => !list.IsRespawn));
             var later = NamesOf(side.Where(list => list.IsRespawn));
             var isSame = start.ToHashSet().SetEquals(later);
             if (start.Length > 0)
             {
-                yield return (isSame ? title : $"{title} at the start", start);
+                yield return new TeamSpawns(team, isSame ? null : false, start);
             }
             if (later.Length > 0 && !isSame)
             {
-                yield return ($"{title} to come back", later);
+                yield return new TeamSpawns(team, true, later);
             }
         }
 
         static uint[] NamesOf(IEnumerable<ModeSpawns> lists) => lists.SelectMany(list => list.Markers).Distinct().ToArray();
+    }
+
+    /// <param name="Side">Null for the players of a mode without teams.</param>
+    /// <param name="IsRespawn">Null when players start and come back at the same markers.</param>
+    private sealed record TeamSpawns(SpawnSide? Side, bool? IsRespawn, uint[] Names)
+    {
+        public string Title
+        {
+            get
+            {
+                var title = Side switch
+                {
+                    null => "Spawns of the players",
+                    SpawnSide.Snake => "Spawns of Snake",
+                    _ => $"Spawns of team {Side}"
+                };
+                return IsRespawn switch
+                {
+                    null => title,
+                    true => $"{title} to come back",
+                    false => $"{title} at the start"
+                };
+            }
+        }
     }
 
     /// <summary>Moves the markers to a place, adds those that the map does not have, and selects them.</summary>

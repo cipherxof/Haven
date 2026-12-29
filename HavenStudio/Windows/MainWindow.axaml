@@ -94,6 +94,7 @@
                                 <MenuItem Header="Overhead" ToggleType="CheckBox" InputGesture="V" IsChecked="{Binding IsOverhead, Mode=TwoWay}"/>
                                 <MenuItem Header="Grid" ToggleType="CheckBox" IsChecked="{Binding MapEditor.GridVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Frame selection" InputGesture="F" IsEnabled="{Binding MapEditor.CanFrameSelection}" Click="OnFrameSelection"/>
+                                <MenuItem Header="Map…" InputGesture="M" IsEnabled="{Binding HasStage}" Click="OnOpenMap"/>
                                 <MenuItem x:Name="GoToBookmarkMenu" Header="Go to bookmark" IsEnabled="{Binding HasStage}" SubmenuOpened="OnGoToBookmarkMenuOpened"/>
                                 <MenuItem x:Name="SetBookmarkMenu" Header="Set bookmark" IsEnabled="{Binding HasStage}"/>
                                 <MenuItem Header="-"/>

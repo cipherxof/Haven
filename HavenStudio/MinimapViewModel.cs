@@ -25,6 +25,8 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
     public bool CanGenerate => HasLevels || _isMissing;
     public bool CanNavigate => _levels.Count > 1;
 
+    public IReadOnlyList<MinimapLevel> Levels => _levels;
+
     public MinimapLevel? CurrentLevel =>
         _selectedIndex >= 0 && _selectedIndex < _levels.Count ? _levels[_selectedIndex] : null;
 
@@ -46,7 +48,10 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public string CurrentLabel => CurrentLevel?.Label ?? string.Empty;
+    /// <summary>The floor, for a map that has several.</summary>
+    public string CurrentLabel => CanNavigate && CurrentLevel is { } level
+        ? level.IsForSmallRooms ? $"{level.Floor} small" : level.Floor
+        : "Minimap";
 
     public string CounterText => HasLevels ? $"{_selectedIndex + 1} / {_levels.Count}" : string.Empty;
 
@@ -142,5 +147,15 @@ public sealed class MinimapViewModel : INotifyPropertyChanged, IDisposable
     public sealed record MinimapLevel(
         string Label,
         Bitmap Image,
-        MinimapProjection? Projection);
+        MinimapProjection? Projection)
+    {
+        public string Floor => MinimapFloors.GetStorey(Label) switch
+        {
+            < 0 and var storey => $"B{-storey}",
+            var storey => $"{storey}F"
+        };
+
+        /// <summary>The game has other pictures for matches with few players on a large map.</summary>
+        public bool IsForSmallRooms => Label.Contains("_mini", StringComparison.OrdinalIgnoreCase);
+    }
 }

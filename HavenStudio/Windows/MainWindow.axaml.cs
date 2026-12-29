@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private readonly SelectionMenu _selectionMenu = new();
     /// <summary>Where the right button went down, until the pointer moves too far for a click.</summary>
     private (Point Point, OpenTK.Mathematics.Matrix4 View)? _rightPress;
+    private MinimapWindow? _minimapWindow;
     private readonly HashSet<DispatcherTimer> _transientTimers = [];
     private bool _isClosed;
 
@@ -215,35 +216,23 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnOpenMap(object? sender, RoutedEventArgs e) => OpenMinimapWindow();
+
     private void OpenMinimapWindow()
     {
-        var level = _viewModel.Minimap.CurrentLevel;
-        var geom = _viewModel.CollisionEditor.GeomFile;
-        if (level is null || geom is null)
+        if (_minimapWindow == null)
         {
-            return;
+            var map = new MinimapWindowViewModel(_viewModel);
+            _minimapWindow = new MinimapWindow { DataContext = map };
+            _minimapWindow.GenerateRequested += OpenMinimapGenerator;
+            _minimapWindow.Closed += (_, _) =>
+            {
+                _minimapWindow = null;
+                map.Dispose();
+            };
+            _minimapWindow.Show(this);
         }
-
-        var image = level.Image;
-        var title = string.IsNullOrWhiteSpace(_viewModel.RootFolderName)
-            ? "Minimap"
-            : $"Minimap — {_viewModel.RootFolderName}";
-        var root = MinimapSpawns.Build(
-            geom.GeoEffects,
-            image.PixelSize.Width,
-            image.PixelSize.Height,
-            level.Projection);
-        var viewModel = new MinimapWindowViewModel(image, title, root);
-        var plane = MinimapSpawns.GetPlane(geom.GeoEffects, level.Projection);
-        var viewport = _viewModel.ViewportControl;
-        var window = new MinimapWindow { DataContext = viewModel };
-        viewport.ViewChanged += ShowCamera;
-        window.Closed += (_, _) => viewport.ViewChanged -= ShowCamera;
-        ShowCamera();
-        window.Show(this);
-
-        void ShowCamera() =>
-            viewModel.Camera = MinimapCamera.Create(viewport.Scene.Camera, plane, viewModel.AspectRatio);
+        _minimapWindow.Activate();
     }
 
     private void OnGenerateMinimap(object? sender, RoutedEventArgs e) => OpenMinimapGenerator();
@@ -353,6 +342,12 @@ public partial class MainWindow : Window
         if (e.Key == Key.V)
         {
             _viewModel.IsOverhead = !_viewModel.IsOverhead;
+            e.Handled = true;
+            return;
+        }
+        if (e is { Key: Key.M, KeyModifiers: KeyModifiers.None } && _viewModel.HasStage)
+        {
+            OpenMinimapWindow();
             e.Handled = true;
             return;
         }

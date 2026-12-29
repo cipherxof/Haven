@@ -1,81 +1,103 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HavenStudio"
-        xmlns:services="clr-namespace:HavenStudio.Services"
+        xmlns:editors="clr-namespace:HavenStudio.Editors"
         xmlns:views="clr-namespace:HavenStudio.Views"
         x:Class="HavenStudio.Windows.MinimapWindow"
         x:DataType="local:MinimapWindowViewModel"
         Title="{Binding Title}"
-        Width="1090"
-        Height="766"
+        Width="1090" Height="800" MinWidth="720" MinHeight="460"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource AppTextBrush}">
-    <Grid ColumnDefinitions="336,*">
-        <Border Grid.Column="0"
-                Background="{DynamicResource PanelBackgroundBrush}"
+    <Grid ColumnDefinitions="296,*">
+        <Border Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource PanelBorderBrush}"
                 BorderThickness="0,0,1,0">
             <DockPanel>
-                <Border DockPanel.Dock="Top"
-                        BorderBrush="{DynamicResource PanelBorderBrush}"
-                        BorderThickness="0,0,0,1"
-                        Padding="16,14">
-                    <StackPanel Spacing="3">
-                        <TextBlock Classes="heading" Text="Spawn groups"/>
-                        <TextBlock Classes="muted" Text="{Binding SelectionText}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Border>
+                <StackPanel DockPanel.Dock="Top" Margin="16,16,16,12" Spacing="9">
+                    <ComboBox HorizontalAlignment="Stretch" ToolTip.Tip="The game mode to show. The 3D view follows it."
+                              ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode, Mode=TwoWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="editors:GameModeOption">
+                                <TextBlock Text="{Binding Name}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ToggleButton Theme="{StaticResource ChipTheme}" HorizontalAlignment="Left" IsChecked="{Binding IsSmallRoom, Mode=TwoWay}"
+                                  ToolTip.Tip="Show what the game uses with 8 players or fewer">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <LucideIcon Kind="Users"/>
+                            <TextBlock Text="Small room"/>
+                        </StackPanel>
+                    </ToggleButton>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="16,12" TextWrapping="Wrap"
+                           Text="Click something to move the camera there. Scroll to zoom, and drag to move the map."/>
                 <ScrollViewer>
-                    <TreeView ItemsSource="{Binding Groups}"
-                              SelectedItem="{Binding SelectedGroup, Mode=TwoWay}">
-                        <TreeView.ItemTemplate>
-                            <TreeDataTemplate DataType="services:SpawnGroup"
-                                              ItemsSource="{Binding Children}">
-                                <TextBlock Text="{Binding Display}"/>
-                            </TreeDataTemplate>
-                        </TreeView.ItemTemplate>
-                    </TreeView>
+                    <StackPanel Margin="8,0,8,8">
+                        <TextBlock Classes="muted" Margin="8,4,8,0" TextWrapping="Wrap" Text="{Binding Message}" IsVisible="{Binding HasMessage}"/>
+                        <TextBlock Classes="label" Margin="8,4,8,4" Text="On the map of the game" IsVisible="{Binding HasSigns}"/>
+                        <ItemsControl ItemsSource="{Binding Signs}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:MapPlace">
+                                    <Button Theme="{StaticResource QuietButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Padding="8,5" Click="OnShow" PointerEntered="OnEntryEntered" PointerExited="OnEntryLeft"
+                                            ToolTip.Tip="{Binding MarkerName}">
+                                        <Grid ColumnDefinitions="28,*" ColumnSpacing="10">
+                                            <views:MapSignIcon Width="28" Height="28" Sign="{Binding Sign}" Number="{Binding Number}"/>
+                                            <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Classes="label" Margin="8,14,8,4" Text="Spawns" IsVisible="{Binding HasSpawns}"/>
+                        <ItemsControl ItemsSource="{Binding Spawns}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:MapSpawnGroup">
+                                    <CheckBox Margin="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsChecked="{Binding IsShown, Mode=TwoWay}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <views:MapSignIcon Width="16" Height="16" Side="{Binding Side}" IsRespawn="{Binding IsRespawn}"/>
+                                            <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                                            <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" Text="{Binding Places.Count}"/>
+                                        </Grid>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </ScrollViewer>
             </DockPanel>
         </Border>
 
-        <Border Grid.Column="1" Padding="19">
-            <Viewbox Stretch="Uniform"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center">
-                <Border Background="{DynamicResource InputBackgroundBrush}"
-                        BorderBrush="{DynamicResource PanelBorderBrush}"
-                        BorderThickness="1">
-                    <Panel Width="{Binding MapWidth}" Height="{Binding MapHeight}">
-                        <Image Source="{Binding MapImage}" Stretch="Fill"/>
-                        <ItemsControl ItemsSource="{Binding Markers}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.Styles>
-                                <Style Selector="ItemsControl > ContentPresenter">
-                                    <Setter Property="Canvas.Left" Value="{ReflectionBinding Left}"/>
-                                    <Setter Property="Canvas.Top" Value="{ReflectionBinding Top}"/>
-                                </Style>
-                            </ItemsControl.Styles>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="local:MinimapSpawnDot">
-                                    <Ellipse Width="{Binding Diameter}"
-                                             Height="{Binding Diameter}"
-                                             Fill="#FF5A4B"
-                                             Stroke="#66000000"
-                                             StrokeThickness="0.4"
-                                             ToolTip.Tip="{Binding Label}"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <views:MinimapCameraMarker Camera="{Binding Camera}" AspectRatio="{Binding AspectRatio}" DotRadius="{Binding CameraRadius}"/>
-                    </Panel>
-                </Border>
-            </Viewbox>
-        </Border>
+        <Panel Grid.Column="1">
+            <views:GameMapView x:Name="MapView"/>
+            <Border Classes="floating" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="16,12" IsVisible="{Binding CanDrawPicture}">
+                <StackPanel Spacing="10">
+                    <TextBlock HorizontalAlignment="Center" Text="This stage has no minimap yet."/>
+                    <Button Classes="primary" HorizontalAlignment="Center" Content="Draw one from the collision…" Click="OnGenerate"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="floating" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14" IsVisible="{Binding HasFloors}">
+                <ListBox ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel, Mode=TwoWay}">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="2"/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:MinimapViewModel+MinimapLevel">
+                            <TextBlock Text="{Binding Floor}" ToolTip.Tip="{Binding Label}"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+            <Button Theme="{StaticResource QuietButtonTheme}" Background="{DynamicResource FloatingBackgroundBrush}"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14" Padding="9"
+                    IsVisible="{Binding #MapView.IsZoomed}" Click="OnShowAll" ToolTip.Tip="Show the whole map">
+                <LucideIcon Kind="Maximize"/>
+            </Button>
+        </Panel>
     </Grid>
 </Window>
