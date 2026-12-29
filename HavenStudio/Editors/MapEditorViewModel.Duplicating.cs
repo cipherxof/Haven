@@ -228,6 +228,7 @@ public sealed partial class MapEditorViewModel
                 [.. _cameras.Select(other => other.Camera), copy]))
         {
             SelectCamera(_cameras[^1]);
+            ShowNewCamera();
         }
     }
 

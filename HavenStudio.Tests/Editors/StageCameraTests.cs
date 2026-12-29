@@ -208,6 +208,39 @@ public sealed class StageCameraTests
     });
 
     [Fact]
+    public void Cameras_are_hidden_until_someone_shows_or_adds_one() => RunMap((map, _) =>
+    {
+        foreach (var mode in new[] { EditorMode.Scene, EditorMode.Collision, EditorMode.Lighting, EditorMode.Navigation })
+        {
+            map.Mode = mode;
+            Assert.False(map.CamerasVisible);
+        }
+        map.Mode = EditorMode.Scene;
+
+        map.LookThrough(Cameras(map)[0]);
+        map.CloseCameraView();
+        Assert.False(map.CamerasVisible);
+
+        map.AddCamera();
+        Assert.False(map.CamerasVisible);
+        map.CloseCameraView();
+        Assert.True(map.CamerasVisible);
+    });
+
+    [Fact]
+    public void A_copy_of_a_hidden_camera_is_shown() => RunMap((map, script) =>
+    {
+        map.SelectedOutlineItem = Cameras(map)[0];
+        Assert.False(map.CamerasVisible);
+
+        // A camera is copied right away. Only models have to be loaded.
+        Assert.True(map.DuplicateSelectedAsync().IsCompletedSuccessfully);
+
+        Assert.Equal(3, Stored(script).Count);
+        Assert.True(map.CamerasVisible);
+    });
+
+    [Fact]
     public void Undoing_a_camera_that_is_looked_through_closes_its_view() => RunMap((map, _) =>
     {
         map.AddCamera();

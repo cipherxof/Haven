@@ -403,7 +403,7 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
     private EditorMode _mode = EditorMode.Scene;
     private readonly Dictionary<EditorMode, ModeView> _modeViews = new()
     {
-        [EditorMode.Scene] = new(Models: true, Placements: true, Cameras: true),
+        [EditorMode.Scene] = new(Models: true, Placements: true),
         [EditorMode.Collision] = new(Models: true, Collision: true),
         [EditorMode.Lighting] = new(
             Models: true,
@@ -494,7 +494,6 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         _collisionEditor.EffectChanged += SynchronizePlacementsFromEffect;
         _gcxEditor.PropertyChanged += OnGcxEditorPropertyChanged;
         _gcxEditor.PlacementsReplaced += OnPlacementsReplaced;
-        CamerasVisible = _modeViews[_mode].Cameras;
         Shading = _modeViews[_mode].Shading;
         RefreshOutline();
     }

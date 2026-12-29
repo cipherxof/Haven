@@ -110,6 +110,20 @@ public sealed partial class MapEditorViewModel
         if (ChangeCameras("add camera", [.. _cameras.Select(entity => entity.Camera), camera]))
         {
             LookThrough(_cameras[^1]);
+            ShowNewCamera();
+        }
+    }
+
+    /// <summary>A new camera would be lost while they are hidden. In the view of a camera, they are shown afterwards.</summary>
+    private void ShowNewCamera()
+    {
+        if (IsCameraView)
+        {
+            _wereCamerasVisible = true;
+        }
+        else
+        {
+            CamerasVisible = true;
         }
     }
 
