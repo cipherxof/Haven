@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using HavenStudio.Editors;
 using HavenStudio.Utils;
 
@@ -124,7 +125,7 @@ public partial class MainWindow
 
     private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !IsOnTitleBar(TitleBar, e.Source))
         {
             return;
         }
@@ -137,6 +138,13 @@ public partial class MainWindow
             BeginMoveDrag(e);
         }
     }
+
+    /// <summary>
+    /// What is pressed in the menus arrives at the title bar as well, because they open from it. Windows would take the
+    /// mouse to drag the window, and the click would never reach the menu.
+    /// </summary>
+    internal static bool IsOnTitleBar(Visual titleBar, object? source) =>
+        source is Visual visual && (visual == titleBar || titleBar.IsVisualAncestorOf(visual));
 
     private void OnResizeGripPressed(object? sender, PointerPressedEventArgs e)
     {
