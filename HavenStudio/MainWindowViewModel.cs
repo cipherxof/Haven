@@ -256,6 +256,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
 
     public int UnsavedCount => _unsavedDocuments.Count;
     public bool HasUnsavedChanges => _unsavedDocuments.Count > 0;
+    public Services.Updates.AppUpdate Update => Services.Updates.AppUpdate.Current;
     public string SaveToolTip => HasUnsavedChanges
         ? $"Save {string.Join(", ", _unsavedDocuments)} (Ctrl+S)"
         : "No unsaved changes";

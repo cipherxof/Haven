@@ -25,6 +25,13 @@
         <TextBlock Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding IsScriptingSelected}" Text="{Binding GcxEditor.Text.StatusText}"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="21">
+            <Button Theme="{StaticResource QuietButtonTheme}" Padding="7,2" VerticalAlignment="Center" Click="OnUpdateHaven"
+                    IsVisible="{Binding Update.IsAvailable}" ToolTip.Tip="{Binding Update.Title}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <LucideIcon Kind="CircleArrowUp" Size="15" VerticalAlignment="Center" Foreground="{DynamicResource MemoryGoodBrush}"/>
+                    <TextBlock VerticalAlignment="Center" Text="{Binding Update.ButtonText}"/>
+                </StackPanel>
+            </Button>
             <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Agents.IsConnected}"
                         Background="Transparent" ToolTip.Tip="An AI agent works in this window. You can turn that off in the preferences.">
                 <LucideIcon Kind="Bot" Size="15" VerticalAlignment="Center"/>

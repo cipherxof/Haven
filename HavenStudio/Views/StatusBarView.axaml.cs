@@ -24,6 +24,8 @@ public partial class StatusBarView : UserControl
         }
     }
 
+    private void OnUpdateHaven(object? sender, RoutedEventArgs e) => (TopLevel.GetTopLevel(this) as MainWindow)?.ShowUpdate();
+
     private void OnOpenMgoSite(object? sender, RoutedEventArgs e)
     {
         try

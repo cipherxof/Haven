@@ -1,5 +1,6 @@
 ﻿using System;
 using Avalonia;
+using HavenStudio.Services.Updates;
 using Serilog;
 
 namespace HavenStudio;
@@ -19,6 +20,13 @@ class Program
             .CreateLogger();
 
         Log.Logger = logger;
+
+        if (UpdateInstaller.TryRun(args))
+        {
+            return;
+        }
+        args = UpdateInstaller.Finish(args, AppContext.BaseDirectory, out var problem);
+        AppUpdate.InstallProblem = problem;
 
         BuildAvaloniaApp()
             .StartWithClassicDesktopLifetime(args);

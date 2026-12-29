@@ -1,7 +1,9 @@
+using System.Threading;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using HavenStudio.Services.Game;
 using HavenStudio.Services.Scripting;
+using HavenStudio.Services.Updates;
 using HavenStudio.Utils;
 
 namespace HavenStudio.Windows;
@@ -55,6 +57,18 @@ public partial class PreferencesWindow : Window
         if (ViewModel is { } viewModel)
         {
             await viewModel.UpdateLanguageAsync();
+        }
+    }
+
+    private async void OnUpdateHaven(object? sender, RoutedEventArgs e)
+    {
+        if (AppUpdate.Current.IsAvailable)
+        {
+            (Owner as MainWindow)?.ShowUpdate();
+        }
+        else
+        {
+            await AppUpdate.Current.CheckAsync(isQuiet: false, CancellationToken.None);
         }
     }
 

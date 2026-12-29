@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HavenStudio.Services.Game;
 using HavenStudio.Services.Scripting;
+using HavenStudio.Services.Updates;
 using HavenStudio.Utils;
 using Serilog;
 
@@ -42,6 +43,7 @@ public sealed class PreferencesViewModel : INotifyPropertyChanged, IDisposable
 
     public SettingsStore Settings { get; }
     public GameLibrary Library { get; }
+    public AppUpdate Update => AppUpdate.Current;
 
     public IReadOnlyList<GameFolderViewModel> Games { get; }
 

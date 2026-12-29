@@ -61,6 +61,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
     private bool _isSnapping;
     private int _snapStep = DefaultSnapStep;
     private bool _letAgentsUseWindow = true;
+    private bool _looksForUpdates = true;
     private float _flySpeed = 1;
     private IReadOnlyList<StageViews> _stageViews = [];
     private string? _gearFile;
@@ -320,6 +321,21 @@ public sealed class SettingsStore : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Whether Haven asks GitHub for a newer version when it starts.</summary>
+    public bool LooksForUpdates
+    {
+        get => _looksForUpdates;
+        set
+        {
+            if (_looksForUpdates != value)
+            {
+                _looksForUpdates = value;
+                OnPropertyChanged();
+                Save();
+            }
+        }
+    }
+
     /// <summary>How fast held keys move the camera. 1 is the usual speed.</summary>
     public float FlySpeed
     {
@@ -387,6 +403,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 _isSnapping = dto.IsSnapping;
                 _snapStep = dto.SnapStep > 0 ? dto.SnapStep : DefaultSnapStep;
                 _letAgentsUseWindow = dto.LetAgentsUseWindow;
+                _looksForUpdates = dto.LooksForUpdates;
                 _flySpeed = dto.FlySpeed;
                 _stageViews = dto.StageViews ?? [];
                 _gearFile = dto.GearFile;
@@ -425,6 +442,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
                 IsSnapping = _isSnapping,
                 SnapStep = _snapStep,
                 LetAgentsUseWindow = _letAgentsUseWindow,
+                LooksForUpdates = _looksForUpdates,
                 FlySpeed = _flySpeed,
                 StageViews = _stageViews.ToArray(),
                 GearFile = _gearFile
@@ -460,6 +478,7 @@ public sealed class SettingsStore : INotifyPropertyChanged
         public bool IsSnapping { get; set; }
         public int SnapStep { get; set; } = DefaultSnapStep;
         public bool LetAgentsUseWindow { get; set; } = true;
+        public bool LooksForUpdates { get; set; } = true;
         public float FlySpeed { get; set; } = 1;
         public StageViews[]? StageViews { get; set; }
         public string? GearFile { get; set; }

@@ -57,6 +57,17 @@
                 <Button Grid.Column="2" VerticalAlignment="Center" Content="{Binding UpdateText}" IsEnabled="{Binding CanCheck}" Click="OnUpdateLanguage"/>
             </Grid>
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LanguageStatus}" IsVisible="{Binding HasLanguageStatus}"/>
+
+            <TextBlock Classes="heading" Text="Updates" Margin="0,16,0,0"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
+                <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Update.VersionText}"/>
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Update.Status}" IsVisible="{Binding Update.HasStatus}"/>
+                </StackPanel>
+                <Button Grid.Column="1" VerticalAlignment="Center" Content="{Binding Update.ButtonText}" IsEnabled="{Binding Update.CanAct}" Click="OnUpdateHaven"/>
+            </Grid>
+            <CheckBox Content="Look for updates when Haven starts" IsChecked="{Binding Settings.LooksForUpdates}"
+                      ToolTip.Tip="Haven asks github.com for its newest release. Nothing is installed without you."/>
         </StackPanel>
     </ScrollViewer>
 </Window>

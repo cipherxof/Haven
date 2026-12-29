@@ -402,6 +402,7 @@ public partial class MainWindow
         commands.AddRange(
         [
             new("Preferences", string.Empty, () => OnOpenPreferences(this, new RoutedEventArgs())),
+            new("Check for updates", string.Empty, () => _ = CheckForUpdatesAsync()),
             new("Encrypt or decrypt a file", string.Empty, () => OnEncryptDecryptFile(this, new RoutedEventArgs())),
             new("Encrypt or decrypt a folder", string.Empty, () => OnEncryptDecryptFolder(this, new RoutedEventArgs())),
             new("String hashing", string.Empty, () => OnStringHashing(this, new RoutedEventArgs())),

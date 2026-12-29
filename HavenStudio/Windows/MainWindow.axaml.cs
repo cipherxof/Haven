@@ -207,6 +207,7 @@ public partial class MainWindow : Window
     {
         base.OnOpened(e);
         StartAgentAccess();
+        StartUpdates();
         _ = _viewModel.LoadGameAsync();
         // A stage folder given on the command line, as a file manager does.
         if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Args is [var folder, ..] &&
