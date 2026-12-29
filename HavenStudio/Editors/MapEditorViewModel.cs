@@ -1640,6 +1640,10 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
         {
             return node;
         }
+        if (PickSignAt(point, control) is { } sign)
+        {
+            return sign;
+        }
 
         var pickModels = _sceneHost.GetLayerModels(SceneLayer.VisualModels)
             .Where(IsPickedObject)
@@ -1652,6 +1656,28 @@ public sealed partial class MapEditorViewModel : INotifyPropertyChanged, IDispos
             .ToList();
 
         return SelectionRaycaster.TryPickTriangle(point, control, pickModels, out var hit) ? EntityAt(hit) : null;
+    }
+
+    /// <summary>The signs of the map are seen through everything, so they can be clicked there, too.</summary>
+    private MapEntity? PickSignAt(Point point, OpenGL3DControl control)
+    {
+        if (!SelectionRaycaster.TryGetPickRay(point, control, out var origin, out var direction))
+        {
+            return null;
+        }
+        var pin = _sceneHost.GetLayerModels(SceneLayer.Effects)
+            .OfType<EffectMarker>()
+            .Where(pin => pin.Visible)
+            .Select(pin => (Pin: pin, Distance: pin.FindSign(origin, direction)))
+            .OrderBy(hit => hit.Distance)
+            .FirstOrDefault(hit => hit.Distance is { } distance && (!hit.Pin.IsReplacedByModel || IsCovered(distance)))
+            .Pin;
+        return pin == null ? null : EntityAt(new SelectionHit(pin, 0, 0));
+
+        // From near, the sign is only there when something is in front of it.
+        bool IsCovered(float distance) => SelectionRaycaster.TryPickPoint(
+            point, control, _sceneHost.GetLayerModels(SceneLayer.VisualModels), out var surface) &&
+            (surface - origin).Length < distance;
     }
 
     private MapEntity? EntityAt(SelectionHit hit)

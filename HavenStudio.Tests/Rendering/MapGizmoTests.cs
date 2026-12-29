@@ -218,6 +218,49 @@ public sealed class MapGizmoTests
     }
 
     [Fact]
+    public void A_sign_makes_way_for_the_model_only_when_that_is_near_and_in_view()
+    {
+        var camera = Camera(new Vector3(0, 0, 15000), Vector3.Zero);
+        var pin = new EffectMarker(camera) { HasGameModel = true, Objective = new MapObjective(1, MapSign.Kerotan) };
+        Assert.False(pin.IsReplacedByModel);
+        Assert.True(pin.GetSize().Y > 500);
+        // Another pin would be gone there. It is not seen through walls either.
+        var plain = new EffectMarker(camera) { HasGameModel = true };
+        Assert.True(plain.IsReplacedByModel);
+        Assert.Equal(0, plain.HiddenAlpha);
+
+        camera.Position = new Vector3(0, 0, 5000);
+        Assert.True(pin.IsReplacedByModel);
+        Assert.InRange(pin.GetSize().Y, 0, 1);
+        Assert.InRange(pin.HiddenAlpha, 0.2f, 0.8f);
+        Assert.True(pin.GetHiddenModelMatrix().Row1.Length > 500);
+    }
+
+    [Fact]
+    public void A_ray_meets_only_the_visible_part_of_a_sign()
+    {
+        var camera = Camera(new Vector3(3000, 9000, 15000), Vector3.Zero);
+        var pin = new EffectMarker(camera) { Position = new Vector3(700, 0, -400), Objective = new MapObjective(1, MapSign.Base, 3) };
+
+        // The head is around (0, 0.43), with a radius of 0.27.
+        Assert.NotNull(Find(0, 0.43f));
+        Assert.NotNull(Find(0.2f, 0.55f));
+        Assert.NotNull(Find(0, 0.05f));
+        Assert.Null(Find(0.26f, 0.69f));
+        Assert.Null(Find(0.1f, 0.05f));
+        Assert.Null(Find(0, 0.8f));
+        var middle = Vector3.TransformPosition(new Vector3(0, 0.43f, 0), pin.GetModelMatrix());
+        Assert.Equal((middle - camera.Position).Length, Find(0, 0.43f)!.Value, 0);
+        Assert.Null(pin.FindSign(camera.Position, Vector3.Normalize(camera.Position - middle)));
+        pin.Objective = null;
+        Assert.Null(Find(0, 0.43f));
+
+        float? Find(float x, float y) => pin.FindSign(
+            camera.Position,
+            Vector3.Normalize(Vector3.TransformPosition(new Vector3(x, y, 0), pin.GetModelMatrix()) - camera.Position));
+    }
+
+    [Fact]
     public void Effect_pins_stand_on_their_position_and_face_the_camera()
     {
         var camera = Camera(new Vector3(0, 0, 30000), Vector3.Zero);

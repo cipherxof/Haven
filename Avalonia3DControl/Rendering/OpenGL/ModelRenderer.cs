@@ -49,7 +49,8 @@ namespace Avalonia3DControl.Rendering.OpenGL
         /// <param name="model">要渲染的模型</param>
         /// <param name="shaderProgram">着色器程序</param>
         /// <param name="renderMode">渲染模式</param>
-        public void RenderModel(Model3D model, int shaderProgram, RenderMode renderMode)
+        /// <param name="isHiddenPart">Draws only what is behind other things.</param>
+        public void RenderModel(Model3D model, int shaderProgram, RenderMode renderMode, bool isHiddenPart = false)
         {
             if (model == null || !model.Visible) 
             {
@@ -61,7 +62,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
             var texture = model.Texture is { } picture ? _textures.Get(picture) : model.TextureId;
 
             // 设置模型矩阵
-            Matrix4 modelMatrix = model.GetModelMatrix();
+            Matrix4 modelMatrix = isHiddenPart ? model.GetHiddenModelMatrix() : model.GetModelMatrix();
             SetMatrix(shaderProgram, "model", modelMatrix);
 
             // 设置材质属性
@@ -74,7 +75,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 // 坐标轴相关模型始终保持完全不透明，不受UI透明度控制影响
                 bool isAxesModel2 = model.Name == "MiniAxes" || model.Name == "CoordinateAxes";
                 float alpha = isAxesModel2 ? 1.0f : GetEffectiveAlpha(model);
-                GL.Uniform1(alphaLocation, alpha);
+                GL.Uniform1(alphaLocation, isHiddenPart ? alpha * model.HiddenAlpha : alpha);
             }
             
             // 设置点模式相关的uniform变量
@@ -134,7 +135,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
 
             // Depth writes off for blend layers that request it (flag bit 0x200) or when the UI
             // has made the model translucent; the coordinate axes always write.
-            bool depthMaskOff = !isAxesModel && (!model.WriteDepth || uiTransparent);
+            bool depthMaskOff = !isAxesModel && (!model.WriteDepth || uiTransparent || isHiddenPart);
             if (depthMaskOff)
             {
                 GL.DepthMask(false);
@@ -165,8 +166,18 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 GL.PolygonOffset(bias, bias);
             }
 
+            if (isHiddenPart)
+            {
+                GL.DepthFunc(DepthFunction.Greater);
+            }
+
             // 根据渲染模式绘制
             DrawModel(model, renderData, renderMode);
+
+            if (isHiddenPart)
+            {
+                GL.DepthFunc(DepthFunction.Less);
+            }
 
             if (offsetFilledPolygons)
             {

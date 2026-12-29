@@ -68,6 +68,9 @@ namespace Avalonia3DControl.Core.Models
         /// <summary>Draws a line around the model that is also seen through what is in front of it.</summary>
         public bool HasOutline { get; set; }
 
+        /// <summary>How clearly the parts are seen that are behind other things, from 0 (not at all) to 1.</summary>
+        public float HiddenAlpha { get; set; }
+
         /// <summary>What the look of the game needs, for models from the files of a stage.</summary>
         public StageMesh? StageMesh { get; set; }
 
@@ -161,6 +164,9 @@ namespace Avalonia3DControl.Core.Models
             return scale * rotationX * rotationY * rotationZ * translation;
         }
         
+        /// <summary>The place of the model for the parts that <see cref="HiddenAlpha"/> shows.</summary>
+        public virtual Matrix4 GetHiddenModelMatrix() => GetModelMatrix();
+
         /// <summary>
         /// 计算模型的边界框（在世界坐标系中）
         /// </summary>

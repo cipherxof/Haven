@@ -162,6 +162,59 @@ public sealed class GameMapTests
     });
 
     [Fact]
+    public void A_sign_can_be_clicked_through_what_is_in_front_of_it() => SingleThreadPump.Run(async () =>
+    {
+        SettingsStore.Current.IsTemporary = true;
+        using var temp = new TempDirectory();
+        using var library = new GameLibrary(temp.GetPath("index"), temp.GetPath("backups"));
+        var folder = temp.GetPath("n001a");
+        MapFixture.WriteStage(
+            folder,
+            "main {\n    chara [07a516] [222222] -model crate -pos 0 350 2500\n    command [43f375] -prop0 frog\n}",
+            MapFixture.Markers(GeomFixtures.Marker(GclNames.Hash("frog"), 2, Vector3.Zero)));
+        File.WriteAllBytes(Path.Combine(folder, "kerotan_sk.mdn"), MapFixture.Barrel());
+        using var editors = new MainWindowViewModel(library);
+        await MapFixture.Pump(editors.LoadFromFolderAsync(folder));
+        await MapFixture.WaitFor(() => editors.MapEditor.Outline.Single(group => group.Layer == OutlineLayer.Placements).Children is [PlacementEntity { Models.Count: > 0 }]);
+        await MapFixture.Pump(editors.MapEditor.GameModelUpdateTask);
+        var (map, viewport) = (editors.MapEditor, editors.ViewportControl);
+        map.EffectsVisible = true;
+        viewport.Arrange(new Rect(0, 0, 1200, 800));
+        var pin = Assert.IsType<EffectMarker>(editors.CollisionEditor.FindEffectModels(editors.CollisionEditor.Effects[0])[0]);
+        Assert.True(pin.HasGameModel);
+
+        // The crate is between the camera and the sign.
+        LookFrom(5000);
+        Assert.True(pin.IsReplacedByModel);
+        ClickSign();
+        Assert.Same(editors.CollisionEditor.Effects[0], Assert.IsType<EffectEntity>(map.SelectedEntity).Effect);
+
+        // Without it, only the model of the game is there, and that is higher.
+        map.SelectedOutlineItem = map.Outline.Single(group => group.Layer == OutlineLayer.Placements).Children[0];
+        map.HideSelected();
+        map.ClearSelection();
+        ClickSign();
+        Assert.Null(map.SelectedEntity);
+
+        LookFrom(15000);
+        ClickSign();
+        Assert.IsType<EffectEntity>(map.SelectedEntity);
+
+        void LookFrom(float distance)
+        {
+            var camera = editors.SceneHost.Scene.Camera;
+            (camera.Position, camera.Target) = (new Vector3(0, 378, distance), new Vector3(0, 378, 0));
+            camera.AspectRatio = 1.5f;
+        }
+
+        void ClickSign()
+        {
+            var head = Vector3.TransformPosition(new Vector3(0, 0.39f, 0), pin.GetHiddenModelMatrix());
+            map.SelectAt(MapGestures.PointAt(viewport, head), viewport);
+        }
+    });
+
+    [Fact]
     public void A_click_selects_the_marker_and_moves_the_camera_above_it() => Open(async (editors, map) =>
     {
         await Choose(map, GameMode.TeamDeathmatch);

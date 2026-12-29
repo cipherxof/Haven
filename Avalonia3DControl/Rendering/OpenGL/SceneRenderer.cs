@@ -187,6 +187,11 @@ namespace Avalonia3DControl.Rendering.OpenGL
             // Draw opaque geometry first so translucent overlays remain visible regardless
             // of the order in which scene layers were loaded or replaced.
             RenderModels(models, shaderProgram, transparent: false);
+            // Before the parts that are not hidden, because those write their own depth.
+            foreach (var model in models.Where(model => model is { Visible: true, HiddenAlpha: > 0 }))
+            {
+                RenderModel(model, shaderProgram, model.RenderModeOverride ?? _currentRenderMode, isHiddenPart: true);
+            }
             RenderModels(models, shaderProgram, transparent: true);
         }
 
@@ -202,7 +207,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
             }
         }
 
-        private void RenderModel(Model3D model, int shaderProgram, RenderMode renderMode)
+        private void RenderModel(Model3D model, int shaderProgram, RenderMode renderMode, bool isHiddenPart = false)
         {
             // 如果顶点需要更新，更新顶点缓冲区
             if (model.VerticesNeedUpdate)
@@ -216,7 +221,7 @@ namespace Avalonia3DControl.Rendering.OpenGL
                 model.IndicesNeedUpdate = false;
             }
 
-            _modelRenderer.RenderModel(model, shaderProgram, renderMode);
+            _modelRenderer.RenderModel(model, shaderProgram, renderMode, isHiddenPart);
         }
 
         private bool HasGameLook(Model3D model) => _hasStage && StageRenderer.CanDraw(model, _currentRenderMode);

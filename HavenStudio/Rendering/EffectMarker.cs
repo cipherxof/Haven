@@ -13,7 +13,7 @@ namespace HavenStudio.Rendering;
 /// <summary>
 /// A pin with a sparkle whose tip marks the position of an effect. It faces the camera and grows with the distance,
 /// so it can be seen from afar without filling the view when it is close. What the game has on its map gets the sign
-/// from there instead of the sparkle.
+/// from there instead of the sparkle, which is also seen through what is in front of it.
 /// </summary>
 public sealed class EffectMarker : Model3D
 {
@@ -41,6 +41,9 @@ public sealed class EffectMarker : Model3D
     private const float LiftByDistance = 1 / 40_000_000f;
     /// <summary>From here on, models such as targets and items are too small to be found without their pin.</summary>
     private const float ModelDistance = 25000f;
+    /// <summary>The same for a pin with a sign, which says more than a small model in the same room.</summary>
+    private const float SignModelDistance = 8000f;
+    private const float HiddenSignAlpha = 0.5f;
     /// <summary>Many groups of effects share one position. The selected one has to be in front.</summary>
     private const float SelectedOffset = 0.05f;
 
@@ -110,21 +113,54 @@ public sealed class EffectMarker : Model3D
         }
         // The edges of a sign are smooth.
         BlendEnabled = _objective != null;
+        HiddenAlpha = _objective != null ? HiddenSignAlpha : 0;
         VertexCount = Positions.Length / 3;
         IndexCount = Indices.Length;
         VerticesNeedUpdate = true;
         IndicesNeedUpdate = true;
     }
 
-    public override Matrix4 GetModelMatrix()
+    /// <summary>Whether the model of the game is so near that it is shown without the pin.</summary>
+    public bool IsReplacedByModel =>
+        HasGameModel && Vector3.Dot(_camera.Position - Position, GetWayBack()) < (_objective != null ? SignModelDistance : ModelDistance);
+
+    public override Matrix4 GetModelMatrix() => GetMatrix(IsReplacedByModel);
+
+    /// <summary>Behind a wall, the model of the game is not seen either, so the pin is there from any distance.</summary>
+    public override Matrix4 GetHiddenModelMatrix() => GetMatrix(isReplaced: false);
+
+    /// <summary>How far away a ray meets the sign, whatever is in front of it. Null when it misses the sign.</summary>
+    public float? FindSign(Vector3 origin, Vector3 direction)
+    {
+        if (_objective is not { } objective)
+        {
+            return null;
+        }
+        // In its own space, the pin is flat and stands on the origin.
+        var toPin = Matrix4.Invert(GetHiddenModelMatrix());
+        var start = Vector3.TransformPosition(origin, toPin);
+        var way = Vector3.TransformVector(direction, toPin);
+        var distance = -start.Z / way.Z;
+        var (center, radius) = GetSignShape((float)MapSignPainter.GetRadius(objective.Sign));
+        var point = (start + way * distance).Xy - center;
+        var angle = MathF.Atan2(point.X, -point.Y);
+        return distance > 0 && point.Length <= PinShape(angle < 0 ? angle + MathF.Tau : angle, radius, center.Y) ? distance : null;
+    }
+
+    private Vector3 GetWayBack()
     {
         var back = _camera.Position - _camera.Target;
-        back = back.LengthSquared > 0 ? Vector3.Normalize(back) : Vector3.UnitZ;
+        return back.LengthSquared > 0 ? Vector3.Normalize(back) : Vector3.UnitZ;
+    }
+
+    private Matrix4 GetMatrix(bool isReplaced)
+    {
+        var back = GetWayBack();
         var right = Vector3.Cross(_camera.Up, back);
         right = right.LengthSquared > 0 ? Vector3.Normalize(right) : Vector3.UnitX;
         var up = Vector3.Cross(back, right);
         var distance = Vector3.Dot(_camera.Position - Position, back);
-        var size = HasGameModel && distance < ModelDistance
+        var size = isReplaced
             ? NoSize
             : Math.Clamp(distance * SizeByDistance, SmallestSize, LargestSize);
         var lift = MathF.Max(0, distance) * LiftByDistance;
@@ -145,9 +181,7 @@ public sealed class EffectMarker : Model3D
     /// <summary>The outline of a pin with the sign on it. Only what belongs to the pin can be clicked.</summary>
     private static (float[] Positions, float[] UVs, uint[] Indices) BuildSignShape(float signRadius)
     {
-        const float height = (float)MapSignPainter.PinHeight;
-        var radius = (signRadius + (float)MapSignPainter.PinRing) / height;
-        var center = new Vector2(0, (signRadius + (float)MapSignPainter.PinTipLength) / height);
+        var (center, radius) = GetSignShape(signRadius);
         var points = new List<Vector2> { center };
         var indices = new List<uint>();
         for (var segment = 0; segment < Segments; segment++)
@@ -160,6 +194,15 @@ public sealed class EffectMarker : Model3D
             [.. points.SelectMany(point => new[] { point.X, point.Y, 0 })],
             [.. points.SelectMany(point => new[] { point.X + 0.5f, 1 - point.Y })],
             [.. indices]);
+    }
+
+    /// <summary>The head of a pin with a sign.</summary>
+    private static (Vector2 Center, float Radius) GetSignShape(float signRadius)
+    {
+        const float height = (float)MapSignPainter.PinHeight;
+        return (
+            new Vector2(0, (signRadius + (float)MapSignPainter.PinTipLength) / height),
+            (signRadius + (float)MapSignPainter.PinRing) / height);
     }
 
     /// <summary>
