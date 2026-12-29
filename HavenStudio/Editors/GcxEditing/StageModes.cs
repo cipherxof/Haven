@@ -207,14 +207,12 @@ public sealed class StageModes
             .Select(sign => new MapObjective(sign.Marker, sign.Sign!.Value));
         if (mode == GameMode.RaceMission)
         {
-            // The teams start at the first two checkpoints, so their terminals are there.
             return
             [
-                .. GetRaceCourse(isSmallRoom).Checkpoints.Where(placed.Contains).Select((marker, number) => number switch
+                .. GetRaceCourse(isSmallRoom).Checkpoints.Where(placed.Contains).Select((marker, index) =>
                 {
-                    0 => new MapObjective(marker, MapSign.RedTerminal),
-                    1 => new MapObjective(marker, MapSign.BlueTerminal),
-                    _ => new MapObjective(marker, MapSign.Base, number)
+                    var (sign, number) = MapSigns.OfCheckpoint(index);
+                    return new MapObjective(marker, sign, number);
                 }),
                 .. others
             ];

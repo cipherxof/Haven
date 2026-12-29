@@ -576,6 +576,8 @@ public sealed class CollisionEditorViewModel : INotifyPropertyChanged
         _sceneController.SetSelection(_selectedBlock, _selectedPrim, _selectedGeoPrim, _selectedEffect);
     }
 
+    public void SetSigns(IReadOnlyDictionary<uint, MapObjective> signs) => _sceneController.SetSigns(signs);
+
     public void SetPainter(ICollisionPainter? painter) => _sceneController.SetPainter(painter);
     public void Repaint() => _sceneController.Repaint();
     public void PaintAfter(Action changes) => _sceneController.PaintAfter(changes);

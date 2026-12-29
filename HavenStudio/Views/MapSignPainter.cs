@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using HavenStudio.Editors.GcxEditing;
@@ -18,8 +17,17 @@ internal static class MapSignPainter
     /// <summary>The height of the map that the sizes are for.</summary>
     public const double MapHeight = 512;
 
+    /// <summary>The largest sign with its ring and tip.</summary>
+    public const double PinHeight = 74;
+    /// <summary>How far the tip of a pin is below its sign.</summary>
+    public const double PinTipLength = 16;
+    /// <summary>The ring around the sign of a selected pin.</summary>
+    public const double PinRing = 4;
+
+    private const double PinTipWidth = 7;
     private const double SpawnRadius = 3.6;
 
+    private static readonly Typeface NumberFont = new("fonts:Inter#Inter", weight: FontWeight.ExtraBold);
     private static readonly Color Red = Color.Parse("#F95944");
     private static readonly Color Blue = Color.Parse("#4568FF");
     private static readonly Color Yellow = Color.Parse("#FFC800");
@@ -44,7 +52,7 @@ internal static class MapSignPainter
 
     /// <param name="scale">The size of a pixel of the game.</param>
     public static void DrawSign(
-        DrawingContext context, Visual owner, MapSign sign, int? number, Point center, double scale)
+        DrawingContext context, MapSign sign, int? number, Point center, double scale)
     {
         using var place = context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(center.X, center.Y));
         switch (sign)
@@ -56,7 +64,7 @@ internal static class MapSignPainter
                 DrawTerminal(context, Blue);
                 break;
             case MapSign.Base:
-                DrawBase(context, owner, number);
+                DrawBase(context, number);
                 break;
             case MapSign.RedGoal:
                 DrawGoal(context, Red);
@@ -74,6 +82,33 @@ internal static class MapSignPainter
                 DrawBomb(context);
                 break;
         }
+    }
+
+    /// <summary>Draws a sign as the head of a pin into a square. The tip is in the middle of the lower edge.</summary>
+    public static void DrawPin(DrawingContext context, MapSign sign, int? number, bool isSelected, double size)
+    {
+        var scale = size / PinHeight;
+        var radius = GetRadius(sign);
+        var toTip = radius + PinTipLength;
+        var head = new Point(size / 2, size - toTip * scale);
+        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(head.X, head.Y)))
+        {
+            var tip = new StreamGeometry();
+            using (var path = tip.Open())
+            {
+                // It starts behind the sign.
+                path.BeginFigure(new Point(-PinTipWidth, radius * 0.8), isFilled: true);
+                path.LineTo(new Point(PinTipWidth, radius * 0.8));
+                path.LineTo(new Point(0, toTip));
+                path.EndFigure(isClosed: true);
+            }
+            context.DrawGeometry(isSelected ? Brushes.White : Back, null, tip);
+            if (isSelected)
+            {
+                context.DrawEllipse(Back, new ImmutablePen(Brushes.White, 2.5), default, radius + 2.5, radius + 2.5);
+            }
+        }
+        DrawSign(context, sign, number, head, scale);
     }
 
     /// <summary>The game does not show spawns. They get the colours that it has for the players of a team.</summary>
@@ -117,7 +152,7 @@ internal static class MapSignPainter
         }
     }
 
-    private static void DrawBase(DrawingContext context, Visual owner, int? number)
+    private static void DrawBase(DrawingContext context, int? number)
     {
         var brush = new ImmutableSolidColorBrush(Neutral);
         context.DrawEllipse(Back, null, default, 16.5, 16.5);
@@ -129,7 +164,7 @@ internal static class MapSignPainter
         }
         var text = new FormattedText(
             number.Value.ToString(CultureInfo.CurrentCulture), CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface(TextElement.GetFontFamily(owner as Control ?? new Control()), FontStyle.Normal, FontWeight.ExtraBold), 16, Ink);
+            NumberFont, 16, Ink);
         context.DrawText(text, new Point(-text.Width / 2, -text.Height / 2));
     }
 
@@ -232,7 +267,7 @@ public sealed class MapSignIcon : Control
         if (Sign is { } sign)
         {
             var scale = Math.Min(Bounds.Width, Bounds.Height) / 2 / MapSignPainter.GetRadius(sign);
-            MapSignPainter.DrawSign(context, this, sign, Number, center, scale);
+            MapSignPainter.DrawSign(context, sign, Number, center, scale);
         }
         else
         {

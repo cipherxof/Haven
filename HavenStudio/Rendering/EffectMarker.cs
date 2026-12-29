@@ -1,14 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia3DControl.Core.Cameras;
 using Avalonia3DControl.Core.Models;
+using Avalonia3DControl.Materials;
+using HavenStudio.Editors.GcxEditing;
+using HavenStudio.Views;
 using OpenTK.Mathematics;
 
 namespace HavenStudio.Rendering;
 
 /// <summary>
 /// A pin with a sparkle whose tip marks the position of an effect. It faces the camera and grows with the distance,
-/// so it can be seen from afar without filling the view when it is close.
+/// so it can be seen from afar without filling the view when it is close. What the game has on its map gets the sign
+/// from there instead of the sparkle.
 /// </summary>
 public sealed class EffectMarker : Model3D
 {
@@ -21,6 +26,10 @@ public sealed class EffectMarker : Model3D
 
     /// <summary>The height of the pin as a part of its distance to the camera.</summary>
     private const float SizeByDistance = 0.034f;
+    /// <summary>How much higher a pin with a sign is. The number on it has to be readable.</summary>
+    private const float SignSize = 2.3f;
+    /// <summary>Leaves out the empty part of a sign, which would hide what is behind it.</summary>
+    private const float SmallestAlpha = 0.05f;
     private const float SmallestSize = 420f;
     private const float LargestSize = 5200f;
     /// <summary>A size of 0 has no inverse matrix.</summary>
@@ -36,21 +45,20 @@ public sealed class EffectMarker : Model3D
     private const float SelectedOffset = 0.05f;
 
     private static readonly (float[] Positions, uint[] Indices, int[] Rings) Shape = BuildShape();
+    private static readonly float[] NoPicture = new float[Shape.Positions.Length / 3 * 2];
     private static readonly float[] NormalColors = BuildColors(new(0.93f, 1f, 0.98f), new(0.09f, 0.62f, 0.48f), new(0.02f, 0.11f, 0.09f));
     private static readonly float[] SelectedColors = BuildColors(new(0.02f, 0.20f, 0.16f), new(0.38f, 1.2f, 0.98f), new(1.2f, 1.2f, 1.2f));
 
     private readonly Camera _camera;
     private bool _isSelected;
+    private MapObjective? _objective;
 
     public EffectMarker(Camera camera)
     {
         _camera = camera;
-        Positions = Shape.Positions;
-        Indices = Shape.Indices;
-        Colors = NormalColors;
-        VertexCount = Shape.Positions.Length / 3;
-        IndexCount = Shape.Indices.Length;
         MaterialIndex = -1;
+        AlphaTestRef = SmallestAlpha;
+        ShowShape();
     }
 
     /// <summary>Whether the effect has a model of the game, which needs no pin when it is near.</summary>
@@ -64,10 +72,48 @@ public sealed class EffectMarker : Model3D
             if (_isSelected != value)
             {
                 _isSelected = value;
-                Colors = value ? SelectedColors : NormalColors;
-                VerticesNeedUpdate = true;
+                ShowShape();
             }
         }
+    }
+
+    /// <summary>What the map of the game shows for the effect, or null.</summary>
+    public MapObjective? Objective
+    {
+        get => _objective;
+        set
+        {
+            if (_objective != value)
+            {
+                _objective = value;
+                ShowShape();
+            }
+        }
+    }
+
+    /// <summary>Drawn when it is needed for the first time.</summary>
+    public override ModelTexture? Texture =>
+        _objective is { } objective ? MapSignPictures.Get(objective.Sign, objective.Number, _isSelected) : null;
+
+    private void ShowShape()
+    {
+        if (_objective is { } objective)
+        {
+            (Positions, UVs, Indices) = BuildSignShape((float)MapSignPainter.GetRadius(objective.Sign));
+            Colors = new float[Positions.Length / 3 * 4];
+            Array.Fill(Colors, 1);
+        }
+        else
+        {
+            (Positions, UVs, Indices) = (Shape.Positions, NoPicture, Shape.Indices);
+            Colors = _isSelected ? SelectedColors : NormalColors;
+        }
+        // The edges of a sign are smooth.
+        BlendEnabled = _objective != null;
+        VertexCount = Positions.Length / 3;
+        IndexCount = Indices.Length;
+        VerticesNeedUpdate = true;
+        IndicesNeedUpdate = true;
     }
 
     public override Matrix4 GetModelMatrix()
@@ -81,12 +127,39 @@ public sealed class EffectMarker : Model3D
         var size = HasGameModel && distance < ModelDistance
             ? NoSize
             : Math.Clamp(distance * SizeByDistance, SmallestSize, LargestSize);
-        var place = Position + (_camera.Position - Position) * MathF.Max(0, distance) * LiftByDistance;
+        var lift = MathF.Max(0, distance) * LiftByDistance;
+        if (_objective != null)
+        {
+            size *= SignSize;
+            // The wall that it stands at would cut the sign off when it is seen from above.
+            lift += size / MathF.Max(size * 2, (_camera.Position - Position).Length);
+        }
+        var place = Position + (_camera.Position - Position) * lift;
         return new Matrix4(
             new Vector4(right * size, 0),
             new Vector4(up * size, 0),
             new Vector4(back * size, 0),
             new Vector4(_isSelected ? place + back * size * SelectedOffset : place, 1));
+    }
+
+    /// <summary>The outline of a pin with the sign on it. Only what belongs to the pin can be clicked.</summary>
+    private static (float[] Positions, float[] UVs, uint[] Indices) BuildSignShape(float signRadius)
+    {
+        const float height = (float)MapSignPainter.PinHeight;
+        var radius = (signRadius + (float)MapSignPainter.PinRing) / height;
+        var center = new Vector2(0, (signRadius + (float)MapSignPainter.PinTipLength) / height);
+        var points = new List<Vector2> { center };
+        var indices = new List<uint>();
+        for (var segment = 0; segment < Segments; segment++)
+        {
+            var angle = segment * MathF.Tau / Segments;
+            points.Add(center + new Vector2(MathF.Sin(angle), -MathF.Cos(angle)) * PinShape(angle, radius, center.Y));
+            indices.AddRange([0, (uint)(1 + segment), (uint)(1 + (segment + 1) % Segments)]);
+        }
+        return (
+            [.. points.SelectMany(point => new[] { point.X, point.Y, 0 })],
+            [.. points.SelectMany(point => new[] { point.X + 0.5f, 1 - point.Y })],
+            [.. indices]);
     }
 
     /// <summary>
@@ -102,9 +175,9 @@ public sealed class EffectMarker : Model3D
         rings.Add(0);
         AddRing(0, SparkleShape);
         AddRing(1, SparkleShape);
-        AddRing(1, angle => PinShape(angle, HeadRadius));
-        AddRing(2, angle => PinShape(angle, HeadRadius));
-        AddRing(2, angle => PinShape(angle, HeadRadius + OutlineWidth));
+        AddRing(1, angle => PinShape(angle, HeadRadius, TipDistance));
+        AddRing(2, angle => PinShape(angle, HeadRadius, TipDistance));
+        AddRing(2, angle => PinShape(angle, HeadRadius + OutlineWidth, center.Y));
 
         var indices = new List<uint>();
         for (var segment = 0; segment < Segments; segment++)
@@ -146,10 +219,10 @@ public sealed class EffectMarker : Model3D
     }
 
     /// <summary>A circle with two straight lines from its sides to the tip.</summary>
-    private static float PinShape(float angle, float radius)
+    private static float PinShape(float angle, float radius, float tipDistance)
     {
         var fromTip = MathF.Min(angle, MathF.Tau - angle);
-        var side = MathF.Acos(HeadRadius / TipDistance);
+        var side = MathF.Acos(radius / tipDistance);
         return fromTip < side ? radius / MathF.Cos(side - fromTip) : radius;
     }
 

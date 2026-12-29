@@ -136,6 +136,7 @@ public sealed partial class MapEditorViewModel
         }
         else
         {
+            RefreshSigns();
             RefreshGameModels();
         }
     }
@@ -225,6 +226,7 @@ public sealed partial class MapEditorViewModel
             ClearSelection();
         }
         RefreshRaceCourse();
+        RefreshSigns();
         RefreshGameModels();
         MarkersChanged?.Invoke();
     }

@@ -285,7 +285,7 @@ public sealed class GameMapView : Control
         }
         if (place.Sign is { } sign)
         {
-            MapSignPainter.DrawSign(context, this, sign, place.Number, center, SignScale);
+            MapSignPainter.DrawSign(context, sign, place.Number, center, SignScale);
         }
         else
         {

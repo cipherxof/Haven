@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Globalization;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using HavenStudio.Editors;
@@ -18,7 +16,8 @@ namespace HavenStudio.Views;
 /// <summary>Draws the checkpoints of Race Mission over the viewport, and which of them can follow each other.</summary>
 public sealed class RaceOverlay : Control
 {
-    private const double BadgeRadius = 11;
+    /// <summary>The size of a pixel of the map of the game.</summary>
+    private const double SignScale = 0.8;
     private const double ArrowLength = 12;
     private const double ArrowWidth = 5;
     /// <summary>Arrows are moved to their right, so that the way back can have another line.</summary>
@@ -26,7 +25,6 @@ public sealed class RaceOverlay : Control
     /// <summary>For the lines of other checkpoints than the selected one.</summary>
     private const double FadedOpacity = 0.15;
     private static readonly IImmutableSolidColorBrush Shadow = new ImmutableSolidColorBrush(Color.Parse("#99000000"));
-    private static readonly IImmutableSolidColorBrush Badge = new ImmutableSolidColorBrush(Color.Parse("#101113"));
     private static readonly IImmutableSolidColorBrush Red = new ImmutableSolidColorBrush(Color.Parse("#FF5A4F"));
     private static readonly IImmutableSolidColorBrush Blue = new ImmutableSolidColorBrush(Color.Parse("#4C8DFF"));
     private static readonly IImmutableSolidColorBrush Orange = new ImmutableSolidColorBrush(Color.Parse("#FF9F5A"));
@@ -103,7 +101,7 @@ public sealed class RaceOverlay : Control
         }
         for (var number = 0; number < _drawnCheckpoints.Length; number++)
         {
-            DrawBadge(context, number);
+            DrawSign(context, number);
         }
     }
 
@@ -131,14 +129,14 @@ public sealed class RaceOverlay : Control
                     continue;
                 }
                 var way = new Vector(ends.End.X - ends.Start.X, ends.End.Y - ends.Start.Y);
-                if (way.Length < 2 * BadgeRadius + ArrowLength)
+                if (way.Length < GetRadius(line.From) + GetRadius(line.To) + ArrowLength)
                 {
                     continue;
                 }
                 way /= way.Length;
                 var side = new Vector(-way.Y, way.X);
                 var offset = hasArrow ? side * ArrowOffset : default;
-                var end = ends.End + offset - way * BadgeRadius;
+                var end = ends.End + offset - way * GetRadius(line.To);
                 path.BeginFigure(ends.Start + offset, isFilled: false);
                 path.LineTo(hasArrow ? end - way * ArrowLength : end);
                 path.EndFigure(isClosed: false);
@@ -158,28 +156,23 @@ public sealed class RaceOverlay : Control
         context.DrawGeometry(color, new ImmutablePen(Shadow, 1), arrows);
     }
 
-    private void DrawBadge(DrawingContext context, int number)
+    private static double GetRadius(int number) => MapSignPainter.GetRadius(MapSigns.OfCheckpoint(number).Sign) * SignScale;
+
+    /// <summary>The checkpoint as it is on the map.</summary>
+    private void DrawSign(DrawingContext context, int number)
     {
         if (ScreenProjection.Project(_drawn.Camera, Bounds.Size, _drawnCheckpoints[number]) is not { } point)
         {
             return;
         }
+        var (sign, shownNumber) = MapSigns.OfCheckpoint(number);
         if (number == _drawn.Selected)
         {
             // The handles that move it are in the middle.
-            point += new Vector(-2 * BadgeRadius, 2 * BadgeRadius);
+            var radius = GetRadius(number) + 3;
+            point += new Vector(-2 * radius, 2 * radius);
+            context.DrawEllipse(Shadow, new ImmutablePen(Brushes.White, 2), point, radius, radius);
         }
-        var ring = number switch
-        {
-            _ when number == _drawn.Selected => Brushes.White,
-            0 => Red,
-            1 => Blue,
-            _ => Orange
-        };
-        context.DrawEllipse(Badge, new ImmutablePen(ring, number == _drawn.Selected ? 3 : 2), point, BadgeRadius, BadgeRadius);
-        var text = new FormattedText(
-            number.ToString(CultureInfo.CurrentCulture), CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface(TextElement.GetFontFamily(this), FontStyle.Normal, FontWeight.Bold), 12, Brushes.White);
-        context.DrawText(text, new Avalonia.Point(point.X - text.Width / 2, point.Y - text.Height / 2));
+        MapSignPainter.DrawSign(context, sign, shownNumber, point, SignScale);
     }
 }

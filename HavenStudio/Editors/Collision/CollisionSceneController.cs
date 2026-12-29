@@ -46,6 +46,7 @@ public sealed class CollisionSceneController
     private readonly Dictionary<CollisionEffectViewModel, EffectView> _effectViews = new();
     private readonly HashSet<MdnSceneBatch> _texturedSources = new(ReferenceEqualityComparer.Instance);
     private EffectModelSet _gameModels = EffectModelSet.Empty;
+    private IReadOnlyDictionary<uint, MapObjective> _signs = new Dictionary<uint, MapObjective>();
     private readonly Dictionary<Model3D, int[]> _trianglePrimLookup = new();
     private readonly Dictionary<CollisionPrimViewModel, int[]> _primTriangleLookup = new();
     private readonly Dictionary<CollisionGeoPrimViewModel, int[]> _geoPrimTriangleLookup = new();
@@ -466,6 +467,26 @@ public sealed class CollisionSceneController
         RebuildEffectModels(effects);
     }
 
+    /// <summary>Gives the pins the signs that the map of the game has for their markers.</summary>
+    public void SetSigns(IReadOnlyDictionary<uint, MapObjective> signs)
+    {
+        ArgumentNullException.ThrowIfNull(signs);
+        _signs = signs;
+        foreach (var (effect, view) in _effectViews)
+        {
+            view.Pin.Objective = FindSign(effect);
+        }
+        if (signs.Count > 0)
+        {
+            // Without this, a stage that has no models shows no pictures.
+            _sceneHost.ViewportControl.SetShadingMode(Avalonia3DControl.Materials.ShadingMode.Texture);
+        }
+        _sceneHost.ViewportControl.RequestNextFrameRendering();
+    }
+
+    private MapObjective? FindSign(CollisionEffectViewModel effect) =>
+        _signs.GetValueOrDefault(unchecked((uint)effect.Effect.Name));
+
     public void RebuildEffectModels(IEnumerable<CollisionEffectViewModel> effects)
     {
         ArgumentNullException.ThrowIfNull(effects);
@@ -826,9 +847,10 @@ public sealed class CollisionSceneController
         }
     }
 
-    private Model3D CreateEffectMarker(CollisionEffectViewModel effect, bool hasGameModel) => new EffectMarker(_sceneHost.Scene.Camera)
+    private EffectMarker CreateEffectMarker(CollisionEffectViewModel effect, bool hasGameModel) => new(_sceneHost.Scene.Camera)
     {
         HasGameModel = hasGameModel,
+        Objective = FindSign(effect),
         Name = $"Effect_{effect.IndexText}",
         Position = new Vector3(effect.X, effect.Y, effect.Z)
     };
@@ -887,7 +909,7 @@ public sealed class CollisionSceneController
     }
 
     /// <summary>The models of an effect: its pin, and what the game shows there.</summary>
-    private sealed record EffectView(Model3D Pin, IReadOnlyList<EffectPart> Parts)
+    private sealed record EffectView(EffectMarker Pin, IReadOnlyList<EffectPart> Parts)
     {
         public IReadOnlyList<Model3D> GameModels { get; } = Parts.SelectMany(part => part.Models).ToArray();
 

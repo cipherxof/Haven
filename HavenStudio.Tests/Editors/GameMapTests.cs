@@ -3,6 +3,7 @@ using HavenStudio.Editors;
 using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Formats.Gcl;
 using HavenStudio.Formats.Geo;
+using HavenStudio.Rendering;
 using HavenStudio.Services.Game;
 using HavenStudio.Services.Scripting;
 using HavenStudio.Tests.TestSupport;
@@ -111,6 +112,56 @@ public sealed class GameMapTests
     });
 
     [Fact]
+    public void Pins_in_the_3D_view_have_the_signs_of_the_map() => Open(async (editors, map) =>
+    {
+        // In all modes together, a base can have several numbers.
+        Assert.Equal(
+            "RedTerminal home_red, BlueTerminal home_blue, Kerotan small_frog, Kerotan frog, GaKo duck, Base base_1, " +
+            "Base base_2, Base mini_1, Base start_red, Base start_blue, Base gate_1, RedGoal PRP_RUGBY_GOAL_A1, " +
+            "BlueGoal PRP_RUGBY_GOAL_B1, RedGoal PRP_RUGBY_GOAL_A0, BlueGoal PRP_RUGBY_GOAL_B0",
+            PinsOf(editors));
+
+        foreach (var mode in new[] { GameMode.TeamDeathmatch, GameMode.CaptureMission, GameMode.BaseMission, GameMode.Deathmatch })
+        {
+            foreach (var isSmallRoom in new[] { false, true })
+            {
+                map.IsSmallRoom = isSmallRoom;
+                editors.MapEditor.SelectedGameMode = map.Modes.Single(option => option.Mode == mode);
+                await Settle(editors, map);
+                Assert.Equal(
+                    map.Signs.Select(sign => $"{sign.Sign} {NameOf(sign)} {sign.Number}".Trim()).Order(),
+                    PinsOf(editors).Split(", ", StringSplitOptions.RemoveEmptyEntries).Order());
+            }
+        }
+
+        // Changes of the models and the markers keep them.
+        await Choose(map, GameMode.TeamDeathmatch);
+        map.IsSmallRoom = false;
+        map.Show(map.Signs[0]);
+        editors.MapEditor.DeleteSelected();
+        await Settle(editors, map);
+        Assert.Equal("BlueTerminal home_blue", PinsOf(editors));
+        editors.MapEditor.Undo();
+        await Settle(editors, map);
+        Assert.Equal("RedTerminal home_red, BlueTerminal home_blue", PinsOf(editors));
+    });
+
+    [Fact]
+    public void Checkpoints_have_one_sign_with_and_without_the_lines_of_the_race() => Open(async (editors, map) =>
+    {
+        await Choose(map, GameMode.RaceMission);
+        await Settle(editors, map);
+        Assert.NotEmpty(editors.MapEditor.RaceLines);
+        Assert.Equal("", PinsOf(editors));
+
+        editors.MapEditor.ShowRaceLinks = false;
+        editors.MapEditor.ShowNextGoals = false;
+
+        Assert.Empty(editors.MapEditor.RaceLines);
+        Assert.Equal("RedTerminal start_red, BlueTerminal start_blue, Base gate_1 2", PinsOf(editors));
+    });
+
+    [Fact]
     public void A_click_selects_the_marker_and_moves_the_camera_above_it() => Open(async (editors, map) =>
     {
         await Choose(map, GameMode.TeamDeathmatch);
@@ -178,6 +229,14 @@ public sealed class GameMapTests
 
         Assert.Equal((floor, isForSmallRooms), (level.Floor, level.IsForSmallRooms));
     }
+
+    /// <summary>The signs of all pins, in the order of the markers.</summary>
+    private static string PinsOf(MainWindowViewModel editors) => string.Join(", ", editors.CollisionEditor.Effects
+        .Select(effect => editors.CollisionEditor.FindEffectModels(effect)[0])
+        .Cast<EffectMarker>()
+        .Select(pin => pin.Objective)
+        .OfType<MapObjective>()
+        .Select(sign => $"{sign.Sign} {NameOf(sign.Marker)} {sign.Number}".Trim()));
 
     private static string Base(string name) => $"{name} -resp1 {name}_near";
 

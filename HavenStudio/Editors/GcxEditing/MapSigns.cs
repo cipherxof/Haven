@@ -35,6 +35,14 @@ internal static class MapSigns
         [GclNames.Hash("tmbm_put_def")] = MapSign.Bomb
     };
 
+    /// <summary>The teams start a race at the first two checkpoints, so their terminals are there.</summary>
+    public static (MapSign Sign, int? Number) OfCheckpoint(int number) => number switch
+    {
+        0 => (MapSign.RedTerminal, null),
+        1 => (MapSign.BlueTerminal, null),
+        _ => (MapSign.Base, number)
+    };
+
     /// <returns>Null for what the map of the game does not show, such as items.</returns>
     public static MapSign? Find(IEnumerable<EffectModel> models) => models
         .Select(model => ByModel.TryGetValue(model.Hash, out var sign) ? sign : (MapSign?)null)

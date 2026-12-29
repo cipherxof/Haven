@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia3DControl.Core.Cameras;
+using HavenStudio.Editors.GcxEditing;
 using HavenStudio.Rendering;
 using OpenTK.Mathematics;
 
@@ -173,6 +174,47 @@ public sealed class MapGizmoTests
 
         camera.Position = new Vector3(0, 0, 60000);
         Assert.Equal(new EffectMarker(camera).GetSize(), pin.GetSize());
+    }
+
+    [Theory]
+    [InlineData(MapSign.RedTerminal)]
+    [InlineData(MapSign.Base)]
+    [InlineData(MapSign.Kerotan)]
+    public void A_pin_with_a_sign_is_larger_and_points_to_the_same_place(MapSign sign)
+    {
+        var camera = Camera(new Vector3(0, 40000, 40000), Vector3.Zero);
+        var plain = new EffectMarker(camera) { Position = new Vector3(5000, 0, 2000) };
+        var pin = new EffectMarker(camera) { Position = plain.Position, Objective = new MapObjective(1, sign) };
+        var view = camera.GetViewMatrix() * camera.GetProjectionMatrix();
+
+        Assert.True(HeightOf(pin) > 1.2 * HeightOf(plain));
+        // The corners of the picture are at the edges of the pin, whose lowest point is the tip.
+        var points = ScreenPoints(pin);
+        var tip = points.MaxBy(point => point.Y);
+        var expected = ScreenProjection.Project(view, Viewport, plain.Position)!.Value;
+        Assert.Equal(expected.X, tip.X, 1);
+        Assert.Equal(expected.Y, tip.Y, 1);
+        Assert.All(pin.UVs, value => Assert.InRange(value, 0, 1));
+        Assert.Equal((0.5f, 1f), (pin.UVs[2], pin.UVs[3]));
+        // From above, the top of a wall behind the marker is nearer than the marker. It must not cover the sign.
+        var wall = plain.Position + new Vector3(0, 1500, -200);
+        Assert.True(DepthOf(wall) < DepthOf(plain.Position));
+        Assert.All(Points(pin), point => Assert.True(DepthOf(point) < DepthOf(wall)));
+
+        pin.Objective = null;
+        Assert.Equal(plain.GetBoundingBox(), pin.GetBoundingBox());
+        Assert.False(pin.BlendEnabled);
+
+        double HeightOf(EffectMarker marker) => ScreenPoints(marker).Max(point => point.Y) - ScreenPoints(marker).Min(point => point.Y);
+
+        Point[] ScreenPoints(EffectMarker marker) =>
+            [.. Points(marker).Select(point => ScreenProjection.Project(view, Viewport, point)!.Value)];
+
+        static IEnumerable<Vector3> Points(EffectMarker marker) => Enumerable.Range(0, marker.VertexCount)
+            .Select(vertex => new Vector3(marker.Positions[vertex * 3], marker.Positions[vertex * 3 + 1], marker.Positions[vertex * 3 + 2]))
+            .Select(point => Vector3.TransformPosition(point, marker.GetModelMatrix()));
+
+        float DepthOf(Vector3 point) => (new Vector4(point, 1) * view).W;
     }
 
     [Fact]

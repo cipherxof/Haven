@@ -31,7 +31,7 @@ namespace Avalonia3DControl.Core.Models
         public float DepthBias { get; set; }
 
         /// <summary>The picture on the model. The renderer uploads it when it draws the model.</summary>
-        public ModelTexture? Texture { get; set; }
+        public virtual ModelTexture? Texture { get; set; }
 
         /// <summary>A texture on the graphics card for models without a <see cref="Texture"/>.</summary>
         public int TextureId { get; set; }

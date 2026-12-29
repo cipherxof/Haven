@@ -373,6 +373,17 @@ namespace Avalonia3DControl.Rendering.OpenGL
         {
             var texture = GL.GenTexture();
             GL.BindTexture(TextureTarget.Texture2D, texture);
+            if (picture.FourCc == ModelTexture.Rgba)
+            {
+                GL.TexImage2D(
+                    TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba, picture.Width, picture.Height, 0,
+                    PixelFormat.Rgba, PixelType.UnsignedByte, picture.Data);
+                // They are mostly drawn much smaller than they are.
+                GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+                GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+                GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+                return texture;
+            }
             var format = (InternalFormat)(picture.FourCc switch
             {
                 10 => All.CompressedRgbaS3tcDxt3Ext,

@@ -55,6 +55,26 @@ public sealed partial class MapEditorViewModel
             name, side, isRespawn, [.. names.Where(markers.ContainsKey).Select(marker => markers[marker])]);
     }
 
+    /// <summary>Gives the pins of terminals, bases, goals and targets the signs that they have on the map.</summary>
+    private void RefreshSigns()
+    {
+        var placed = FindMarkers().Keys.ToHashSet();
+        // Without a mode, a base has no number, because it can have another one in each mode.
+        var signs = HasGameModes && SelectedGameMode.Mode is { } mode && _stageModes != null
+            ? _stageModes.FindMapObjectives(placed, mode, IsSmallRoom)
+            : placed.Select(marker => (Marker: marker, Sign: MapSigns.Find(_scriptModels[marker])))
+                .Where(entry => entry.Sign != null)
+                .Select(entry => new MapObjective(entry.Marker, entry.Sign!.Value));
+        // The lines of a race have the signs of the checkpoints at their ends.
+        var drawn = RaceLines.Count == 0
+            ? []
+            : _raceCheckpoints.Select(checkpoint => unchecked((uint)checkpoint.Effect.Name)).ToHashSet();
+        _collisionEditor.SetSigns(signs
+            .Where(sign => !drawn.Contains(sign.Marker))
+            .DistinctBy(sign => sign.Marker)
+            .ToDictionary(sign => sign.Marker));
+    }
+
     /// <summary>The game calls the first team red in the first round. The teams change sides after that.</summary>
     private static string NameOf(TeamSpawns spawns)
     {

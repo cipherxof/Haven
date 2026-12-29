@@ -25,6 +25,7 @@ public sealed partial class MapEditorViewModel
             _showRaceLinks = value;
             OnPropertyChanged();
             ChooseRaceLines();
+            RefreshSigns();
         }
     }
 
@@ -36,6 +37,7 @@ public sealed partial class MapEditorViewModel
             _showNextGoals = value;
             OnPropertyChanged();
             ChooseRaceLines();
+            RefreshSigns();
         }
     }
 
